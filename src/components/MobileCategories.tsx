@@ -7,7 +7,7 @@ export interface MobileCat { key: string; name: string; image: string | null }
 type Look = { bg: string; icon: ReactNode };
 const ic = 'w-[52%] h-[52%]';
 
-// Pastel tile + icon per category, matched by name (mockup: AI Tools, Software, Accounts, Gaming, Premium, Others)
+// Pastel tile + icon per category, matched by name (only used as a fallback if no admin image)
 function look(name: string, i: number): Look {
   const n = name.toLowerCase();
   if (/\bai\b|gpt|chat|assistant/.test(n)) return { bg: '#cddefc', icon: <span className="text-[#1d5ee0] font-black text-[18px] leading-none rounded-[7px] bg-[#cddefc] ring-[3px] ring-[#1d5ee0] px-1.5 py-1">AI</span> };
@@ -20,8 +20,6 @@ function look(name: string, i: number): Look {
   const col = ['#1d5ee0', '#7c3aed', '#ea7a1c', '#168042', '#e0a31a', '#5b6475'];
   return { bg: cycle[i % 6], icon: <LayoutGrid className={ic} style={{ color: col[i % 6] }} strokeWidth={2} /> };
 }
-
-const NAMED = /\bai\b|gpt|chat|assistant|soft|app|tool|windows|office|account|netflix|spotify|stream|gam|top.?up|uc|pubg|free ?fire|premium|vip|subscri|pro\b|other|misc|more/i;
 
 /** Phone-only "Browse Categories" row (desktop uses CategoryStrip). */
 export default function MobileCategories({ cats, loading }: { cats: MobileCat[]; loading?: boolean }) {
@@ -48,12 +46,19 @@ export default function MobileCategories({ cats, loading }: { cats: MobileCat[];
                 </div>
               ))
             : cats.map((c, i) => {
-                const named = NAMED.test(c.name);
                 const l = look(c.name, i);
                 return (
                   <Link key={c.key} to={`/search?cat=${c.key}`} className={`${item} flex flex-col items-center text-center active:scale-95 transition-transform`}>
-                    <div className="aspect-square w-full rounded-[22px] flex items-center justify-center overflow-hidden" style={{ background: l.bg }}>
-                      {!named && c.image ? <img src={c.image} alt="" loading="lazy" className="w-full h-full object-cover" /> : l.icon}
+                    {/* Background is white if there's an image, or pastel if it's a fallback */}
+                    <div className="aspect-square w-full rounded-[22px] flex items-center justify-center overflow-hidden shadow-sm border border-ink-900/[0.04]" style={{ background: c.image ? '#ffffff' : l.bg }}>
+                      
+                      {/* 🟢 FIX: ALWAYS prioritize the admin image */}
+                      {c.image ? (
+                        <img src={c.image} alt={c.name} loading="lazy" className="w-full h-full object-cover" />
+                      ) : (
+                        l.icon
+                      )}
+                      
                     </div>
                     <span className="mt-2 text-[12px] font-medium text-ink-900 leading-tight line-clamp-1 w-full">{c.name}</span>
                   </Link>

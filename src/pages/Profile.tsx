@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, Receipt, Heart, LogOut, ChevronRight, Shield, Wallet as WalletIcon, Eye, EyeOff, Settings } from 'lucide-react';
+import { Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon, Eye, EyeOff, Settings } from 'lucide-react';
 import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -53,7 +53,8 @@ export default function Profile() {
     { to: '/wallet', label: 'Wallet', icon: WalletIcon, color: 'text-green-600 lg:bg-green-50' },
     { to: '/my-products', label: 'My Products', icon: Package, color: 'text-blue-600 lg:bg-blue-50' },
     { to: '/orders', label: 'Orders', icon: Receipt, color: 'text-purple-600 lg:bg-purple-50' },
-    { to: '/favorites', label: 'Favorites', icon: Heart, color: 'text-red-500 lg:bg-red-50' }
+    { to: '/favorites', label: 'Favorites', icon: Heart, color: 'text-red-500 lg:bg-red-50' },
+    { to: '/about', label: 'About Shega', icon: Info, color: 'text-gray-600 lg:bg-gray-100' }
   ];
 
   return (

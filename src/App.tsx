@@ -22,6 +22,7 @@ import Orders from '@/pages/Orders';
 import OrderDetails from '@/pages/OrderDetails';
 import Favorites from '@/pages/Favorites';
 import Notifications from '@/pages/Notifications';
+import About from '@/pages/About';
 import BottomNav from '@/components/BottomNav';
 import FullScreenLoader from '@/components/FullScreenLoader';
 import AdminLock from '@/pages/admin/AdminLock';
@@ -104,6 +105,7 @@ export default function App() {
           <Route path="/categories" element={<Categories />} />
           <Route path="/search" element={<Search />} />
           <Route path="/product/:id" element={<ProductDetails />} />
+          <Route path="/about" element={<About />} />
           <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
           <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
           <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
