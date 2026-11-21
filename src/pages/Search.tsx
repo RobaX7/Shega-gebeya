@@ -1,5 +1,5 @@
 import Header from '@/components/Header';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search as SearchIcon, X, ChevronLeft, Folder, Package, LayoutGrid } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -20,7 +20,7 @@ export default function Search() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const catId = params.get('cat');
-  
+
   const [q, setQ] = useState('');
   const [subCats, setSubCats] = useState<Category[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
@@ -30,6 +30,8 @@ export default function Search() {
   const [found, setFound] = useState<Product[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [topCats, setTopCats] = useState<Category[]>([]);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     supabase.from('categories').select('*').eq('is_active', true).is('parent_id', null).order('position').then(({ data }) => setTopCats((data as Category[]) ?? []));
@@ -45,13 +47,13 @@ export default function Search() {
     }
     setCatIds([]);
     setLoading(true);
-    
+
     (async () => {
       const { data: cat } = await supabase.from('categories').select('*').eq('id', catId).maybeSingle();
       setCategory(cat);
 
       const { data: children } = await supabase.from('categories').select('*').eq('parent_id', catId).eq('is_active', true).order('name');
-      
+
       if (children && children.length > 0) {
         setSubCats(children);
         setCatResults([]);
@@ -61,7 +63,6 @@ export default function Search() {
         setCatResults(prods || []);
       }
 
-      // every category id inside this one (sub-folders, sub-sub-folders…) so search can stay inside it
       const ids = new Set<string>([catId]);
       let frontier = [catId];
       for (let depth = 0; depth < 4 && frontier.length; depth++) {
@@ -74,11 +75,10 @@ export default function Search() {
     })();
   }, [catId]);
 
-  // Search: whole store, or only inside the open category (and its sub-folders)
   useEffect(() => {
     const raw = q.trim();
     if (!raw) { setFound([]); setSearchBusy(false); return; }
-    if (catId && catIds.length === 0) { setSearchBusy(true); return; } // category ids still loading
+    if (catId && catIds.length === 0) { setSearchBusy(true); return; }
 
     setSearchBusy(true);
     const t = setTimeout(async () => {
@@ -99,8 +99,7 @@ export default function Search() {
     setQ('');
   };
 
-  // Determine if it's a carousel
-  const isCarousel = false; // Forced to grid for folders
+  const isCarousel = false;
 
   return (
     <div className="min-h-screen bg-white lg:bg-transparent pb-28">
@@ -112,6 +111,7 @@ export default function Search() {
               <div className="flex-1 min-w-0 h-11 flex items-center gap-2 px-4 rounded-full bg-white shadow-sm lg:h-14 lg:px-6 lg:shadow-apple lg:border lg:border-ink-900/10">
                 <SearchIcon size={16} className="text-ink-400 shrink-0" />
                 <input
+                  ref={searchInputRef}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={category ? `Search in ${category.name}…` : 'Search products…'}
@@ -130,6 +130,7 @@ export default function Search() {
           </div>
         </div>
       </div>
+
       <div className="px-4 pt-5">
         {catId && (
           <>
@@ -149,13 +150,13 @@ export default function Search() {
                 </div>
               )
             ) : loading ? (
-               <p className="text-sm text-ink-500">Loading...</p>
+              <p className="text-sm text-ink-500">Loading...</p>
             ) : subCats.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
                 {subCats.map(c => (
                   <button key={c.id} onClick={() => setParams({ cat: c.id })} className="bg-white rounded-2xl shadow-card p-4 flex flex-col items-center justify-center gap-2 border border-ink-900/[0.06] active:scale-95 transition">
                     <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
-                       {c.image_url ? <img src={c.image_url} className="w-full h-full object-cover rounded-xl" /> : <Folder size={20} />}
+                      {c.image_url ? <img src={c.image_url} className="w-full h-full object-cover rounded-xl" /> : <Folder size={20} />}
                     </div>
                     <span className="text-sm font-bold text-ink-900">{c.name}</span>
                   </button>
@@ -185,7 +186,7 @@ export default function Search() {
         {!catId && (
           <>
             {searchBusy ? (
-               <p className="text-sm text-ink-500">Searching...</p>
+              <p className="text-sm text-ink-500">Searching...</p>
             ) : q && found.length === 0 ? (
               <p className="text-sm text-ink-500">No results for "{q}"</p>
             ) : (
@@ -199,6 +200,60 @@ export default function Search() {
                   {found.map((p) => <ProductCard key={p.id} product={p} />)}
                 </div>
               </>
+            )}
+
+            {/* 🟢 PREMIUM MOBILE EMPTY STATE */}
+            {!q && !searchBusy && (
+              <div className="lg:hidden flex flex-col items-center justify-center pt-12 pb-10 px-4 text-center">
+                
+                <div className="relative w-[260px] h-[260px] mb-6">
+                  <svg viewBox="0 0 200 200" className="w-full h-full drop-shadow-sm">
+                    {/* Background Blob */}
+                    <path d="M 35 100 C 20 50, 60 20, 110 25 C 160 30, 185 70, 175 125 C 165 180, 100 190, 65 170 C 30 150, 50 150, 35 100 Z" fill="#eef8f3" />
+                    
+                    {/* Soft Shadow */}
+                    <ellipse cx="105" cy="165" rx="65" ry="8" fill="#e5e5ea" opacity="0.6" />
+
+                    {/* Sparkles */}
+                    <path d="M 40 60 L 50 50 M 35 80 L 45 75 M 160 60 L 170 50 M 175 80 L 185 75" stroke="#178a49" strokeWidth="4" strokeLinecap="round" />
+                    <path d="M 150 45 L 165 30 M 160 100 L 175 95" stroke="#178a49" strokeWidth="4" strokeLinecap="round" />
+
+                    {/* Cart Handle */}
+                    <path d="M 30 100 C 50 100, 55 120, 65 145" stroke="#0a4a26" strokeWidth="10" strokeLinecap="round" fill="none" />
+
+                    {/* Green Bag (Back) */}
+                    <path d="M 65 100 L 65 75 C 65 65, 95 65, 95 75 L 95 100 Z" fill="#178a49" />
+                    <path d="M 80 65 C 80 50, 95 50, 95 65" stroke="#0a4a26" strokeWidth="5" strokeLinecap="round" fill="none" />
+
+                    {/* Yellow Bag (Front) */}
+                    <path d="M 85 100 L 85 80 C 85 70, 115 70, 115 80 L 115 100 Z" fill="#F59E0B" />
+                    <path d="M 100 70 C 100 55, 115 55, 115 70" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round" fill="none" />
+
+                    {/* Cart Basket */}
+                    <path d="M 55 105 L 145 105 L 130 155 L 70 155 Z" fill="#0a4a26" strokeLinejoin="round" />
+
+                    {/* Cart Wheels */}
+                    <circle cx="80" cy="165" r="10" fill="#0a4a26" />
+                    <circle cx="80" cy="165" r="3.5" fill="white" />
+                    <circle cx="130" cy="165" r="10" fill="#0a4a26" />
+                    <circle cx="130" cy="165" r="3.5" fill="white" />
+                  </svg>
+                </div>
+
+                <h2 className="text-[26px] font-extrabold text-[#0a4a26] tracking-tight mb-2">
+                  Search for products
+                </h2>
+                <p className="text-[15px] text-ink-400 font-medium leading-relaxed max-w-[280px] mb-8">
+                  Find amazing products from Shega Gebeya marketplace
+                </p>
+
+                <button 
+                  onClick={() => searchInputRef.current?.focus()}
+                  className="bg-[#eef8f3] text-[#0a4a26] px-6 py-4 rounded-full font-bold text-[15px] flex items-center gap-2 hover:bg-[#d6efe2] transition-colors"
+                >
+                  <SearchIcon size={18} strokeWidth={3} /> Start searching now
+                </button>
+              </div>
             )}
 
             {/* Desktop only: empty state */}
