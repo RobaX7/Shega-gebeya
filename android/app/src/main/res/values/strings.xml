@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shega Gebeya</string>
+    <string name="title_activity_main">Shega Gebeya</string>
+    <string name="package_name">com.shega.gebeya</string>
+    <string name="custom_url_scheme">com.shega.gebeya</string>
+</resources>
