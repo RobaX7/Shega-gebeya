@@ -6,3 +6,6 @@ dist/
 *.log
 .vite/
 stubs/
+android-keys/
+*.keystore
+*.jks

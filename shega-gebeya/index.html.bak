@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+
+    <!-- SEO -->
+    <title>Shega Gebeya | Ethiopia's Digital Marketplace</title>
+
+    <meta
+      name="description"
+      content="Discover Shega Gebeya, Ethiopia's digital marketplace for AI products, game top-ups, digital services and more. Shop conveniently in Ethiopian Birr."
+    />
+
+    <meta name="robots" content="index, follow" />
+
+    <link rel="canonical" href="https://shegagebeya.com/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Shega Gebeya" />
+    <meta
+      property="og:title"
+      content="Shega Gebeya | Ethiopia's Digital Marketplace"
+    />
+    <meta
+      property="og:description"
+      content="Explore AI products, game top-ups and digital services on Shega Gebeya."
+    />
+    <meta property="og:url" content="https://shegagebeya.com/" />
+
+    <!-- Theme -->
+    <meta name="theme-color" content="#faf4e8" />
+
+    <!-- PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+
+    <title>Shega Gebeya</title>
+  
+    <!-- Shega Gebeya Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://shegagebeya.com/#organization",
+          "name": "Shega Gebeya",
+          "url": "https://shegagebeya.com/",
+          "description": "Ethiopia's digital marketplace for AI products, game top-ups and digital services."
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://shegagebeya.com/#website",
+          "name": "Shega Gebeya",
+          "url": "https://shegagebeya.com/",
+          "publisher": {
+            "@id": "https://shegagebeya.com/#organization"
+          },
+          "inLanguage": "en"
+        }
+      ]
+    }
+    </script>
+
+  </head>
+
+  <body class="bg-white text-ink-900 antialiased overscroll-none">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

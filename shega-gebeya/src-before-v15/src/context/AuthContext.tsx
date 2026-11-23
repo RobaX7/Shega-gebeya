@@ -1,0 +1,188 @@
+import {
+  createContext, useContext, useEffect, useState, useRef, ReactNode, useCallback
+} from 'react';
+import { Session, User } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import type { Profile } from '@/lib/types';
+
+const DISABLE_AUTH = (import.meta as any).env?.VITE_DISABLE_AUTH === 'true';
+
+const MOCK_USER = {
+  id: '00000000-0000-0000-0000-000000000001',
+  email: 'dev@shega.local',
+  app_metadata: {}, user_metadata: {},
+  aud: 'authenticated', created_at: new Date().toISOString()
+} as unknown as User;
+
+const MOCK_PROFILE: Profile = {
+  id: MOCK_USER.id,
+  email: MOCK_USER.email || '',
+  full_name: 'Dev User',
+  phone: null,
+  avatar_url: null,
+  balance: 9999,
+  role: 'admin',
+  is_disabled: false,
+  created_at: new Date().toISOString()
+};
+
+interface AuthState {
+  session: Session | null;
+  user: User | null;
+  profile: Profile | null;
+  loading: boolean;
+  isAdmin: boolean;
+  refreshProfile: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const Ctx = createContext<AuthState>({
+  session: null, user: null, profile: null, loading: true, isAdmin: false,
+  refreshProfile: async () => {}, signOut: async () => {}
+});
+export const useAuth = () => useContext(Ctx);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const channelRef = useRef<any>(null);
+
+  const loadProfile = useCallback(async (uid: string) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', uid)
+      .maybeSingle();
+    if (error) { setProfile(null); return; }
+    if (!data) {
+      const { data: created } = await supabase
+        .from('profiles')
+        .insert({
+          id: uid,
+          email: (await supabase.auth.getUser()).data.user?.email ?? '',
+          balance: 0, role: 'user'
+        })
+        .select('*')
+        .single();
+      setProfile(created ?? null);
+    } else {
+      setProfile(data);
+    }
+  }, []);
+
+  const subscribeToProfile = useCallback((uid: string) => {
+    try {
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
+      }
+      const channel = supabase
+        .channel(`profile-live-${uid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'profiles',
+            filter: `id=eq.${uid}`
+          },
+          (payload: any) => {
+            if (payload?.new) {
+              setProfile((prev) => (prev ? { ...prev, ...payload.new } : payload.new));
+              // Fire an event so other parts of the app can listen if needed
+              window.dispatchEvent(new Event('profile-change'));
+            }
+          }
+        )
+        .subscribe();
+      channelRef.current = channel;
+    } catch (e) {
+      console.warn('[realtime] profile subscribe failed', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (DISABLE_AUTH) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    // 1. Initial Session Load
+    supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      setSession(data.session);
+      if (data.session?.user) {
+        const uid = data.session.user.id;
+        loadProfile(uid).finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+        subscribeToProfile(uid);
+      } else {
+        setLoading(false);
+      }
+    });
+
+    // 2. Listen for Auth Changes (Login/Logout)
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      if (cancelled) return;
+      setSession(s);
+      if (s?.user) {
+        loadProfile(s.user.id);
+        subscribeToProfile(s.user.id);
+      } else {
+        setProfile(null);
+        if (channelRef.current) {
+          try { supabase.removeChannel(channelRef.current); } catch {}
+          channelRef.current = null;
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+      if (channelRef.current) {
+        try { supabase.removeChannel(channelRef.current); } catch {}
+        channelRef.current = null;
+      }
+    };
+  }, [loadProfile, subscribeToProfile]);
+
+  const refreshProfile = useCallback(async () => {
+    if (session?.user) await loadProfile(session.user.id);
+  }, [session, loadProfile]);
+
+  const signOut = useCallback(async () => {
+    if (channelRef.current) {
+      try { supabase.removeChannel(channelRef.current); } catch {}
+      channelRef.current = null;
+    }
+    await supabase.auth.signOut();
+    setProfile(null);
+    setSession(null);
+  }, []);
+
+  const value: AuthState = DISABLE_AUTH
+    ? {
+        session: null,
+        user: MOCK_USER,
+        profile: MOCK_PROFILE,
+        loading: false,
+        isAdmin: true,
+        refreshProfile: async () => {},
+        signOut: async () => {}
+      }
+    : {
+        session,
+        user: session?.user ?? null,
+        profile,
+        loading,
+        isAdmin: profile?.role === 'admin',
+        refreshProfile,
+        signOut
+      };
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
