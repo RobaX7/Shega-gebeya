@@ -23,11 +23,15 @@ import OrderDetails from '@/pages/OrderDetails';
 import Favorites from '@/pages/Favorites';
 import Notifications from '@/pages/Notifications';
 import About from '@/pages/About';
+import BecomeSeller from '@/pages/BecomeSeller';
+import SellerDashboard from '@/pages/SellerDashboard';
+import UploadProduct from '@/pages/seller/UploadProduct';
 import BottomNav from '@/components/BottomNav';
 import FullScreenLoader from '@/components/FullScreenLoader';
 import AdminLock from '@/pages/admin/AdminLock';
 import AdminLayout from '@/pages/admin/AdminLayout';
 import AdminDashboard from '@/pages/admin/AdminDashboard';
+import AdminSellerApps from '@/pages/admin/AdminSellerApps';
 import AdminLookup from '@/pages/admin/AdminLookup';
 import AdminBroadcast from '@/pages/admin/AdminBroadcast';
 import AdminAppConfig from '@/pages/admin/AdminAppConfig';
@@ -106,6 +110,9 @@ export default function App() {
           <Route path="/search" element={<Search />} />
           <Route path="/product/:id" element={<ProductDetails />} />
           <Route path="/about" element={<About />} />
+          <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
+          <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
+          <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
           <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
           <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
           <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
@@ -121,6 +128,7 @@ export default function App() {
 
           <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
             <Route index element={<AdminDashboard />} />
+                    <Route path="sellers" element={<AdminSellerApps />} />
             <Route path="lookup" element={<AdminLookup />} />
             <Route path="smm" element={<AdminSmmImport />} />
             <Route path="toolverio" element={<AdminToolverioImport />} />
