@@ -1,19 +1,27 @@
 import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft, Clock, CheckCircle2, Copy, AtSign, Phone, Send, KeyRound, Loader2, Mail
-} from 'lucide-react';
+import { ArrowLeft, Clock, CheckCircle2, Copy, AtSign, Phone, Send, KeyRound, Loader2, Mail, Download, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { birr } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
+import { useAuth } from '@/context/AuthContext';
 
 export default function OrderDetails() {
   const { id } = useParams();
   const nav = useNavigate();
   const { push } = useToast();
+  const { user } = useAuth();
+  
   const [order, setOrder] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
+  const [productsData, setProductsData] = useState<Record<string, any>>({});
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  // Refund State
+  const [refundItem, setRefundItem] = useState<any>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [isRefunding, setIsRefunding] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -24,8 +32,64 @@ export default function OrderDetails() {
       ]);
       setOrder(o);
       setItems(it ?? []);
+
+      if (it && it.length > 0) {
+        const pIds = it.map(i => i.product_id).filter(Boolean);
+        if (pIds.length > 0) {
+          // Added seller_id to the select statement
+          const { data: pData } = await supabase.from('products').select('id, file_url, disable_sharing, seller_id').in('id', pIds);
+          if (pData) {
+            const pMap: Record<string, any> = {};
+            pData.forEach(p => pMap[p.id] = p);
+            setProductsData(pMap);
+          }
+        }
+      }
     })();
   }, [id]);
+
+  const handleDownload = async (productId: string, fileKey: string, disableSharing: boolean) => {
+    const isPdf = fileKey.toLowerCase().endsWith('.pdf');
+    if (disableSharing && isPdf) {
+      nav(`/read/${productId}`);
+      return;
+    }
+    setDownloading(productId);
+    try {
+      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey } });
+      if (error) throw error;
+      if (data?.downloadUrl) window.location.href = data.downloadUrl;
+    } catch (err) {
+      push('Failed to get file. Please contact support.', 'error');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const submitRefund = async () => {
+    if (!refundReason.trim()) return push('Please enter a reason', 'error');
+    
+    // Get the seller ID from the product data
+    const sellerId = productsData[refundItem.product_id]?.seller_id;
+    if (!sellerId) return push('Seller info not found', 'error');
+
+    setIsRefunding(true);
+    
+    const { error } = await supabase.from('refund_requests').insert({
+      order_item_id: refundItem.id,
+      user_id: user?.id,
+      seller_id: sellerId,
+      reason: refundReason
+    });
+
+    if (error) push(error.message, 'error');
+    else {
+      push('Refund request submitted to Admin', 'success');
+      setRefundItem(null);
+      setRefundReason('');
+    }
+    setIsRefunding(false);
+  };
 
   const copy = (t: string) => {
     navigator.clipboard.writeText(t);
@@ -36,10 +100,7 @@ export default function OrderDetails() {
     <div className="min-h-screen bg-white">
       <Header desktopOnly />
       <header className="sticky lg:static top-0 bg-white/95 backdrop-blur safe-top z-20 px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
-        <button
-          onClick={() => nav(-1)}
-          className="w-9 h-9 rounded-full bg-ink-900/5 flex items-center justify-center"
-        >
+        <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-ink-900/5 flex items-center justify-center">
           <ArrowLeft size={16} />
         </button>
         <h1 className="font-bold">Order details</h1>
@@ -58,55 +119,12 @@ export default function OrderDetails() {
               </div>
             </div>
 
-            {/* Status card per state */}
-            {order.status === 'pending' && (
-              <button
-                onClick={() => nav(`/pay/${order.id}`)}
-                className="mt-4 w-full h-12 rounded-2xl bg-brand-600 text-white font-semibold"
-              >
-                Complete payment
-              </button>
-            )}
-
-            {order.status === 'payment_pending' && order.payment_txn_id && (
-              <div className="mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2">
-                <Clock size={16} className="text-amber-700 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold text-amber-900">
-                    Payment under review
-                  </p>
-                  <p className="text-xs text-amber-800 mt-0.5">
-                    We're verifying your transaction. You'll be notified once confirmed.
-                  </p>
-                </div>
-              </div>
-            )}
-
             {order.status === 'paid' && (
               <div className="mt-4 p-4 rounded-2xl bg-blue-50 border border-blue-200 flex items-start gap-2">
                 <Loader2 size={16} className="text-blue-700 shrink-0 mt-0.5 animate-spin" />
                 <div>
-                  <p className="text-sm font-semibold text-blue-900">
-                    Payment confirmed
-                  </p>
-                  <p className="text-xs text-blue-800 mt-0.5">
-                    We're activating your product now. Check the contact email or phone you
-                    provided — activation usually completes within a few hours.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {order.status === 'processing' && (
-              <div className="mt-4 p-4 rounded-2xl bg-blue-50 border border-blue-200 flex items-start gap-2">
-                <Loader2 size={16} className="text-blue-700 shrink-0 mt-0.5 animate-spin" />
-                <div>
-                  <p className="text-sm font-semibold text-blue-900">
-                    Activation in progress
-                  </p>
-                  <p className="text-xs text-blue-800 mt-0.5">
-                    Our team is setting up your subscription. It'll be ready shortly.
-                  </p>
+                  <p className="text-sm font-semibold text-blue-900">Payment confirmed</p>
+                  <p className="text-xs text-blue-800 mt-0.5">Your digital products are ready below.</p>
                 </div>
               </div>
             )}
@@ -115,170 +133,84 @@ export default function OrderDetails() {
               <div className="mt-4 p-4 rounded-2xl bg-brand-50 border border-brand-200 flex items-start gap-2">
                 <CheckCircle2 size={16} className="text-brand-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-semibold text-brand-900">
-                    Your product is active
-                  </p>
-                  <p className="text-xs text-brand-800 mt-0.5">
-                    {order.contact_email
-                      ? `Check ${order.contact_email} for access details.`
-                      : 'Check the contact info you provided for access details.'}
-                  </p>
+                  <p className="text-sm font-semibold text-brand-900">Your product is active</p>
+                  <p className="text-xs text-brand-800 mt-0.5">{order.contact_email ? `Check ${order.contact_email} for access details.` : 'Check the contact info you provided for access details.'}</p>
                 </div>
               </div>
             )}
 
-            {order.status === 'cancelled' && (
-              <div className="mt-4 p-4 rounded-2xl bg-red-50 border border-red-200">
-                <p className="text-sm font-semibold text-red-900">Order cancelled</p>
-                <p className="text-xs text-red-800 mt-0.5">
-                  If you were charged, the refund will be credited to your wallet.
-                </p>
-              </div>
-            )}
-
-            {order.status === 'refunded' && (
-              <div className="mt-4 p-4 rounded-2xl bg-blue-50 border border-blue-200">
-                <p className="text-sm font-semibold text-blue-900">Refunded</p>
-                <p className="text-xs text-blue-800 mt-0.5">
-                  {birr(order.total)} has been credited to your wallet balance.
-                </p>
-              </div>
-            )}
-
-            {/* Delivery info */}
-            {(order.contact_email ||
-              order.contact_phone ||
-              order.contact_telegram ||
-              order.contact_account_id) && (
-              <div className="mt-4 bg-white rounded-2xl p-4 shadow-card">
-                <div className="flex items-center gap-2">
-                  <Mail size={14} className="text-ink-500" />
-                  <p className="text-sm font-bold">Delivery info</p>
-                </div>
-                <div className="mt-2 space-y-1.5">
-                  {order.contact_email && (
-                    <Row icon={<AtSign size={12} />} label="Email" value={order.contact_email} onCopy={() => copy(order.contact_email)} />
-                  )}
-                  {order.contact_phone && (
-                    <Row icon={<Phone size={12} />} label="Phone" value={order.contact_phone} onCopy={() => copy(order.contact_phone)} />
-                  )}
-                  {order.contact_telegram && (
-                    <Row icon={<Send size={12} />} label="Telegram" value={'@' + order.contact_telegram} onCopy={() => copy('@' + order.contact_telegram)} />
-                  )}
-                  {order.contact_account_id && (
-                    <Row icon={<KeyRound size={12} />} label="Account" value={order.contact_account_id} onCopy={() => copy(order.contact_account_id)} />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Payment info */}
-            {order.payment_txn_id && (
-              <div className="mt-4 bg-white rounded-2xl p-4 shadow-card">
-                <p className="text-sm font-bold">Payment</p>
-                <p className="text-[11px] text-ink-500 mt-1">Transaction ID</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <code className="flex-1 text-xs font-mono break-all">
-                    {order.payment_txn_id}
-                  </code>
-                  <button
-                    onClick={() => copy(order.payment_txn_id)}
-                    className="p-2 rounded-lg bg-ink-900/5"
-                  >
-                    <Copy size={12} />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Items */}
             <div className="mt-4 space-y-2">
-              {items.map((it) => (
-                <div
-                  key={it.id}
-                  className="flex items-center justify-between bg-white rounded-2xl p-3 shadow-card"
-                >
-                  <div>
-                    <p className="text-sm font-semibold">{it.product_name}</p>
-                    <p className="text-[11px] text-ink-500">×{it.quantity}</p>
+              {items.map((it) => {
+                const product = productsData[it.product_id];
+                const hasFile = !!product?.file_url;
+                const isPaid = order.status === 'paid' || order.status === 'completed';
+
+                return (
+                  <div key={it.id} className="flex flex-col bg-white rounded-2xl p-3 shadow-card gap-3 border border-gray-100">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold">{it.product_name}</p>
+                        <p className="text-[11px] text-ink-500">×{it.quantity}</p>
+                      </div>
+                      <p className="font-semibold text-sm">{birr(Number(it.unit_price) * it.quantity)}</p>
+                    </div>
+                    
+                    {isPaid && hasFile && (
+                      <button
+                        onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing)}
+                        disabled={downloading === it.product_id}
+                        className="w-full h-10 rounded-xl bg-brand-600 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        {downloading === it.product_id ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                        {product?.disable_sharing && product.file_url.toLowerCase().endsWith('.pdf') ? 'Read Securely' : 'Download File'}
+                      </button>
+                    )}
+
+                    {isPaid && (
+                      <button
+                        onClick={() => setRefundItem(it)}
+                        className="w-full h-10 rounded-xl bg-red-50 text-red-600 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-red-100 transition"
+                      >
+                        <RotateCcw size={14} /> Request Refund
+                      </button>
+                    )}
                   </div>
-                  <p className="font-semibold text-sm">
-                    {birr(Number(it.unit_price) * it.quantity)}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
-
-            <div className="mt-4 bg-brand-50 text-brand-900 rounded-2xl p-4 flex justify-between">
-              <span className="font-bold">Total</span>
-              <span className="font-bold">{birr(order.total)}</span>
-            </div>
-
-            {order.status === 'completed' && (
-              <button
-                onClick={() => nav('/my-products')}
-                className="mt-4 w-full h-12 rounded-2xl bg-ink-900 text-white font-semibold"
-              >
-                View my products
-              </button>
-            )}
-
-            {(order.status === 'paid' || order.status === 'processing') && (
-              <div className="mt-4 text-center text-[11px] text-ink-500">
-                Need help? Tap Support from My Products.
-              </div>
-            )}
           </>
         )}
       </div>
+
+      {refundItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-xl animate-in zoom-in-95 duration-200">
+            <h3 className="font-bold text-lg mb-1 text-gray-900">Request Refund</h3>
+            <p className="text-xs text-gray-500 mb-4">Why are you requesting a refund for <strong>{refundItem.product_name}</strong>?</p>
+            
+            <textarea 
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              rows={3} 
+              className="w-full border border-gray-200 p-3 rounded-xl text-sm mb-4 outline-none focus:border-red-500 bg-gray-50" 
+              placeholder="File corrupted, not as described, etc..." 
+            />
+            
+            <div className="flex gap-2">
+              <button onClick={() => { setRefundItem(null); setRefundReason(''); }} className="flex-1 py-3 rounded-xl bg-gray-100 font-bold text-sm text-gray-700">Cancel</button>
+              <button onClick={submitRefund} disabled={isRefunding} className="flex-1 py-3 rounded-xl bg-red-600 text-white font-bold text-sm flex items-center justify-center gap-2">
+                {isRefunding ? <Loader2 className="animate-spin" size={16} /> : 'Submit Refund'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    pending: 'bg-ink-900/10 text-ink-700',
-    payment_pending: 'bg-amber-100 text-amber-800',
-    paid: 'bg-blue-100 text-blue-800',
-    processing: 'bg-blue-100 text-blue-800',
-    completed: 'bg-brand-600 text-white',
-    cancelled: 'bg-red-100 text-red-700',
-    refunded: 'bg-blue-100 text-blue-700'
-  };
-  const labels: Record<string, string> = {
-    paid: 'ACTIVATION PENDING',
-    processing: 'ACTIVATING'
-  };
-  return (
-    <span
-      className={`text-[10px] font-bold uppercase px-2 py-1 rounded-full ${
-        map[status] ?? 'bg-ink-900/10'
-      }`}
-    >
-      {labels[status] ?? status.replace('_', ' ')}
-    </span>
-  );
-}
-
-function Row({
-  icon,
-  label,
-  value,
-  onCopy
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  onCopy: () => void;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-ink-500">{icon}</span>
-      <span className="text-[11px] text-ink-500 w-16">{label}</span>
-      <span className="flex-1 text-xs font-medium truncate">{value}</span>
-      <button onClick={onCopy} className="p-1.5 rounded-lg bg-ink-900/5 shrink-0">
-        <Copy size={11} />
-      </button>
-    </div>
-  );
+  const map: Record<string, string> = { pending: 'bg-ink-900/10 text-ink-700', payment_pending: 'bg-amber-100 text-amber-800', paid: 'bg-blue-100 text-blue-800', processing: 'bg-blue-100 text-blue-800', completed: 'bg-brand-600 text-white', cancelled: 'bg-red-100 text-red-700', refunded: 'bg-blue-100 text-blue-700' };
+  const labels: Record<string, string> = { paid: 'ACTIVATION PENDING', processing: 'ACTIVATING' };
+  return <span className={`text-[10px] font-bold uppercase px-2 py-1 rounded-full ${map[status] ?? 'bg-ink-900/10'}`}>{labels[status] ?? status.replace('_', ' ')}</span>;
 }

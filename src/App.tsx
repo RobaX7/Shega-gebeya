@@ -20,6 +20,7 @@ import MyProducts from '@/pages/MyProducts';
 import Profile from '@/pages/Profile';
 import Orders from '@/pages/Orders';
 import OrderDetails from '@/pages/OrderDetails';
+import SecureReader from '@/pages/SecureReader'; // NEW IMPORT
 import Favorites from '@/pages/Favorites';
 import Notifications from '@/pages/Notifications';
 import About from '@/pages/About';
@@ -77,7 +78,7 @@ function PostLogin() {
   return null;
 }
 
-const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin'];
+const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/']; // HIDE NAV ON SECURE READER
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -102,54 +103,54 @@ export default function App() {
       <BackButtonHandler />
       <div className="min-h-screen w-full bg-ink-50 lg:bg-[#eef5f0] relative">
         <div className={isAdminRoute ? '' : 'lg:max-w-[1280px] lg:mx-auto lg:px-4'}>
-        <Routes>
-          {!user && <Route path="/login" element={<Login />} />}
+          <Routes>
+            {!user && <Route path="/login" element={<Login />} />}
+            <Route path="/" element={<Home />} />
+            <Route path="/categories" element={<Categories />} />
+            <Route path="/search" element={<Search />} />
+            <Route path="/product/:id" element={<ProductDetails />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
+            <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
+            <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
+            <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
+            <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
+            <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
+            <Route path="/wallet" element={<Gate user={!!user}><Wallet /></Gate>} />
+            <Route path="/my-products" element={<Gate user={!!user}><MyProducts /></Gate>} />
+            <Route path="/orders" element={<Gate user={!!user}><Orders /></Gate>} />
+            <Route path="/orders/:id" element={<Gate user={!!user}><OrderDetails /></Gate>} />
+            
+            {/* NEW SECURE READER ROUTE */}
+            <Route path="/read/:id" element={<Gate user={!!user}><SecureReader /></Gate>} />
+            
+            <Route path="/favorites" element={<Gate user={!!user}><Favorites /></Gate>} />
+            <Route path="/notifications" element={<Gate user={!!user}><Notifications /></Gate>} />
+            <Route path="/profile" element={<Gate user={!!user}><Profile /></Gate>} />
 
-          <Route path="/" element={<Home />} />
-          <Route path="/categories" element={<Categories />} />
-          <Route path="/search" element={<Search />} />
-          <Route path="/product/:id" element={<ProductDetails />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
-          <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
-          <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
-          <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
-          <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
-          <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
-          <Route path="/wallet" element={<Gate user={!!user}><Wallet /></Gate>} />
-          <Route path="/my-products" element={<Gate user={!!user}><MyProducts /></Gate>} />
-          <Route path="/orders" element={<Gate user={!!user}><Orders /></Gate>} />
-          <Route path="/orders/:id" element={<Gate user={!!user}><OrderDetails /></Gate>} />
-          <Route path="/favorites" element={<Gate user={!!user}><Favorites /></Gate>} />
-          <Route path="/notifications" element={<Gate user={!!user}><Notifications /></Gate>} />
-          <Route path="/profile" element={<Gate user={!!user}><Profile /></Gate>} />
-
-          <Route path="/admin/lock" element={<Gate user={!!user}><AdminLock /></Gate>} />
-
-          <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
-            <Route index element={<AdminDashboard />} />
-                    <Route path="sellers" element={<AdminSellerApps />} />
-            <Route path="lookup" element={<AdminLookup />} />
-            <Route path="smm" element={<AdminSmmImport />} />
-            <Route path="toolverio" element={<AdminToolverioImport />} />
-            <Route path="nexus" element={<AdminNexusImport />} />
-            <Route path="vendoria" element={<AdminVendoriaImport />} />
-            <Route path="broadcast" element={<AdminBroadcast />} />
-            <Route path="app-config" element={<AdminAppConfig />} />
-            <Route path="products" element={<AdminProducts />} />
-            <Route path="products/new" element={<AdminProductEdit />} />
-            <Route path="products/:id" element={<AdminProductEdit />} />
-            <Route path="categories" element={<AdminCategories />} />
-            <Route path="orders" element={<AdminOrders />} />
-            <Route path="users" element={<AdminUsers />} />
-            <Route path="payments" element={<AdminPaymentMethods />} />
-            <Route path="wallet" element={<AdminWallet />} />
-          </Route>
-
-          <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
-        </Routes>
+            <Route path="/admin/lock" element={<Gate user={!!user}><AdminLock /></Gate>} />
+            <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="sellers" element={<AdminSellerApps />} />
+              <Route path="lookup" element={<AdminLookup />} />
+              <Route path="smm" element={<AdminSmmImport />} />
+              <Route path="toolverio" element={<AdminToolverioImport />} />
+              <Route path="nexus" element={<AdminNexusImport />} />
+              <Route path="vendoria" element={<AdminVendoriaImport />} />
+              <Route path="broadcast" element={<AdminBroadcast />} />
+              <Route path="app-config" element={<AdminAppConfig />} />
+              <Route path="products" element={<AdminProducts />} />
+              <Route path="products/new" element={<AdminProductEdit />} />
+              <Route path="products/:id" element={<AdminProductEdit />} />
+              <Route path="categories" element={<AdminCategories />} />
+              <Route path="orders" element={<AdminOrders />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="payments" element={<AdminPaymentMethods />} />
+              <Route path="wallet" element={<AdminWallet />} />
+            </Route>
+            <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
+          </Routes>
         </div>
-
         {showNav && <BottomNav />}
       </div>
     </VersionGate>

@@ -1,7 +1,7 @@
 import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Database, Layers, ChevronDown, ChevronRight, Info, Wallet, PackageCheck } from 'lucide-react';
+import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Database, Layers, ChevronDown, ChevronRight, Info, Wallet, PackageCheck, Star, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 import { birr, discountPct } from '@/lib/utils';
@@ -16,6 +16,7 @@ export default function ProductDetails() {
   const { user } = useAuth();
   const { add } = useCart();
   const { push } = useToast();
+  
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
@@ -25,6 +26,13 @@ export default function ProductDetails() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [buyBusy, setBuyBusy] = useState(false);
 
+  // Thumbnail State
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+
+  // Reviews State
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewLoading, setReviewLoading] = useState(true);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [id]);
@@ -33,25 +41,49 @@ export default function ProductDetails() {
     (async () => {
       if (!id) return;
       setLoading(true);
-      const { data } = await supabase
-        .from('products')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
+      
+      const { data } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
       setProduct(data);
+      
       if (data && user) {
-        const { data: f } = await supabase
-          .from('favorites')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('product_id', data.id)
-          .maybeSingle();
+        const { data: f } = await supabase.from('favorites').select('id').eq('user_id', user.id).eq('product_id', data.id).maybeSingle();
         setFav(!!f);
       }
       if (data?.smm_service_id && data.smm_min) {
         setQty(Math.max(1, data.smm_min));
       }
+
+      // Fix Broken Thumbnail: Get Signed URL from R2
+      if (data?.thumbnail && !data.thumbnail.startsWith('http')) {
+        const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: data.thumbnail } });
+        if (r2Data?.downloadUrl) setThumbUrl(r2Data.downloadUrl);
+      } else if (data?.thumbnail) {
+        setThumbUrl(data.thumbnail);
+      }
+
       setLoading(false);
+
+      // Fetch Reviews manually to avoid join errors
+      setReviewLoading(true);
+      const { data: revData } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('product_id', id)
+        .order('created_at', { ascending: false });
+      
+      if (revData && revData.length > 0) {
+        const userIds = [...new Set(revData.map(r => r.user_id))];
+        const { data: profiles } = await supabase.from('profiles').select('id, full_name, avatar_url').in('id', userIds);
+        
+        const enrichedReviews = revData.map(rev => ({
+          ...rev,
+          profile: profiles?.find(p => p.id === rev.user_id)
+        }));
+        setReviews(enrichedReviews);
+      } else {
+        setReviews([]);
+      }
+      setReviewLoading(false);
     })();
   }, [id, user]);
 
@@ -74,9 +106,7 @@ export default function ProductDetails() {
     const t = targetLink.trim();
     if (!t) return 'Target link is required';
     if (t.length < 4) return 'Enter a valid link';
-    if (!/^https?:\/\//i.test(t) && !/^@/.test(t) && !/^[a-zA-Z0-9._-]+$/.test(t)) {
-      return 'Enter a valid URL or username';
-    }
+    if (!/^https?:\/\//i.test(t) && !/^@/.test(t) && !/^[a-zA-Z0-9._-]+$/.test(t)) return 'Enter a valid URL or username';
     return null;
   };
 
@@ -91,7 +121,6 @@ export default function ProductDetails() {
   const buyNow = async () => {
     if (!product || buyBusy) return;
     if (!user) { requireLogin(); return; }
-
     if (isSmm) {
       const err = validateLink();
       if (err) { setLinkError(err); return; }
@@ -99,19 +128,13 @@ export default function ProductDetails() {
       setBuyBusy(true);
       try {
         await supabase.from('cart_items').delete().eq('user_id', user!.id);
-        const { error } = await supabase
-          .from('cart_items')
-          .insert({
-            user_id: user!.id,
-            product_id: product.id,
-            quantity: qty,
-            target_link: targetLink.trim()
-          } as any);
-        if (error) {
-          push(error.message, 'error');
-          setBuyBusy(false);
-          return;
-        }
+        const { error } = await supabase.from('cart_items').insert({
+          user_id: user!.id,
+          product_id: product.id,
+          quantity: qty,
+          target_link: targetLink.trim()
+        } as any);
+        if (error) { push(error.message, 'error'); setBuyBusy(false); return; }
         nav('/checkout');
       } catch (e) {
         push('Something went wrong', 'error');
@@ -119,7 +142,6 @@ export default function ProductDetails() {
       }
       return;
     }
-
     await add(product.id, qty, null, true);
     nav('/checkout');
   };
@@ -150,25 +172,19 @@ export default function ProductDetails() {
     return (
       <div className="p-8 text-center mt-20">
         <p className="font-semibold text-lg">Product not found</p>
-        <button onClick={() => nav('/')} className="mt-4 px-6 py-2.5 rounded-xl bg-[#178a49] text-white text-sm font-bold">
-          Back home
-        </button>
+        <button onClick={() => nav('/')} className="mt-4 px-6 py-2.5 rounded-xl bg-[#178a49] text-white text-sm font-bold">Back home</button>
       </div>
     );
   }
 
-  const off = discountPct(
-    Number(product.price),
-    product.compare_at_price ? Number(product.compare_at_price) : null
-  );
+  const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const total = Number(product.price) * qty;
+  const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length) : 0;
 
-  // --- SHARED ELEMENTS FOR DESKTOP ---
+  // --- SHARED ELEMENTS ---
   const infoEl = (
     <div className="flex-1 min-w-0 pt-0.5 lg:pt-0">
-      {product.brand && (
-        <p className="text-[10px] font-semibold text-ink-500 uppercase tracking-wide">{product.brand}</p>
-      )}
+      {product.brand && <p className="text-[10px] font-semibold text-ink-500 uppercase tracking-wide">{product.brand}</p>}
       <h1 className="text-[17px] font-bold tracking-tight leading-snug mt-0.5 line-clamp-2 lg:text-[26px] lg:line-clamp-4">{product.name}</h1>
       <div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
         <span className="text-[22px] lg:text-[34px] font-bold text-brand-600 tabular-nums leading-none">{birr(product.price)}</span>
@@ -192,6 +208,64 @@ export default function ProductDetails() {
       <h2 className="text-[13px] lg:text-[17px] font-bold text-ink-900">Description</h2>
       <p className="mt-2 text-[13px] lg:text-[15px] text-ink-600 whitespace-pre-wrap leading-relaxed">{product.description || 'No description provided.'}</p>
     </section>
+  );
+
+  const reviewsEl = (
+    <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 lg:border-ink-900/[0.06] lg:rounded-3xl lg:p-8">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-500">
+            <Star size={18} fill="currentColor" />
+          </div>
+          <h2 className="font-bold text-[16px] lg:text-[17px] text-[#1d1d1f] lg:text-ink-900">Customer Reviews</h2>
+        </div>
+        {reviews.length > 0 && (
+          <div className="flex items-center gap-1 bg-amber-50 px-3 py-1.5 rounded-full">
+            <Star size={14} className="text-amber-500 fill-amber-500" />
+            <span className="font-bold text-amber-700 text-[14px]">{avgRating.toFixed(1)}</span>
+            <span className="text-amber-600/70 text-[12px]">({reviews.length})</span>
+          </div>
+        )}
+      </div>
+
+      {reviewLoading ? (
+        <div className="flex justify-center py-6"><Loader2 className="animate-spin text-gray-400" size={24} /></div>
+      ) : reviews.length === 0 ? (
+        <div className="text-center py-8 bg-gray-50 rounded-2xl">
+          <Star size={24} className="mx-auto text-gray-300 mb-2" />
+          <p className="text-[13px] text-gray-500 font-medium">No reviews yet.</p>
+          <p className="text-[11px] text-gray-400 mt-1">Buy this product to leave the first review!</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {reviews.map((rev) => (
+            <div key={rev.id} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">
+              <div className="flex items-start justify-between mb-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm overflow-hidden border border-gray-200 shadow-sm">
+                    {rev.profile?.avatar_url ? (
+                      <img src={rev.profile.avatar_url} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      rev.profile?.full_name?.charAt(0).toUpperCase() || 'U'
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-bold text-[14px] text-gray-900">{rev.profile?.full_name || 'Anonymous User'}</p>
+                    <div className="flex items-center gap-0.5 mt-0.5">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <Star key={star} size={12} className={rev.rating >= star ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium text-gray-400">{new Date(rev.created_at).toLocaleDateString()}</span>
+              </div>
+              {rev.comment && <p className="text-[13px] text-gray-600 mt-2 leading-relaxed bg-gray-50/50 p-3 rounded-xl">{rev.comment}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 
   const optionsEl = (
@@ -296,11 +370,8 @@ export default function ProductDetails() {
       <Header desktopOnly />
       <div className="min-h-screen bg-white pb-28 lg:bg-transparent lg:max-w-6xl lg:mx-auto lg:pb-16">
         
-        {/* ========================================================= */}
-        {/* MOBILE VIEW (New UI) */}
-        {/* ========================================================= */}
+        {/* MOBILE VIEW */}
         <div className="lg:hidden">
-          {/* Top Navigation */}
           <div className="px-5 pt-4 pb-2 flex items-center justify-between sticky top-0 z-30 bg-white/95 backdrop-blur">
             <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition">
               <ArrowLeft size={20} />
@@ -311,13 +382,12 @@ export default function ProductDetails() {
           </div>
 
           <div className="bg-[#f8fafc] min-h-screen font-outfit">
-            {/* Hero Section */}
             <div className="px-5 pt-2 flex gap-4 items-start">
               <div className="relative w-[110px] h-[110px] shrink-0">
                 <div className="w-full h-full rounded-[26px] bg-white shadow-sm border border-gray-100 p-1">
                   <div className="w-full h-full rounded-[22px] overflow-hidden bg-gray-50 flex items-center justify-center">
-                    {product.thumbnail ? (
-                      <img src={product.thumbnail} alt={product.name} className="w-full h-full object-cover" />
+                    {thumbUrl ? (
+                      <img src={thumbUrl} alt={product.name} className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-gray-300 text-[10px]">No image</span>
                     )}
@@ -331,9 +401,7 @@ export default function ProductDetails() {
               </div>
 
               <div className="flex-1 min-w-0 pt-1">
-                <h1 className="text-[22px] font-extrabold text-[#1d1d1f] leading-tight line-clamp-2">
-                  {product.name}
-                </h1>
+                <h1 className="text-[22px] font-extrabold text-[#1d1d1f] leading-tight line-clamp-2">{product.name}</h1>
                 <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                   <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${product.stock > 0 ? 'bg-[#eef8f3] text-[#178a49]' : 'bg-red-50 text-red-600'}`}>
                     <Zap size={12} fill="currentColor" /> {product.stock > 0 ? `IN STOCK · ${product.stock.toLocaleString()}` : 'OUT OF STOCK'}
@@ -342,11 +410,6 @@ export default function ProductDetails() {
                 <div className="text-[28px] font-extrabold text-[#178a49] mt-2 tracking-tight">
                   {birr(product.price)}
                 </div>
-                {isSmm && product.smm_min && product.smm_max && (
-                  <p className="text-[13px] text-gray-500 font-medium mt-1">
-                    Min {product.smm_min.toLocaleString()} · Max {product.smm_max.toLocaleString()}
-                  </p>
-                )}
               </div>
             </div>
 
@@ -354,23 +417,17 @@ export default function ProductDetails() {
               {/* Description Card */}
               <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]">
-                    <FileText size={18} strokeWidth={2.5} />
-                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><FileText size={18} strokeWidth={2.5} /></div>
                   <h2 className="font-bold text-[16px] text-[#1d1d1f]">Description</h2>
                 </div>
-                <p className="text-[14px] text-gray-600 leading-relaxed whitespace-pre-wrap">
-                  {product.description || 'No description provided.'}
-                </p>
+                <p className="text-[14px] text-gray-600 leading-relaxed whitespace-pre-wrap">{product.description || 'No description provided.'}</p>
               </div>
 
               {/* Target Link Card */}
               {isSmm && (
                 <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
                   <div className="flex items-center gap-3 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]">
-                      <Link2 size={18} strokeWidth={2.5} />
-                    </div>
+                    <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><Link2 size={18} strokeWidth={2.5} /></div>
                     <h2 className="font-bold text-[16px] text-[#1d1d1f]">Target link</h2>
                   </div>
                   <input
@@ -393,14 +450,10 @@ export default function ProductDetails() {
               {/* Amount / Quantity Card */}
               <div className="bg-white rounded-[24px] p-4 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]">
-                    <Database size={18} strokeWidth={2.5} />
-                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><Database size={18} strokeWidth={2.5} /></div>
                   <div>
                     <h2 className="font-bold text-[16px] text-[#1d1d1f] leading-tight">{isSmm ? 'Amount' : 'Quantity'}</h2>
-                    {isSmm && product.smm_min && (
-                      <p className="text-[11px] text-gray-500 font-medium mt-0.5">Min {product.smm_min.toLocaleString()} · Max {product.smm_max?.toLocaleString()}</p>
-                    )}
+                    {isSmm && product.smm_min && <p className="text-[11px] text-gray-500 font-medium mt-0.5">Min {product.smm_min.toLocaleString()} · Max {product.smm_max?.toLocaleString()}</p>}
                   </div>
                 </div>
                 <div className="flex items-center bg-[#f8fafc] border border-gray-200 rounded-full p-1">
@@ -427,9 +480,7 @@ export default function ProductDetails() {
               {/* Order Total Card */}
               <div className="bg-[#eefaf3] rounded-[24px] p-5 flex items-center justify-between border border-[#178a49]/10 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-[#178a49] shadow-sm">
-                    <FileText size={18} strokeWidth={2.5} />
-                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-[#178a49] shadow-sm"><FileText size={18} strokeWidth={2.5} /></div>
                   <div>
                     <h2 className="font-extrabold text-[16px] text-[#178a49]">Order Total</h2>
                     <p className="text-[12px] font-semibold text-[#178a49]/70 mt-0.5">{birr(product.price)} × {qty.toLocaleString()}</p>
@@ -457,8 +508,7 @@ export default function ProductDetails() {
                     onClick={buyNow}
                     className="w-full h-[60px] rounded-full bg-[#178a49] hover:bg-[#0f7038] text-white font-bold text-[18px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                   >
-                    <Zap size={20} fill="white" /> 
-                    {buyBusy ? 'Processing…' : `Buy now · ${birr(total)}`}
+                    <Zap size={20} fill="white" /> {buyBusy ? 'Processing…' : `Buy now · ${birr(total)}`}
                     <ChevronRight size={20} strokeWidth={3} />
                   </button>
                 ) : (
@@ -473,30 +523,34 @@ export default function ProductDetails() {
                 )}
                 {isSmm && <p className="text-[12px] font-medium text-gray-400 text-center mt-4">SMM services are one-time purchases — no cart needed.</p>}
               </div>
+
+              {/* MOVED: REVIEWS SECTION AT THE VERY BOTTOM */}
+              <div className="pb-8">
+                {reviewsEl}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* DESKTOP VIEW (Restored exactly to your original) */}
-        {/* ========================================================= */}
+        {/* DESKTOP VIEW */}
         <div className="hidden lg:grid grid-cols-1 min-[1000px]:grid-cols-[minmax(0,1fr)_440px] gap-8 items-start mt-2">
           <div className="space-y-5">
             <div className="relative bg-white rounded-3xl border border-ink-900/[0.06] p-6">
               <div className="aspect-square max-w-[300px] mx-auto rounded-2xl overflow-hidden bg-ink-900/[0.04] flex items-center justify-center">
-                {product.thumbnail ? (
-                  <img src={product.thumbnail} alt={product.name} className="w-full h-full object-cover" />
+                {thumbUrl ? (
+                  <img src={thumbUrl} alt={product.name} className="w-full h-full object-cover" />
                 ) : (
                   <div className="text-ink-300 text-[12px]">No image</div>
                 )}
               </div>
               {off > 0 && (
-                <span className="absolute top-5 left-5 bg-red-500 text-white text-[13px] font-bold px-3 py-1 rounded-full shadow-md">
-                  −{off}%
-                </span>
+                <span className="absolute top-5 left-5 bg-red-500 text-white text-[13px] font-bold px-3 py-1 rounded-full shadow-md">−{off}%</span>
               )}
             </div>
             <div className="bg-white rounded-3xl border border-ink-900/[0.06] p-8">{descEl}</div>
+            
+            {/* MOVED: DESKTOP REVIEWS AT THE BOTTOM LEFT */}
+            {reviewsEl}
           </div>
 
           <aside className="min-[1000px]:sticky top-28 bg-white rounded-3xl border border-ink-900/[0.06] p-7 shadow-apple">
