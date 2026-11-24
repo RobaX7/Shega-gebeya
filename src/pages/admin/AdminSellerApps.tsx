@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
-import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, Eye, Download } from 'lucide-react';
+import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, Eye, RotateCcw } from 'lucide-react';
 import { birr } from '@/lib/utils';
-import type { Product } from '@/lib/types';
 
 interface Application {
   id: string;
@@ -43,14 +42,14 @@ export default function AdminSellerApps() {
     if (!appsRes.error && appsRes.data) setApps(appsRes.data);
     
     if (!prodsRes.error && prodsRes.data) {
-      // Enrich products with R2 thumbnail URLs
       const enrichedProds = await Promise.all(prodsRes.data.map(async (p: any) => {
         let thumbUrl = p.thumbnail;
         if (p.thumbnail && !p.thumbnail.startsWith('http')) {
           const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: p.thumbnail } });
           if (data?.downloadUrl) thumbUrl = data.downloadUrl;
         }
-        return { ...p, thumbUrl };
+        const fileExt = p.file_url ? p.file_url.split('.').pop()?.toUpperCase() : 'FILE';
+        return { ...p, thumbUrl, fileExt };
       }));
       setPendingProducts(enrichedProds);
     }
@@ -78,8 +77,6 @@ export default function AdminSellerApps() {
   };
 
   useEffect(() => { load(); }, []);
-
-  // --- ACTIONS ---
 
   const handleViewFile = async (fileKey: string) => {
     if (!fileKey) return push('No file attached to this product', 'error');
@@ -227,7 +224,10 @@ export default function AdminSellerApps() {
                     <div className="min-w-0">
                       <p className="font-bold text-sm text-ink-900 line-clamp-2">{p.name}</p>
                       <p className="text-sm font-bold text-brand-600 mt-0.5">{birr(p.price)}</p>
-                      {p.disable_sharing && <span className="inline-block text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded mt-1">Sharing Disabled</span>}
+                      <div className="flex items-center gap-2 mt-1">
+                        {p.disable_sharing && <span className="inline-block text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">Sharing Disabled</span>}
+                        <span className="inline-block text-[9px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">{p.fileExt}</span>
+                      </div>
                     </div>
                   </div>
                   
@@ -235,13 +235,12 @@ export default function AdminSellerApps() {
                     <p className="text-[11px] text-ink-600 line-clamp-3">{p.description || 'No description provided.'}</p>
                   </div>
 
-                  {/* File Preview Button */}
                   <button 
                     onClick={() => handleViewFile(p.file_url)} 
                     disabled={previewBusyId === p.file_url}
                     className="w-full h-9 rounded-lg bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center gap-2 hover:bg-blue-100 transition mb-3 border border-blue-100"
                   >
-                    {previewBusyId === p.file_url ? <Loader2 className="animate-spin" size={14} /> : <Eye size={14} />} View Actual File
+                    {previewBusyId === p.file_url ? <Loader2 className="animate-spin" size={14} /> : <Eye size={14} />} View {p.fileExt} File
                   </button>
 
                   <div className="flex gap-2 mt-auto">
@@ -302,7 +301,7 @@ export default function AdminSellerApps() {
       {activeTab === 'refunds' && (
         <div className="animate-in fade-in duration-200">
           {loading ? <div className="flex justify-center py-6"><Loader2 className="animate-spin text-rose-600" size={24} /></div> : refunds.length === 0 ? (
-            <div className="bg-white rounded-2xl p-10 text-center border border-ink-900/[0.06]"><RefreshCcw size={32} className="mx-auto text-ink-300 mb-3" /><p className="font-bold text-ink-700">No pending refunds</p></div>
+            <div className="bg-white rounded-2xl p-10 text-center border border-ink-900/[0.06]"><RotateCcw size={32} className="mx-auto text-ink-300 mb-3" /><p className="font-bold text-ink-700">No pending refunds</p></div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {refunds.map((refund) => (
