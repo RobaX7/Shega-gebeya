@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, ExternalLink, Copy, Check, Calendar, Clock, Shield, LifeBuoy, ChevronRight, Loader2, Eye, X, Gamepad2, XCircle, Download, Star } from 'lucide-react';
+import { Package, Calendar, Shield, LifeBuoy, ChevronRight, Loader2, Eye, X, Gamepad2, XCircle, Download, Star, AlertTriangle, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import Header from '@/components/Header';
@@ -23,7 +23,6 @@ export default function MyProducts() {
   const [pin, setPin] = useState('');
   const [pinBusy, setPinBusy] = useState(false);
 
-  // Rating State
   const [reviewItem, setReviewItem] = useState<any>(null);
   const [rating, setRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
@@ -36,10 +35,20 @@ export default function MyProducts() {
     const { data, error } = await supabase.from('my_products').select('*').order('order_created_at', { ascending: false });
 
     if (!error && data) {
-      setRows(data);
+      // 1. Fix broken R2 thumbnails
+      const enrichedRows = await Promise.all(data.map(async (r: any) => {
+        let thumbUrl = r.product_thumbnail;
+        if (thumbUrl && !thumbUrl.startsWith('http')) {
+          const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbUrl } });
+          if (r2Data?.downloadUrl) thumbUrl = r2Data.downloadUrl;
+        }
+        return { ...r, product_thumbnail: thumbUrl };
+      }));
+      setRows(enrichedRows);
+
       const pIds = data.map((r: any) => r.product_id).filter(Boolean);
       if (pIds.length > 0) {
-        const { data: pData } = await supabase.from('products').select('id, file_url, disable_sharing').in('id', pIds);
+        const { data: pData } = await supabase.from('products').select('id, file_url, disable_sharing, approval_status, archived_at').in('id', pIds);
         if (pData) {
           const pMap: Record<string, any> = {};
           pData.forEach(p => pMap[p.id] = p);
@@ -82,22 +91,13 @@ export default function MyProducts() {
   const submitReview = async () => {
     if (rating === 0) return push('Please select a star rating', 'error');
     setIsRating(true);
-
-    const { error } = await supabase.from('reviews').insert({
-      product_id: reviewItem.product_id,
-      user_id: user?.id,
-      rating: rating,
-      comment: reviewComment
-    });
-
+    const { error } = await supabase.from('reviews').insert({ product_id: reviewItem.product_id, user_id: user?.id, rating, comment: reviewComment });
     if (error) {
       if (error.code === '23505') push('You already reviewed this product!', 'error');
       else push(error.message, 'error');
     } else {
       push('Thank you for your review!', 'success');
-      setReviewItem(null);
-      setRating(0);
-      setReviewComment('');
+      setReviewItem(null); setRating(0); setReviewComment('');
     }
     setIsRating(false);
   };
@@ -142,11 +142,33 @@ export default function MyProducts() {
               const product = productsData[r.product_id];
               const hasFile = !!product?.file_url;
               const isFailed = r.item_status === 'refunded';
+              const isArchived = product?.approval_status === 'archived';
+              
+              const isTvr = !!r.toolverio_order_code;
+              const isNexus = !!r.nexus_order_id;
+              
+              // LOGIC FIX: Only show processing if it's NOT a digital file
+              let isPending = false;
+              if (!hasFile) {
+                if (isTvr) isPending = !r.toolverio_order_code;
+                else if (isNexus) isPending = r.nexus_status === 'pending';
+                else isPending = r.item_status === 'pending';
+              }
+
+              const nexusCdKeys = r.nexus_delivery_data?.cdKeys;
+              const hasNexusKeys = isNexus && Array.isArray(nexusCdKeys) && nexusCdKeys.length > 0;
+
+              let daysLeft = 30;
+              if (isArchived && product.archived_at) {
+                const archivedDate = new Date(product.archived_at);
+                const diffTime = Math.abs(new Date().getTime() - archivedDate.getTime());
+                daysLeft = Math.max(0, 30 - Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+              }
               
               return (
                 <div key={r.id} className="bg-white rounded-2xl shadow-card overflow-hidden lg:flex lg:flex-col lg:border lg:border-ink-900/[0.06] transition">
                   <div className="p-4 flex items-start gap-3">
-                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0">
+                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0 border border-gray-100">
                       {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-ink-300 m-auto mt-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -158,6 +180,17 @@ export default function MyProducts() {
                     </div>
                   </div>
 
+                  {isArchived && !isFailed && (
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200">
+                      <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-[12px] font-bold text-amber-900">Seller removed this file</p>
+                        <p className="text-[11px] text-amber-800 mt-0.5">Download it now! It will be permanently deleted in <strong>{daysLeft} days</strong>.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* DELIVERY STATUS BLOCKS */}
                   {isFailed ? (
                     <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-red-50 border border-red-200">
                       <XCircle size={14} className="text-red-700 shrink-0 mt-0.5" />
@@ -171,19 +204,46 @@ export default function MyProducts() {
                         {downloading === r.product_id ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} Get File
                       </button>
                     </div>
-                  ) : null}
+                  ) : isPending ? (
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-blue-50 border border-blue-200">
+                      <Loader2 size={14} className="text-blue-700 shrink-0 mt-0.5 animate-spin" />
+                      <div><p className="text-[11px] font-bold text-blue-900">Processing</p><p className="text-[11px] text-blue-800 mt-0.5">Your order is being delivered.</p></div>
+                    </div>
+                  ) : hasNexusKeys ? (
+                    <div className="mx-4 mb-3 flex flex-col gap-2">
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
+                        <Gamepad2 size={14} className="text-brand-700 shrink-0" />
+                        <div className="flex-1"><p className="text-[11px] font-bold text-brand-900">Ready</p><p className="text-[11px] text-brand-800 mt-0.5">Your CD-Keys are ready.</p></div>
+                        <button onClick={() => setDetailsModal(r)} className="h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
+                      </div>
+                    </div>
+                  ) : isNexus && r.nexus_status === 'completed' ? (
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
+                      <Check size={14} className="text-brand-700 shrink-0 mt-0.5" />
+                      <div><p className="text-[11px] font-bold text-brand-900">Delivered</p><p className="text-[11px] text-brand-800 mt-0.5">Top-up applied to your game account.</p></div>
+                    </div>
+                  ) : isTvr && r.toolverio_items ? (
+                    <div className="mx-4 mb-3 flex flex-col gap-2">
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
+                        <Check size={14} className="text-brand-700 shrink-0" />
+                        <div className="flex-1"><p className="text-[11px] font-bold text-brand-900">Ready</p><p className="text-[11px] text-brand-800 mt-0.5">Your credentials are securely stored.</p></div>
+                        <button onClick={() => handleSeeDetails(r)} className="h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-ink-900/[0.03]">
+                      <Package size={14} className="text-ink-500 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-ink-600">Check your email for access details.</p>
+                    </div>
+                  )}
 
-                  {/* Bottom Actions Row */}
                   <div className="px-4 pb-4 flex gap-2 lg:mt-auto">
                     <button onClick={() => nav(`/orders/${r.order_id}`)} className="flex-1 h-10 rounded-xl bg-ink-900/5 text-ink-900 text-xs font-semibold flex items-center justify-center gap-1">
                       Order <ChevronRight size={12} />
                     </button>
-                    
-                    {/* NEW: Rate Button */}
                     <button onClick={() => setReviewItem(r)} className="flex-1 h-10 rounded-xl bg-amber-50 text-amber-700 text-xs font-semibold flex items-center justify-center gap-1">
                       <Star size={12} /> Rate
                     </button>
-
                     <button onClick={() => support(r)} className="flex-1 h-10 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold flex items-center justify-center gap-1">
                       <LifeBuoy size={12} /> Support
                     </button>
@@ -198,11 +258,9 @@ export default function MyProducts() {
       {/* Rating Modal */}
       {reviewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200 text-center">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl text-center">
             <h3 className="font-extrabold text-lg text-gray-900 mb-1">Rate this product</h3>
             <p className="text-xs text-gray-500 mb-5">How was <strong>{reviewItem.product_name}</strong>?</p>
-            
-            {/* Star Selector */}
             <div className="flex justify-center gap-2 mb-6">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button key={star} onClick={() => setRating(star)} className="p-1 transition-transform hover:scale-110">
@@ -210,15 +268,7 @@ export default function MyProducts() {
                 </button>
               ))}
             </div>
-
-            <textarea 
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-              rows={3} 
-              className="w-full border border-gray-200 p-3 rounded-xl text-sm mb-4 outline-none focus:border-amber-500 bg-gray-50" 
-              placeholder="Leave a comment (optional)..." 
-            />
-            
+            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-gray-200 p-3 rounded-xl text-sm mb-4 outline-none focus:border-amber-500 bg-gray-50" placeholder="Leave a comment (optional)..." />
             <div className="flex gap-2">
               <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-xl bg-gray-100 font-bold text-sm text-gray-700">Cancel</button>
               <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm flex items-center justify-center gap-2">

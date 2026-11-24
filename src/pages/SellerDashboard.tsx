@@ -98,17 +98,15 @@ export default function SellerDashboard() {
     
     setBusyId(id);
 
-    // 1. Check if this product has any sales
     const { count } = await supabase.from('order_items').select('*', { count: 'exact', head: true }).eq('product_id', id);
     
     let error;
     if (count && count > 0) {
-      // 2A. Soft Delete (Archive) - Keeps the file accessible to buyers
-      const res = await supabase.from('products').update({ is_active: false, approval_status: 'archived' }).eq('id', id);
+      // Soft Delete (Archive) with Timestamp
+      const res = await supabase.from('products').update({ is_active: false, approval_status: 'archived', archived_at: new Date().toISOString() }).eq('id', id);
       error = res.error;
       if (!error) push('Product archived. Buyers keep access.', 'success');
     } else {
-      // 2B. Hard Delete - Safe because no one bought it
       const res = await supabase.from('products').delete().eq('id', id);
       error = res.error;
       if (!error) push('Product permanently deleted.', 'success');
@@ -292,6 +290,7 @@ export default function SellerDashboard() {
               <p><strong>3. Refunds:</strong> Buyers can request refunds within 24 hours if the file is corrupted. If granted, the amount will be deducted from your balance.</p>
               <p><strong>4. Withdrawals:</strong> Min withdrawal is ETB 50. Payouts are processed to your Telebirr/Bank within 24-48 hours.</p>
               <p><strong>5. Limits:</strong> New sellers can upload max 3 products. After your first sale, you can upload up to 10 products.</p>
+              <p><strong>6. File Expiration:</strong> To save server costs, archived files may be permanently purged after 1 year.</p>
             </div>
             <div className="pt-4 border-t border-gray-100 mt-4"><button onClick={() => setModal(null)} className="w-full bg-[#178a49] text-white py-3 rounded-xl font-bold text-[15px] active:scale-95 transition">I Understand</button></div>
           </div>

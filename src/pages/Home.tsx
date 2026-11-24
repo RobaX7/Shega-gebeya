@@ -66,14 +66,15 @@ export default function Home() {
       catMap.set(c.id, c);
     }
 
+    // FIX: Added .eq('is_listed', true) to hide Link-Only products
     const { data: prods } = await supabase
       .from('products')
       .select('*')
       .eq('is_active', true)
+      .eq('is_listed', true)
       .order('created_at', { ascending: false })
       .limit(500);
 
-    // FIX: Loop through products sequentially to get R2 signed URLs
     const enrichedProds: Product[] = [];
     for (const p of ((prods as Product[]) ?? [])) {
       if (p.thumbnail && !p.thumbnail.startsWith('http')) {

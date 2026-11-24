@@ -13,6 +13,7 @@ export default function UploadProduct() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [checkingLimits, setCheckingLimits] = useState(true);
   const [limitReached, setLimitReached] = useState(false);
   const [maxLimit, setMaxLimit] = useState(3);
@@ -31,17 +32,14 @@ export default function UploadProduct() {
     (async () => {
       if (!user) return;
       
-      // 1. Fetch Categories
       const { data: cats } = await supabase.from('categories').select('*').eq('is_active', true);
       if (cats) {
         setCategories(cats);
         if (cats.length > 0) setCategoryId(cats[0].id);
       }
 
-      // 2. Check Product Limits
       const { count: prodCount } = await supabase.from('products').select('*', { count: 'exact', head: true }).eq('seller_id', user.id).eq('is_active', true);
       
-      // Check if they have sales
       const { data: prods } = await supabase.from('products').select('id').eq('seller_id', user.id);
       const pIds = prods?.map(p => p.id) || [];
       
@@ -88,18 +86,36 @@ export default function UploadProduct() {
       return;
     }
 
-    // File Size Check (100MB)
     if (file.size > 104857600) {
       push('File is too large. Maximum size is 100MB.', 'error');
+      return;
+    }
+
+    const validExtensions = [
+      'pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'md', 'ppt', 'pptx', 'odp',
+      'epub', 'mobi', 'azw', 'azw3', 'fb2', 'djvu', 'cbz', 'cbr',
+      'tex', 'bib', 'ipynb', 'html', 'xml'
+    ];
+
+    const fileExt = file.name.split('.').pop()?.toLowerCase();
+    if (!fileExt || !validExtensions.includes(fileExt)) {
+      push('Invalid file type. Please upload a supported document or e-book.', 'error');
       return;
     }
 
     setLoading(true);
 
     try {
+      // Step 1: Upload File
+      setUploadStatus('Uploading product file... (This may take a minute)');
       const filePath = await uploadToR2(file, 'file');
+
+      // Step 2: Upload Thumbnail
+      setUploadStatus('Uploading cover image...');
       const thumbPath = await uploadToR2(thumbnail, 'thumb');
 
+      // Step 3: Save to Database
+      setUploadStatus('Saving product details...');
       const { error: dbError } = await supabase.from('products').insert({
         name: title,
         description,
@@ -124,6 +140,7 @@ export default function UploadProduct() {
 
     } catch (err: any) {
       push(err.message || 'Upload failed', 'error');
+      setUploadStatus('');
     } finally {
       setLoading(false);
     }
@@ -134,7 +151,7 @@ export default function UploadProduct() {
   return (
     <div className="min-h-screen bg-[#f8fafc] pb-24 font-outfit">
       <div className="bg-white px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
-        <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition">
+        <button onClick={() => nav(-1)} disabled={loading} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition disabled:opacity-50">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-[18px] font-bold text-[#1d1d1f]">Upload Product</h1>
@@ -158,34 +175,34 @@ export default function UploadProduct() {
             {/* Title */}
             <div>
               <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Product Title</label>
-              <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Ultimate UI Design Course" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px]" />
+              <input required disabled={loading} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Ultimate UI Design Course" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] disabled:opacity-60" />
             </div>
 
             {/* Description */}
             <div>
               <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Description</label>
-              <textarea required value={description} onChange={e => setDescription(e.target.value)} rows={4} placeholder="What is included in this product?" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] resize-none"></textarea>
+              <textarea required disabled={loading} value={description} onChange={e => setDescription(e.target.value)} rows={4} placeholder="What is included in this product?" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] resize-none disabled:opacity-60"></textarea>
             </div>
 
             {/* Category & Price */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Category</label>
-                <select value={categoryId} onChange={e => setCategoryId(e.target.value)} className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] appearance-none">
+                <select disabled={loading} value={categoryId} onChange={e => setCategoryId(e.target.value)} className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] appearance-none disabled:opacity-60">
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Price (ETB)</label>
-                <input required type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="500" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px]" />
+                <input required disabled={loading} type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="500" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] disabled:opacity-60" />
               </div>
             </div>
 
             {/* Thumbnail Upload */}
             <div>
               <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Thumbnail Image</label>
-              <div className="relative border-2 border-dashed border-gray-300 bg-white rounded-[14px] p-6 flex flex-col items-center justify-center hover:bg-gray-50 transition cursor-pointer">
-                <input required type="file" accept="image/*" onChange={e => setThumbnail(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+              <div className={`relative border-2 border-dashed border-gray-300 bg-white rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-50 cursor-pointer'}`}>
+                <input required disabled={loading} type="file" accept="image/*" onChange={e => setThumbnail(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" />
                 <ImageIcon size={24} className="text-gray-400 mb-2" />
                 <p className="text-[13px] font-semibold text-gray-600">{thumbnail ? thumbnail.name : 'Click to upload cover image'}</p>
               </div>
@@ -194,10 +211,19 @@ export default function UploadProduct() {
             {/* File Upload */}
             <div>
               <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Product File (Max 100MB)</label>
-              <div className="relative border-2 border-dashed border-[#178a49]/40 bg-[#eef8f3] rounded-[14px] p-6 flex flex-col items-center justify-center hover:bg-[#e0f2ea] transition cursor-pointer">
-                <input required type="file" onChange={e => setFile(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+              <div className={`relative border-2 border-dashed border-[#178a49]/40 bg-[#eef8f3] rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#e0f2ea] cursor-pointer'}`}>
+                <input 
+                  required 
+                  disabled={loading}
+                  type="file" 
+                  accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.md,.ppt,.pptx,.odp,.epub,.mobi,.azw,.azw3,.fb2,.djvu,.cbz,.cbr,.tex,.bib,.ipynb,.html,.xml" 
+                  onChange={e => setFile(e.target.files?.[0] || null)} 
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" 
+                />
                 <Upload size={24} className="text-[#178a49] mb-2" />
-                <p className="text-[13px] font-semibold text-[#0a4a26]">{file ? file.name : 'Click to upload product file'}</p>
+                <p className="text-[13px] font-semibold text-[#0a4a26] text-center px-4">
+                  {file ? file.name : 'Click to upload PDF, Docs, or E-books'}
+                </p>
               </div>
             </div>
 
@@ -208,7 +234,7 @@ export default function UploadProduct() {
                 <div><p className="text-[14px] font-bold text-gray-800">List on Main Marketplace</p><p className="text-[11px] text-gray-500 max-w-[180px]">Turn off to create a "Link Only" product</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked={isListed} onChange={e => setIsListed(e.target.checked)} className="sr-only peer" />
+                <input disabled={loading} type="checkbox" checked={isListed} onChange={e => setIsListed(e.target.checked)} className="sr-only peer" />
                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#178a49]"></div>
               </label>
             </div>
@@ -219,13 +245,21 @@ export default function UploadProduct() {
                 <div><p className="text-[14px] font-bold text-gray-800">Disable Sharing</p><p className="text-[11px] text-gray-500 max-w-[180px]">Blocks screenshots & downloads for PDFs</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked={disableSharing} onChange={e => setDisableSharing(e.target.checked)} className="sr-only peer" />
+                <input disabled={loading} type="checkbox" checked={disableSharing} onChange={e => setDisableSharing(e.target.checked)} className="sr-only peer" />
                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#178a49]"></div>
               </label>
             </div>
 
-            <button disabled={loading} type="submit" className="w-full bg-[#178a49] hover:bg-[#0f7038] text-white py-4 rounded-xl font-bold text-[16px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] transition-all mt-4 disabled:opacity-60 flex items-center justify-center gap-2">
-              {loading ? <Loader2 className="animate-spin" size={20} /> : 'Submit for Approval'}
+            {/* Submit Button with Dynamic Status */}
+            <button disabled={loading} type="submit" className="w-full bg-[#178a49] hover:bg-[#0f7038] text-white py-4 rounded-xl font-bold text-[16px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] transition-all mt-4 disabled:opacity-80 flex items-center justify-center gap-2">
+              {loading ? (
+                <>
+                  <Loader2 className="animate-spin shrink-0" size={20} /> 
+                  <span className="text-[14px]">{uploadStatus}</span>
+                </>
+              ) : (
+                'Submit for Approval'
+              )}
             </button>
           </form>
         )}

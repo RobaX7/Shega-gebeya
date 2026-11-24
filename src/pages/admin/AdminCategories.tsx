@@ -48,7 +48,7 @@ export default function AdminCategories() {
   const add = async () => {
     if (!name.trim()) return;
     const slug = name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') + '-' + Math.random().toString(36).substring(2, 5);
-
+    
     const { error } = await supabase
       .from('categories')
       .insert({
@@ -57,7 +57,7 @@ export default function AdminCategories() {
         parent_id: parentId || null,
         position: parentId ? rows.filter(r => r.parent_id === parentId).length : rows.filter(r => !r.parent_id).length
       });
-
+      
     if (error) return push(error.message, 'error');
     setName('');
     load();
@@ -75,10 +75,7 @@ export default function AdminCategories() {
       return;
     }
     const slug = trimmed.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') + '-' + Math.random().toString(36).substring(2, 5);
-    const { error } = await supabase
-      .from('categories')
-      .update({ name: trimmed, slug })
-      .eq('id', c.id);
+    const { error } = await supabase.from('categories').update({ name: trimmed, slug }).eq('id', c.id);
     if (error) return push(error.message, 'error');
     push('Renamed', 'success');
     setEditingId(null);
@@ -89,18 +86,17 @@ export default function AdminCategories() {
     setUploadingId(c.id);
     const ext = file.name.split('.').pop() || 'png';
     const path = `${c.id}/cover-${crypto.randomUUID()}.${ext}`;
-    const { error: upErr } = await supabase.storage
-      .from('category-images')
-      .upload(path, file, { upsert: false, cacheControl: '3600' });
+    const { error: upErr } = await supabase.storage.from('category-images').upload(path, file, { upsert: false, cacheControl: '3600' });
     if (upErr) { setUploadingId(null); return push(upErr.message, 'error'); }
     const { data: pub } = supabase.storage.from('category-images').getPublicUrl(path);
     const url = pub.publicUrl;
+    
     if (c.image_url) {
       const oldPath = c.image_url.split('/category-images/')[1];
       if (oldPath) await supabase.storage.from('category-images').remove([oldPath]);
     }
-    const { error: updErr } = await supabase
-      .from('categories').update({ image_url: url }).eq('id', c.id);
+    
+    const { error: updErr } = await supabase.from('categories').update({ image_url: url }).eq('id', c.id);
     setUploadingId(null);
     if (updErr) return push(updErr.message, 'error');
     push('Cover image updated', 'success');
@@ -112,18 +108,17 @@ export default function AdminCategories() {
     setVideoUploadingId(c.id);
     const ext = file.name.split('.').pop() || 'mp4';
     const path = `${c.id}/video-${crypto.randomUUID()}.${ext}`;
-    const { error: upErr } = await supabase.storage
-      .from('category-images')
-      .upload(path, file, { upsert: false, cacheControl: '3600', contentType: file.type });
+    const { error: upErr } = await supabase.storage.from('category-images').upload(path, file, { upsert: false, cacheControl: '3600', contentType: file.type });
     if (upErr) { setVideoUploadingId(null); return push(upErr.message, 'error'); }
     const { data: pub } = supabase.storage.from('category-images').getPublicUrl(path);
     const url = pub.publicUrl;
+    
     if (c.video_url) {
       const oldPath = c.video_url.split('/category-images/')[1];
       if (oldPath) await supabase.storage.from('category-images').remove([oldPath]);
     }
-    const { error: updErr } = await supabase
-      .from('categories').update({ video_url: url }).eq('id', c.id);
+    
+    const { error: updErr } = await supabase.from('categories').update({ video_url: url }).eq('id', c.id);
     setVideoUploadingId(null);
     if (updErr) return push(updErr.message, 'error');
     push('Category video updated', 'success');
@@ -156,7 +151,7 @@ export default function AdminCategories() {
     const idx = siblings.findIndex(r => r.id === c.id);
     const target = siblings[idx + dir];
     if (!target) return;
-
+    
     await supabase.from('categories').update({ position: target.position }).eq('id', c.id);
     await supabase.from('categories').update({ position: c.position }).eq('id', target.id);
     load();
@@ -172,8 +167,13 @@ export default function AdminCategories() {
       const oldPath = c.video_url.split('/category-images/')[1];
       if (oldPath) await supabase.storage.from('category-images').remove([oldPath]);
     }
-    await supabase.from('categories').delete().eq('id', c.id);
-    load();
+    const { error } = await supabase.from('categories').delete().eq('id', c.id);
+    if (error) {
+      push(error.message, 'error');
+    } else {
+      push('Category deleted', 'success');
+      load();
+    }
   };
 
   const renderCategoryCard = (c: CategoryFull, isChild: boolean = false) => {
@@ -185,7 +185,6 @@ export default function AdminCategories() {
     return (
       <div key={c.id} className={`bg-white rounded-2xl p-3 shadow-card ${isChild ? 'ml-3 border-l-2 border-brand-500 mt-2 bg-brand-50/20' : 'mt-3'}`}>
         <div className="flex items-start gap-3">
-
           {/* Cover Image / Video */}
           <div className="relative w-16 h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0">
             {cover.type === 'video' && cover.url ? (
@@ -219,7 +218,7 @@ export default function AdminCategories() {
                 <button onClick={() => startRename(c)} className="p-1 rounded-md text-ink-400 active:bg-ink-900/5"><Pencil size={11} /></button>
               </div>
             )}
-
+            
             <p className="text-[11px] text-ink-500 truncate mt-0.5">{c.slug} · pos {c.position}</p>
 
             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
@@ -228,7 +227,7 @@ export default function AdminCategories() {
             </div>
 
             {/* Action Buttons */}
-            <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+            <div className="mt-3 flex items-center gap-1.5 flex-wrap">
               <label className="h-7 px-2 rounded-lg bg-ink-900/5 text-[10px] font-semibold flex items-center gap-1 cursor-pointer">
                 <Camera size={11} /> {c.image_url ? 'Replace img' : 'Image'}
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(c, f); e.target.value = ''; }} />
@@ -253,14 +252,18 @@ export default function AdminCategories() {
           </div>
 
           {/* Reorder & Toggle Buttons */}
-          <div className="flex flex-col gap-1 shrink-0">
-            <div className="flex gap-1">
+          <div className="flex flex-col gap-1.5 shrink-0">
+            <div className="flex gap-1 justify-end">
               <button onClick={() => move(c, -1)} className="p-1.5 rounded-lg bg-ink-900/5"><ArrowUp size={12} /></button>
               <button onClick={() => move(c, 1)} className="p-1.5 rounded-lg bg-ink-900/5"><ArrowDown size={12} /></button>
             </div>
-            <div className="flex gap-1">
-              <button onClick={() => toggle(c)} className="p-1.5 rounded-lg bg-ink-900/5">{c.is_active ? <EyeOff size={12} /> : <Eye size={12} />}</button>
-              <button onClick={() => del(c)} className="p-1.5 rounded-lg bg-red-50 text-red-600"><Trash2 size={12} /></button>
+            <div className="flex flex-col gap-1.5 mt-1">
+              <button onClick={() => toggle(c)} className="h-7 px-2 rounded-lg bg-ink-900/5 text-[10px] font-semibold flex items-center gap-1 justify-center">
+                {c.is_active ? <><EyeOff size={12} /> Hide</> : <><Eye size={12} /> Show</>}
+              </button>
+              <button onClick={() => del(c)} className="h-7 px-2 rounded-lg bg-red-50 text-red-600 text-[10px] font-semibold flex items-center gap-1 justify-center hover:bg-red-100 transition">
+                <Trash2 size={12} /> Delete
+              </button>
             </div>
           </div>
         </div>
@@ -295,7 +298,7 @@ export default function AdminCategories() {
           return (
             <div key={parent.id} className="bg-ink-900/[0.02] rounded-3xl p-3 border border-ink-900/[0.05]">
               {renderCategoryCard(parent)}
-
+              
               {children.length > 0 && (
                 <div className="mt-2 space-y-2">
                   {children.map(child => renderCategoryCard(child, true))}
@@ -335,7 +338,12 @@ function ProductsModal({ category, onClose, onSaved }: { category: CategoryFull;
     })();
   }, [category.id]);
 
-  const toggle = (id: string) => { const next = new Set(selected); if (next.has(id)) next.delete(id); else next.add(id); setSelected(next); };
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
 
   const save = async () => {
     setSaving(true);

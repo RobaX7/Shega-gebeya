@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
-import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, Eye, Download } from 'lucide-react';
 import { birr } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 
@@ -18,11 +18,12 @@ interface Application {
 
 export default function AdminSellerApps() {
   const [apps, setApps] = useState<Application[]>([]);
-  const [pendingProducts, setPendingProducts] = useState<Product[]>([]);
+  const [pendingProducts, setPendingProducts] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [refunds, setRefunds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
   const [expandedWithdrawal, setExpandedWithdrawal] = useState<string | null>(null);
   
   const [activeTab, setActiveTab] = useState<'applications' | 'products' | 'withdrawals' | 'refunds'>('applications');
@@ -40,7 +41,19 @@ export default function AdminSellerApps() {
     ]);
     
     if (!appsRes.error && appsRes.data) setApps(appsRes.data);
-    if (!prodsRes.error && prodsRes.data) setPendingProducts(prodsRes.data);
+    
+    if (!prodsRes.error && prodsRes.data) {
+      // Enrich products with R2 thumbnail URLs
+      const enrichedProds = await Promise.all(prodsRes.data.map(async (p: any) => {
+        let thumbUrl = p.thumbnail;
+        if (p.thumbnail && !p.thumbnail.startsWith('http')) {
+          const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: p.thumbnail } });
+          if (data?.downloadUrl) thumbUrl = data.downloadUrl;
+        }
+        return { ...p, thumbUrl };
+      }));
+      setPendingProducts(enrichedProds);
+    }
 
     if (!wdRes.error && wdRes.data && wdRes.data.length > 0) {
       const sellerIds = wdRes.data.map(w => w.seller_id);
@@ -67,6 +80,24 @@ export default function AdminSellerApps() {
   useEffect(() => { load(); }, []);
 
   // --- ACTIONS ---
+
+  const handleViewFile = async (fileKey: string) => {
+    if (!fileKey) return push('No file attached to this product', 'error');
+    setPreviewBusyId(fileKey);
+    try {
+      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey } });
+      if (error) throw error;
+      if (data?.downloadUrl) {
+        window.open(data.downloadUrl, '_blank');
+      } else {
+        throw new Error('Could not generate file link');
+      }
+    } catch (err: any) {
+      push(err.message || 'Failed to load file', 'error');
+    }
+    setPreviewBusyId(null);
+  };
+
   const updateAppStatus = async (id: string, status: 'approved' | 'rejected') => {
     setBusyId(id);
     const { error } = await supabase.from('seller_applications').update({ status }).eq('id', id);
@@ -117,7 +148,6 @@ export default function AdminSellerApps() {
     setBusyId(id);
     const { error } = await supabase.from('refund_requests').update({ status }).eq('id', id);
     if (!error && status === 'approved') {
-      // Mark the order item as refunded
       await supabase.from('order_items').update({ item_status: 'refunded' }).eq('id', orderItemId);
     }
     if (error) push(error.message, 'error');
@@ -191,14 +221,29 @@ export default function AdminSellerApps() {
               {pendingProducts.map((p) => (
                 <div key={p.id} className="bg-white rounded-2xl p-4 border border-ink-900/[0.06] shadow-sm flex flex-col">
                   <div className="flex gap-3 mb-3">
-                    <div className="w-16 h-16 rounded-xl bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center"><Package size={20} className="text-gray-400"/></div>
+                    <div className="w-16 h-16 rounded-xl bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center border border-gray-200">
+                      {p.thumbUrl ? <img src={p.thumbUrl} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-gray-400"/>}
+                    </div>
                     <div className="min-w-0">
                       <p className="font-bold text-sm text-ink-900 line-clamp-2">{p.name}</p>
                       <p className="text-sm font-bold text-brand-600 mt-0.5">{birr(p.price)}</p>
                       {p.disable_sharing && <span className="inline-block text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded mt-1">Sharing Disabled</span>}
                     </div>
                   </div>
-                  <p className="text-[11px] text-ink-500 line-clamp-2 mb-3 flex-1">{p.description}</p>
+                  
+                  <div className="bg-gray-50 p-2.5 rounded-lg mb-3 flex-1">
+                    <p className="text-[11px] text-ink-600 line-clamp-3">{p.description || 'No description provided.'}</p>
+                  </div>
+
+                  {/* File Preview Button */}
+                  <button 
+                    onClick={() => handleViewFile(p.file_url)} 
+                    disabled={previewBusyId === p.file_url}
+                    className="w-full h-9 rounded-lg bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center gap-2 hover:bg-blue-100 transition mb-3 border border-blue-100"
+                  >
+                    {previewBusyId === p.file_url ? <Loader2 className="animate-spin" size={14} /> : <Eye size={14} />} View Actual File
+                  </button>
+
                   <div className="flex gap-2 mt-auto">
                     <button onClick={() => banProduct(p.id)} disabled={busyId === p.id} className="w-10 h-9 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center hover:bg-orange-100 transition" title="Ban Product"><Ban size={14} /></button>
                     <button onClick={() => updateProductStatus(p.id, 'rejected')} disabled={busyId === p.id} className="flex-1 h-9 rounded-lg bg-red-50 text-red-600 font-semibold text-xs hover:bg-red-100 transition flex items-center justify-center gap-1"><XCircle size={14} /> Reject</button>
@@ -257,28 +302,17 @@ export default function AdminSellerApps() {
       {activeTab === 'refunds' && (
         <div className="animate-in fade-in duration-200">
           {loading ? <div className="flex justify-center py-6"><Loader2 className="animate-spin text-rose-600" size={24} /></div> : refunds.length === 0 ? (
-            <div className="bg-white rounded-2xl p-10 text-center border border-ink-900/[0.06]"><RotateCcw size={32} className="mx-auto text-ink-300 mb-3" /><p className="font-bold text-ink-700">No pending refunds</p></div>
+            <div className="bg-white rounded-2xl p-10 text-center border border-ink-900/[0.06]"><RefreshCcw size={32} className="mx-auto text-ink-300 mb-3" /><p className="font-bold text-ink-700">No pending refunds</p></div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {refunds.map((refund) => (
                 <div key={refund.id} className="bg-white rounded-2xl p-5 border border-ink-900/[0.06] shadow-sm flex flex-col">
                   <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <p className="font-bold text-ink-900">{refund.profiles?.full_name || 'Buyer'}</p>
-                      <p className="text-[11px] text-ink-500">{new Date(refund.created_at).toLocaleString()}</p>
-                    </div>
-                    <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-1 rounded-lg">
-                      {birr(refund.order_items?.unit_price || 0)}
-                    </span>
+                    <div><p className="font-bold text-ink-900">{refund.profiles?.full_name || 'Buyer'}</p><p className="text-[11px] text-ink-500">{new Date(refund.created_at).toLocaleString()}</p></div>
+                    <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-1 rounded-lg">{birr(refund.order_items?.unit_price || 0)}</span>
                   </div>
-                  <div className="bg-gray-50 p-3 rounded-xl mb-3">
-                    <p className="text-[11px] font-bold text-gray-500 uppercase mb-1">Product</p>
-                    <p className="text-sm font-semibold">{refund.order_items?.product_name}</p>
-                  </div>
-                  <div className="bg-rose-50 p-3 rounded-xl mb-3 border border-rose-100">
-                    <p className="text-[11px] font-bold text-rose-500 uppercase mb-1">Reason</p>
-                    <p className="text-[13px] text-rose-900">{refund.reason}</p>
-                  </div>
+                  <div className="bg-gray-50 p-3 rounded-xl mb-3"><p className="text-[11px] font-bold text-gray-500 uppercase mb-1">Product</p><p className="text-sm font-semibold">{refund.order_items?.product_name}</p></div>
+                  <div className="bg-rose-50 p-3 rounded-xl mb-3 border border-rose-100"><p className="text-[11px] font-bold text-rose-500 uppercase mb-1">Reason</p><p className="text-[13px] text-rose-900">{refund.reason}</p></div>
                   <div className="flex gap-2 mt-auto">
                     <button onClick={() => handleRefundAction(refund.id, refund.order_item_id, 'rejected')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-red-50 text-red-600 font-semibold text-xs hover:bg-red-100 transition flex items-center justify-center gap-1"><XCircle size={14} /> Reject</button>
                     <button onClick={() => handleRefundAction(refund.id, refund.order_item_id, 'approved')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1 shadow-sm">{busyId === refund.id ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={14} />} Approve Refund</button>
