@@ -81,19 +81,39 @@ export default function Login() {
     }
   };
 
+  const loginWithGoogle = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          // This tells Supabase to redirect back to your app after login
+          redirectTo: window.location.origin, 
+        },
+      });
+      if (error) throw error;
+      // Supabase handles the redirect to Google automatically.
+      // We don't need to setLoading(false) here because the page will navigate away.
+    } catch (err: any) {
+      setError(err.message || 'Failed to initialize Google Login');
+      setLoading(false);
+    }
+  };
+
   return (
     <>
-      {/* ================= MOBILE VIEW (New Premium UI) ================= */}
+      {/* ================= MOBILE VIEW ================= */}
       <div className="lg:hidden">
         <style>{`
           @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
           .font-outfit { font-family: 'Outfit', sans-serif; }
           input:-webkit-autofill,
-          input:-webkit-autofill:hover, 
-          input:-webkit-autofill:focus, 
+          input:-webkit-autofill:hover,
+          input:-webkit-autofill:focus,
           input:-webkit-autofill:active{
-              -webkit-box-shadow: 0 0 0 30px white inset !important;
-              -webkit-text-fill-color: #1d1d1f !important;
+            -webkit-box-shadow: 0 0 0 30px white inset !important;
+            -webkit-text-fill-color: #1d1d1f !important;
           }
         `}</style>
 
@@ -102,28 +122,26 @@ export default function Login() {
           <div className="absolute top-[-5%] right-[-20%] w-80 h-80 bg-[#fff8e6] rounded-full blur-3xl opacity-80 pointer-events-none" />
 
           <div className="relative z-10 flex flex-col items-center w-full max-w-md my-auto">
-            
             <img src="/logo.png" alt="Shega Gebeya" className="w-20 h-20 object-contain mb-1 drop-shadow-sm" />
-            
             <h1 className="text-[2.2rem] font-extrabold text-[#0a4a26] tracking-tight mb-1">
               Shega Gebeya
             </h1>
             <p className="text-[#6e6e73] text-center text-[14px] font-medium leading-tight mb-1">
               Ethiopia's digital marketplace.<br />Buy. Download. Done.
             </p>
-            
+
             <svg width="100" height="10" viewBox="0 0 120 12" fill="none" className="mb-5">
               <path d="M2 10C30 2 80 2 118 10" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" />
             </svg>
 
             <div className="flex w-full bg-[#f4f4f5] p-1 rounded-full mb-6 shadow-inner">
-              <button 
+              <button
                 onClick={() => { setMode('signin'); setError(null); }}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-full text-[15px] font-bold transition-all duration-300 ${mode === 'signin' ? 'bg-[#178a49] text-white shadow-md' : 'text-[#6e6e73] hover:text-[#1d1d1f]'}`}
               >
                 <User size={18} strokeWidth={2.5} /> Sign in
               </button>
-              <button 
+              <button
                 onClick={() => { setMode('signup'); setError(null); }}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-full text-[15px] font-bold transition-all duration-300 ${mode === 'signup' ? 'bg-[#178a49] text-white shadow-md' : 'text-[#6e6e73] hover:text-[#1d1d1f]'}`}
               >
@@ -138,18 +156,17 @@ export default function Login() {
             )}
 
             <form className="w-full space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-              
               {mode === 'signup' && (
                 <div className="space-y-1">
                   <label className="text-[14px] font-bold text-[#1d1d1f] ml-1">Full name</label>
                   <div className="relative">
                     <User className="absolute left-4 top-1/2 -translate-y-1/2 text-[#86868b]" size={18} strokeWidth={2} />
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       autoComplete="name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your name" 
+                      placeholder="Your name"
                       className="w-full pl-11 pr-4 py-3.5 rounded-[14px] border border-[#e5e5ea] shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] focus:border-[#178a49] focus:ring-2 focus:ring-[#178a49]/20 outline-none transition-all text-[#1d1d1f] bg-white placeholder:text-[#86868b] text-[15px]"
                     />
                   </div>
@@ -160,12 +177,12 @@ export default function Login() {
                 <label className="text-[14px] font-bold text-[#1d1d1f] ml-1">Email</label>
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[#86868b]" size={18} strokeWidth={2} />
-                  <input 
-                    type="email" 
+                  <input
+                    type="email"
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com" 
+                    placeholder="you@example.com"
                     className="w-full pl-11 pr-4 py-3.5 rounded-[14px] border border-[#e5e5ea] shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] focus:border-[#178a49] focus:ring-2 focus:ring-[#178a49]/20 outline-none transition-all text-[#1d1d1f] bg-white placeholder:text-[#86868b] text-[15px]"
                   />
                 </div>
@@ -175,16 +192,16 @@ export default function Login() {
                 <label className="text-[14px] font-bold text-[#1d1d1f] ml-1">Password</label>
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-[#86868b]" size={18} strokeWidth={2} />
-                  <input 
+                  <input
                     type={showPass ? "text" : "password"}
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters" 
+                    placeholder="At least 6 characters"
                     className="w-full pl-11 pr-11 py-3.5 rounded-[14px] border border-[#e5e5ea] shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] focus:border-[#178a49] focus:ring-2 focus:ring-[#178a49]/20 outline-none transition-all text-[#1d1d1f] bg-white placeholder:text-[#86868b] text-[15px]"
                   />
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     onClick={() => setShowPass(!showPass)}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-[#86868b] hover:text-[#1d1d1f]"
                   >
@@ -205,7 +222,7 @@ export default function Login() {
                 </div>
               )}
 
-              <button 
+              <button
                 type="submit"
                 disabled={loading}
                 className="w-full bg-[#178a49] hover:bg-[#0f7038] disabled:bg-[#178a49]/70 text-white py-3.5 rounded-[14px] font-bold text-[16px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.4)] flex items-center justify-center gap-2 transition-all mt-1"
@@ -224,30 +241,26 @@ export default function Login() {
               <div className="flex-1 h-px bg-[#e5e5ea]" />
             </div>
 
-            <div className="flex gap-4 w-full justify-center mb-4">
-              <button type="button" onClick={() => setError('Google sign-in is coming soon.')} className="w-[60px] h-[60px] bg-white border border-[#e5e5ea] rounded-[16px] flex items-center justify-center shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:bg-gray-50 transition-colors">
-                <svg viewBox="0 0 24 24" className="w-6 h-6"><path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z"/><path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z"/><path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z"/></svg>
-              </button>
-              <button type="button" onClick={() => setError('Telegram sign-in is coming soon.')} className="w-[60px] h-[60px] bg-white border border-[#e5e5ea] rounded-[16px] flex items-center justify-center shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:bg-gray-50 transition-colors">
-                <svg viewBox="0 0 24 24" className="w-7 h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <circle cx="12" cy="12" r="12" fill="#24A1DE"/>
-                  <path d="M5.5 11.8L18.5 6.5C19.1 6.3 19.6 6.7 19.4 7.4L17.2 17.8C17 18.7 16.4 18.9 15.7 18.5L12 15.8L10.2 17.5C10 17.7 9.8 17.9 9.4 17.9L9.7 14.1L16.5 7.9C16.8 7.6 16.4 7.4 16 7.7L7.6 13L5.5 12.3C4.9 12.1 4.9 11.5 5.5 11.8Z" fill="white"/>
-                </svg>
-              </button>
-              <button type="button" onClick={() => setError('Apple sign-in is coming soon.')} className="w-[60px] h-[60px] bg-white border border-[#e5e5ea] rounded-[16px] flex items-center justify-center shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:bg-gray-50 transition-colors">
-                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="#1d1d1f"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.05 2.95.72 3.69 1.84-3.12 1.87-2.65 5.8.38 7.02-.61 1.65-1.54 3.21-2.72 4.15zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/></svg>
-              </button>
-            </div>
+            {/* Mobile: Only Google Button */}
+            <button 
+              type="button" 
+              onClick={loginWithGoogle} 
+              disabled={loading}
+              className="w-full h-[56px] bg-white border border-[#e5e5ea] rounded-[16px] flex items-center justify-center gap-3 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:bg-gray-50 transition-colors disabled:opacity-50"
+            >
+              <svg viewBox="0 0 24 24" className="w-6 h-6"><path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z"/><path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z"/><path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z"/></svg>
+              <span className="text-[#1d1d1f] font-bold text-[15px]">Google</span>
+            </button>
 
-            <div className="flex items-center justify-center gap-1.5 mt-1 text-[13px] text-[#6e6e73]">
+            <div className="flex items-center justify-center gap-1.5 mt-6 text-[13px] text-[#6e6e73]">
               <ShieldCheck size={16} className="text-[#178a49]" strokeWidth={2.5} />
-              <span>By continuing you agree to Shega Gebeya's <a href="#" className="text-[#178a49] font-bold hover:underline">terms</a>.</span>
+              <span>By continuing you agree to Shega Gebeya's <a onClick={() => nav('/terms')} className="text-[#178a49] font-bold hover:underline cursor-pointer">terms</a>.</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ================= DESKTOP: scaled artboard (EXACTLY AS V13) ================= */}
+      {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:flex fixed inset-0 z-40 items-center justify-center overflow-hidden bg-[#e4f3ea]">
         <div
           ref={stageRef}
@@ -412,10 +425,12 @@ export default function Login() {
                   <span className="flex-1 h-px bg-ink-900/10" /> or <span className="flex-1 h-px bg-ink-900/10" />
                 </div>
 
+                {/* Desktop: Google Button */}
                 <button
                   type="button"
-                  onClick={() => setError('Google sign-in is coming soon.')}
-                  className="w-full h-[50px] rounded-full bg-white border border-ink-900/15 text-ink-900 text-[15px] font-semibold flex items-center justify-center gap-3 hover:bg-ink-50 hover:shadow-md active:scale-[0.99] transition"
+                  onClick={loginWithGoogle}
+                  disabled={loading}
+                  className="w-full h-[50px] rounded-full bg-white border border-ink-900/15 text-ink-900 text-[15px] font-semibold flex items-center justify-center gap-3 hover:bg-ink-50 hover:shadow-md active:scale-[0.99] transition disabled:opacity-50"
                 >
                   <svg viewBox="0 0 48 48" className="w-5 h-5" aria-hidden>
                     <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
@@ -428,7 +443,7 @@ export default function Login() {
               </div>
 
               <p className="mt-4 text-center text-[11.5px] text-ink-500">
-                By continuing, you agree to Shega Gebeya’s <span className="text-[#0a7a3c] font-semibold">Terms &amp; Privacy Policy</span>.
+                By continuing, you agree to Shega Gebeya’s <span className="text-[#0a7a3c] font-semibold cursor-pointer" onClick={() => nav('/terms')}>Terms &amp; Privacy Policy</span>.
               </p>
             </div>
           </div>

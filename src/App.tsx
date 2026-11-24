@@ -20,7 +20,7 @@ import MyProducts from '@/pages/MyProducts';
 import Profile from '@/pages/Profile';
 import Orders from '@/pages/Orders';
 import OrderDetails from '@/pages/OrderDetails';
-import SecureReader from '@/pages/SecureReader'; // NEW IMPORT
+import SecureReader from '@/pages/SecureReader';
 import Favorites from '@/pages/Favorites';
 import Notifications from '@/pages/Notifications';
 import About from '@/pages/About';
@@ -33,6 +33,7 @@ import AdminLock from '@/pages/admin/AdminLock';
 import AdminLayout from '@/pages/admin/AdminLayout';
 import AdminDashboard from '@/pages/admin/AdminDashboard';
 import AdminSellerApps from '@/pages/admin/AdminSellerApps';
+import AdminArchive from '@/pages/admin/AdminArchive';
 import AdminLookup from '@/pages/admin/AdminLookup';
 import AdminBroadcast from '@/pages/admin/AdminBroadcast';
 import AdminAppConfig from '@/pages/admin/AdminAppConfig';
@@ -47,8 +48,9 @@ import AdminOrders from '@/pages/admin/AdminOrders';
 import AdminUsers from '@/pages/admin/AdminUsers';
 import AdminPaymentMethods from '@/pages/admin/AdminPaymentMethods';
 import AdminWallet from '@/pages/admin/AdminWallet';
+import PrivacyPolicy from '@/pages/PrivacyPolicy';
+import TermsOfService from '@/pages/TermsOfService';
 
-/** Wraps pages that need an account. Guests are sent to /login and returned here afterwards. */
 function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   const loc = useLocation();
   if (user) return children;
@@ -56,7 +58,6 @@ function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   return <Navigate to="/login" replace />;
 }
 
-/** Opens /login when any component calls requireLogin(). */
 function LoginRequiredBridge() {
   const nav = useNavigate();
   useEffect(() => {
@@ -67,7 +68,6 @@ function LoginRequiredBridge() {
   return null;
 }
 
-/** Runs right after a successful login: go back to where the guest was. */
 function PostLogin() {
   const nav = useNavigate();
   const [target] = useState(() => peekNext() || '/');
@@ -78,7 +78,7 @@ function PostLogin() {
   return null;
 }
 
-const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/']; // HIDE NAV ON SECURE READER
+const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms'];
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -110,6 +110,8 @@ export default function App() {
             <Route path="/search" element={<Search />} />
             <Route path="/product/:id" element={<ProductDetails />} />
             <Route path="/about" element={<About />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/terms" element={<TermsOfService />} />
             <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
             <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
             <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
@@ -120,10 +122,7 @@ export default function App() {
             <Route path="/my-products" element={<Gate user={!!user}><MyProducts /></Gate>} />
             <Route path="/orders" element={<Gate user={!!user}><Orders /></Gate>} />
             <Route path="/orders/:id" element={<Gate user={!!user}><OrderDetails /></Gate>} />
-            
-            {/* NEW SECURE READER ROUTE */}
             <Route path="/read/:id" element={<Gate user={!!user}><SecureReader /></Gate>} />
-            
             <Route path="/favorites" element={<Gate user={!!user}><Favorites /></Gate>} />
             <Route path="/notifications" element={<Gate user={!!user}><Notifications /></Gate>} />
             <Route path="/profile" element={<Gate user={!!user}><Profile /></Gate>} />
@@ -132,6 +131,7 @@ export default function App() {
             <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
               <Route index element={<AdminDashboard />} />
               <Route path="sellers" element={<AdminSellerApps />} />
+              <Route path="archive" element={<AdminArchive />} />
               <Route path="lookup" element={<AdminLookup />} />
               <Route path="smm" element={<AdminSmmImport />} />
               <Route path="toolverio" element={<AdminToolverioImport />} />
