@@ -47,17 +47,27 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
 
+  // Conversation-level role, only used to decide who may open a new offer.
+  // Deal-level roles below are what gate accept/pay/deliver: an old deal row in
+  // this conversation can carry a different buyer, and trusting the conversation
+  // role made the panel offer "Accept & pay" on someone else's offer.
   const isSeller = me === sellerId;
-  const isBuyer = me === buyerId;
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('deals')
       .select('*')
-      .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: false });
-    setDeals((data as DealRow[]) || []);
-  }, [conversationId]);
+      .eq('conversation_id', conversationId);
+
+    const ts = (d: DealRow) => new Date(d.created_at || 0).getTime();
+    const rows = ((data as DealRow[]) || [])
+      // Only deals that belong to this exact buyer <-> seller pair. Anything else
+      // in the conversation (legacy or mislinked row) is ignored, never rendered.
+      .filter((d) => d.buyer_id === buyerId && d.seller_id === sellerId)
+      .sort((a, b) => ts(b) - ts(a));
+
+    setDeals(rows);
+  }, [conversationId, buyerId, sellerId]);
 
   useEffect(() => {
     load();
@@ -73,9 +83,10 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
     setBusy(label);
     const { data, error } = await supabase.rpc(fn, args);
     setBusy(null);
-    if (error) { push(error.message, 'error'); return false; }
+    if (error) { push(error.message, 'error'); await load(); return false; }
     const res = data as { error?: string; message?: string } | null;
-    if (res?.error) { push(res.error, 'error'); return false; }
+    // Re-read on refusal too, so a stale card the server rejects disappears.
+    if (res?.error) { push(res.error, 'error'); await load(); return false; }
     if (res?.message) push(res.message, 'success');
     await load();
     return true;
@@ -83,6 +94,9 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
 
   const deal = deals.find(d => ACTIVE.includes(d.status));
   const lastClosed = deals[0];
+  // Per-deal roles: only the buyer of this deal may accept/release it.
+  const dealIsBuyer = !!deal && deal.buyer_id === me;
+  const dealIsSeller = !!deal && deal.seller_id === me;
 
   const submitOffer = async () => {
     const value = Number(amount);
@@ -185,7 +199,7 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
         )}
 
         <div className="flex gap-2 mt-2.5">
-          {deal.status === 'pending' && isBuyer && (
+          {deal.status === 'pending' && dealIsBuyer && (
             <>
               <button
                 onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
@@ -205,7 +219,7 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
             </>
           )}
 
-          {deal.status === 'pending' && isSeller && (
+          {deal.status === 'pending' && dealIsSeller && (
             <button
               onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
               disabled={!!busy}
@@ -215,7 +229,7 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
             </button>
           )}
 
-          {deal.status === 'paid' && isSeller && (
+          {deal.status === 'paid' && dealIsSeller && (
             <button
               onClick={() => call('mark_deal_delivered', { p_deal: deal.id }, 'deliver')}
               disabled={!!busy}
@@ -225,7 +239,7 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
             </button>
           )}
 
-          {deal.status === 'paid' && isBuyer && (
+          {deal.status === 'paid' && dealIsBuyer && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -245,7 +259,7 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
             </>
           )}
 
-          {deal.status === 'delivered' && isBuyer && (
+          {deal.status === 'delivered' && dealIsBuyer && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -265,11 +279,11 @@ export default function DealPanel({ conversationId, me, buyerId, sellerId }: Pro
             </>
           )}
 
-          {deal.status === 'delivered' && isSeller && (
+          {deal.status === 'delivered' && dealIsSeller && (
             <p className="text-[11px] opacity-70">Waiting for the buyer to confirm and release the funds.</p>
           )}
 
-          {deal.status === 'paid' && !isBuyer && !isSeller && (
+          {deal.status === 'paid' && !dealIsBuyer && !dealIsSeller && (
             <p className="text-[11px] opacity-70">Funds are held in escrow.</p>
           )}
         </div>

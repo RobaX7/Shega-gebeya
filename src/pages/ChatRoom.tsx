@@ -119,7 +119,10 @@ export default function ChatRoom() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex flex-col font-outfit fixed inset-0 z-50">
+    <div
+      className="bg-[#f8fafc] flex flex-col font-outfit fixed inset-0 z-50 overflow-hidden"
+      style={{ height: '100dvh' }}
+    >
       
       {/* HEADER */}
       <header className="bg-white/90 backdrop-blur-xl border-b border-gray-100 px-4 py-3 flex items-center gap-3 shrink-0 shadow-sm safe-top">
@@ -136,7 +139,7 @@ export default function ChatRoom() {
       </header>
 
       {/* MESSAGES AREA */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 bg-[#f8fafc]">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 bg-[#f8fafc]">
         {loading ? (
           <div className="flex justify-center py-10"><Loader2 className="animate-spin text-[#178a49]" size={24} /></div>
         ) : messages.length === 0 ? (
