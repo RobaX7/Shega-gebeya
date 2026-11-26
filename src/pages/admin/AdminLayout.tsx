@@ -3,7 +3,7 @@ import { NavLink, Outlet, Navigate, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Package, Tag, Users, Receipt,
-  ArrowLeft, CreditCard, Search, Wallet, Lock, Megaphone, Settings, ShoppingCart, Zap, Gamepad2, ShieldAlert, Store
+  ArrowLeft, CreditCard, Search, Wallet, Lock, Megaphone, Settings, ShoppingCart, Zap, Gamepad2, ShieldAlert, Store, Scale
 } from 'lucide-react';
 import { isUnlocked, lockAdmin } from '@/lib/adminLock';
 
@@ -18,6 +18,7 @@ const items = [
   { to: '/admin/app-config', label: 'App', icon: Settings },
   { to: '/admin/wallet', label: 'Wallet', icon: Wallet },
   { to: '/admin/orders', label: 'Orders', icon: Receipt },
+  { to: '/admin/disputes', label: 'Disputes', icon: Scale },
   { to: '/admin/products', label: 'Products', icon: Package },
   { to: '/admin/categories', label: 'Categories', icon: Tag },
   { to: '/admin/users', label: 'Users', icon: Users },

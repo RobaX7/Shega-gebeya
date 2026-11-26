@@ -47,6 +47,7 @@ import AdminOrders from '@/pages/admin/AdminOrders';
 import AdminUsers from '@/pages/admin/AdminUsers';
 import AdminPaymentMethods from '@/pages/admin/AdminPaymentMethods';
 import AdminWallet from '@/pages/admin/AdminWallet';
+import AdminDisputes from '@/pages/admin/AdminDisputes';
 import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import TermsOfService from '@/pages/TermsOfService';
 import DealsInbox from '@/pages/DealsInbox';
@@ -152,6 +153,7 @@ export default function App() {
               <Route path="users" element={<AdminUsers />} />
               <Route path="payments" element={<AdminPaymentMethods />} />
               <Route path="wallet" element={<AdminWallet />} />
+              <Route path="disputes" element={<AdminDisputes />} />
             </Route>
             <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
           </Routes>
