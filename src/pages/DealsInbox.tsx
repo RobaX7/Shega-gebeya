@@ -30,12 +30,71 @@ export default function DealsInbox() {
   const loadConversations = async () => {
     if (!user) return;
     setLoading(true);
+
+    // Primary path: the aggregate RPC written with the deals feature.
     const { data, error } = await supabase.rpc('get_my_conversations');
-    
-    if (!error && data) {
-      setConversations(data as Conversation[]);
+    let rows: Conversation[] | null = !error && Array.isArray(data) ? (data as Conversation[]) : null;
+
+    // Fallback: if that function is missing or errors on this deployment, build
+    // the same list from the tables. Before this, an RPC error was swallowed and
+    // the inbox always looked empty even when conversations existed.
+    if (!rows) {
+      const { data: convs } = await supabase
+        .from('conversations')
+        .select('id, buyer_id, seller_id, buyer_unread, seller_unread, last_message_at')
+        .or(`buyer_id.eq.${user.id},seller_id.eq.${user.id}`)
+        .order('last_message_at', { ascending: false });
+
+      if (convs) {
+        const convRows = convs as Array<{
+          id: string; buyer_id: string; seller_id: string;
+          buyer_unread: number | null; seller_unread: number | null;
+          last_message_at: string | null;
+        }>;
+        const convIds = convRows.map((c) => c.id);
+
+        const { data: msgs } = convIds.length
+          ? await supabase
+              .from('messages')
+              .select('conversation_id, content, created_at')
+              .in('conversation_id', convIds)
+              .order('created_at', { ascending: false })
+          : { data: [] as Array<{ conversation_id: string; content: string; created_at: string }> };
+
+        const lastByConv = new Map<string, { content: string; created_at: string }>();
+        for (const m of (msgs || []) as Array<{ conversation_id: string; content: string; created_at: string }>) {
+          if (!lastByConv.has(m.conversation_id)) lastByConv.set(m.conversation_id, m);
+        }
+
+        const otherIds = [...new Set(convRows.map((c) => (c.buyer_id === user.id ? c.seller_id : c.buyer_id)))];
+        const { data: profiles } = otherIds.length
+          ? await supabase.from('profiles').select('id, full_name, avatar_url').in('id', otherIds)
+          : { data: [] as Array<{ id: string; full_name: string | null; avatar_url: string | null }> };
+
+        rows = convRows.map((c) => {
+          const otherId = c.buyer_id === user.id ? c.seller_id : c.buyer_id;
+          const p = (profiles || []).find((x) => x.id === otherId);
+          const last = lastByConv.get(c.id);
+          return {
+            conversation_id: c.id,
+            other_user_id: otherId,
+            other_user_name: p?.full_name || 'Shega user',
+            other_user_avatar: p?.avatar_url || null,
+            other_username: null,
+            last_message: last?.content || 'No messages yet',
+            last_message_at: c.last_message_at || (last?.created_at ?? new Date(0).toISOString()),
+            unread_count: (c.buyer_id === user.id ? c.buyer_unread : c.seller_unread) || 0,
+          };
+        });
+      } else {
+        rows = [];
+      }
+    }
+
+    {
+      setConversations(rows);
       const newAvatarUrls: Record<string, string> = {};
-      for (const c of data as Conversation[]) {
+      for (const c of rows) {
         if (c.other_user_avatar && !c.other_user_avatar.startsWith('http')) {
           const { data: r2 } = await supabase.functions.invoke('r2-download', { body: { fileKey: c.other_user_avatar } });
           if (r2?.downloadUrl) newAvatarUrls[c.other_user_id] = r2.downloadUrl;
@@ -57,8 +116,9 @@ export default function DealsInbox() {
   }, [user]);
 
   const filtered = conversations.filter(c => {
-    const matchesSearch = c.other_user_name.toLowerCase().includes(search.toLowerCase()) || 
-                          (c.other_username && c.other_username.toLowerCase().includes(search.toLowerCase()));
+    const name = (c.other_user_name || '').toLowerCase();
+    const matchesSearch = name.includes(search.toLowerCase()) || 
+                          (c.other_username ? c.other_username.toLowerCase().includes(search.toLowerCase()) : false);
     const matchesFilter = filter === 'all' || (filter === 'unread' && c.unread_count > 0);
     return matchesSearch && matchesFilter;
   });
