@@ -38,6 +38,10 @@ export default function ChatRoom() {
   useEffect(() => {
     if (!id || !user) return;
 
+    // Kept in this effect's scope so the realtime handler can clear the right
+    // unread counter without re-fetching the conversation on every message.
+    let conv: { buyer_id: string; seller_id: string } | null = null;
+
     const loadChat = async () => {
       setLoading(true);
       
@@ -45,7 +49,8 @@ export default function ChatRoom() {
       await supabase.from('messages').update({ is_read: true }).eq('conversation_id', id).neq('sender_id', user.id);
       
       // Reset unread counter for this user
-      const { data: conv } = await supabase.from('conversations').select('buyer_id, seller_id').eq('id', id).single();
+      const { data: convRow } = await supabase.from('conversations').select('buyer_id, seller_id').eq('id', id).single();
+      conv = convRow;
       if (conv) {
         if (conv.buyer_id === user.id) {
           await supabase.from('conversations').update({ buyer_unread: 0 }).eq('id', id);

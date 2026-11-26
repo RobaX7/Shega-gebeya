@@ -90,24 +90,24 @@ Deno.serve(async (req) => {
     const acctTail = creditAcct.replace(/\D/g, '').slice(-4);
     if (acctTail !== CBE_ACCOUNT_TAIL) return json({ ok: false, reason: 'Payment sent to a different account.' }, 200);
 
-    // CHECK FOR DUPLICATE USE (Idempotency)
-    const { data: existing } = await admin.from('wallet_deposits').select('id').eq('txn_id', txnId).maybeSingle();
-    if (existing) return json({ ok: false, reason: 'This reference was already used.' }, 200);
+    // Idempotent credit: one transaction records the deposit, moves the balance
+    // and writes the ledger row. A replayed reference returns already_used.
+    const { data: credit, error: creditErr } = await admin.rpc('credit_wallet_deposit', {
+      p_user: uid,
+      p_amount: amount,
+      p_txn_id: txnId,
+      p_reference: String(reference).slice(0, 500),
+    });
 
-    // RECORD DEPOSIT & ADD TO BALANCE
-    await admin.from('wallet_deposits').insert({ user_id: uid, amount, txn_id: txnId });
-    
-    // We use an RPC here to safely increment the balance
-    const { error: rpcErr } = await admin.rpc('increment_balance', { user_id: uid, amount_to_add: amount });
-    
-    if (rpcErr) {
-        // Fallback if increment_balance RPC doesn't exist
-        const { data: profile } = await admin.from('profiles').select('balance').eq('id', uid).single();
-        const newBal = Number(profile?.balance || 0) + amount;
-        await admin.from('profiles').update({ balance: newBal }).eq('id', uid);
+    if (creditErr) {
+      return json({ error: 'Deposit could not be credited. Please contact support.', detail: creditErr.message }, 500);
+    }
+    if (!credit?.ok) {
+      if (credit?.reason === 'already_used') return json({ ok: false, reason: 'This reference was already used.' }, 200);
+      return json({ ok: false, reason: 'Deposit could not be credited.' }, 200);
     }
 
-    return json({ ok: true, transaction_id: txnId, amount }, 200);
+    return json({ ok: true, transaction_id: txnId, amount, balance: credit.balance }, 200);
 
   } catch (e) {
     return json({ error: 'internal', detail: String(e) }, 500);

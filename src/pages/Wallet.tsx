@@ -165,7 +165,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         <p className="text-[13px] text-center text-gray-500 mb-5">Pay via CBE and paste the receipt link below.</p>
         
         <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-[12px] text-amber-900 mb-4 text-center">
-          Send exact amount to CBE Account <br/><strong>1000123456789 (BINIYAM TADESE)</strong>
+          Send exact amount to CBE Account <br/><strong>1000236490746 (BINIYAM TADESE WORKU)</strong>
         </div>
 
         <div className="space-y-3">
