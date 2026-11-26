@@ -131,15 +131,6 @@ export interface OrderItem {
   toolverio_fulfilled_at: string | null;
 }
 
-export interface CartItem {
-  id: string;
-  user_id: string;
-  product_id: string;
-  quantity: number;
-  target_link: string | null;
-  created_at: string;
-}
-
 export interface Favorite {
   id: string;
   user_id: string;

@@ -12,7 +12,6 @@ import Home from '@/pages/Home';
 import Categories from '@/pages/Categories';
 import Search from '@/pages/Search';
 import ProductDetails from '@/pages/ProductDetails';
-import Cart from '@/pages/Cart';
 import Checkout from '@/pages/Checkout';
 import PayOrder from '@/pages/PayOrder';
 import Wallet from '@/pages/Wallet';
@@ -122,7 +121,6 @@ export default function App() {
             <Route path="/deals" element={<Gate user={!!user}><DealsInbox /></Gate>} />
             <Route path="/chat/:id" element={<Gate user={!!user}><ChatRoom /></Gate>} />
             
-            <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
             <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
             <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
             <Route path="/wallet" element={<Gate user={!!user}><Wallet /></Gate>} />

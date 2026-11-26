@@ -12,7 +12,7 @@ export default function BackButtonHandler() {
 
     const listener = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
       // If we are on a root page, close the app. Otherwise, go back.
-      const isRoot = ['/', '/categories', '/cart', '/my-products', '/profile', '/login'].includes(location.pathname);
+      const isRoot = ['/', '/categories', '/my-products', '/profile', '/login'].includes(location.pathname);
       
       if (isRoot || !canGoBack) {
         CapacitorApp.exitApp();

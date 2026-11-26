@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, ShoppingBag, Package, User as UserIcon } from 'lucide-react';
-import { useCart } from '@/context/CartContext';
+import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as UserIcon } from 'lucide-react';
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -10,7 +9,6 @@ import { initials } from '@/lib/utils';
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
   { to: '/categories', label: 'Categories', icon: LayoutGrid },
-  { to: '/cart', label: 'Cart', icon: ShoppingBag },
   { to: '/my-products', label: 'My Products', icon: Package },
   { to: '/profile', label: 'Profile', icon: UserIcon }
 ];
@@ -23,7 +21,6 @@ function readHidden(): boolean {
 export default function Header({ showSearch = false, desktopOnly = false }: { showSearch?: boolean; desktopOnly?: boolean }) {
   const { profile, user } = useAuth();
   const nav = useNavigate();
-  const { count } = useCart();
   const location = useLocation();
   const [hidden, setHidden] = useState<boolean>(readHidden);
   const [unread, setUnread] = useState(0);
@@ -43,7 +40,7 @@ export default function Header({ showSearch = false, desktopOnly = false }: { sh
     if (!el || el.offsetWidth === 0) { setInd(null); return; }
     setInd({ left: el.offsetLeft, width: el.offsetWidth });
   }, [activeTo]);
-  useLayoutEffect(() => { measure(); }, [measure, count]);
+  useLayoutEffect(() => { measure(); }, [measure]);
   useEffect(() => {
     const nav = navRef.current;
     if (!nav || typeof ResizeObserver === 'undefined') return;
@@ -158,11 +155,6 @@ export default function Header({ showSearch = false, desktopOnly = false }: { sh
                   >
                     <l.icon size={16} strokeWidth={2.3} className="hidden xl:block" />
                     {l.label}
-                    {l.to === '/cart' && count > 0 && (
-                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
-                        {count > 99 ? '99+' : count}
-                      </span>
-                    )}
                   </NavLink>
                 );
               })}

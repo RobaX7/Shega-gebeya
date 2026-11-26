@@ -1,13 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Heart, Plus } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { birr, discountPct } from '@/lib/utils';
-import { useCart } from '@/context/CartContext';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { useEffect, useState } from 'react';
-import { useToast } from '@/context/ToastContext';
 
 export default function ProductCard({
   product,
@@ -19,11 +17,8 @@ export default function ProductCard({
   initialFav?: boolean;
 }) {
   const { user } = useAuth();
-  const { add } = useCart();
-  const { push } = useToast();
   const nav = useNavigate();
   const [fav, setFav] = useState(!!initialFav);
-  const [adding, setAdding] = useState(false);
 
   const isSmm = !!product.smm_service_id;
   // Desktop only: titles without emoji (they render as empty boxes on Windows)
@@ -64,18 +59,18 @@ export default function ProductCard({
     onFavChange?.();
   };
 
-  const handleAction = async (e: React.MouseEvent) => {
+  const handleAction = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    
+
+    if (product.stock <= 0) return;
+    // SMM needs a target link first, so those open the product page.
     if (isSmm) {
       nav(`/product/${product.id}`);
       return;
     }
-    
-    setAdding(true);
-    await add(product.id, 1);
-    setAdding(false);
+    if (!user) { requireLogin(); return; }
+    nav(`/checkout?product=${product.id}`);
   };
 
   return (
@@ -152,15 +147,11 @@ export default function ProductCard({
         </Link>
 
         <button
-          disabled={product.stock <= 0 || adding}
+          disabled={product.stock <= 0}
           onClick={handleAction}
           className="mt-3 w-full h-9 lg:h-10 rounded-full bg-ink-900 lg:hover:bg-ink-500 text-white text-[12px] lg:text-[13px] font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition disabled:opacity-40"
         >
-          {adding ? 'Adding…' : isSmm ? 'Buy Now' : (
-            <>
-              <Plus size={14} /> Add to cart
-            </>
-          )}
+          Buy Now
         </button>
       </div>
     </div>

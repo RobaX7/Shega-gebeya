@@ -1,33 +1,69 @@
 import Header from '@/components/Header';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { X,
-  ArrowLeft, ShieldCheck, AtSign, Phone, Send, KeyRound, Link2, Lock, Gamepad2, ShieldAlert,
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft,
+  ShieldCheck, AtSign, Phone, Send, KeyRound, Link2, Lock, Gamepad2, ShieldAlert,
   Wallet, Smartphone, Check
- } from "lucide-react";
+} from "lucide-react";
 import { supabase } from '@/lib/supabase';
-import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
+import type { Product } from '@/lib/types';
 
 type PayMethod = 'wallet' | 'telebirr';
 
+type Line = {
+  product_id: string;
+  quantity: number;
+  product: Product;
+  target_link: string | null;
+};
+
 export default function Checkout() {
-  const { remove, items, subtotal, clear  } = useCart();
+  const [params] = useSearchParams();
+  const productId = params.get('product') ?? '';
+  const qtyParam = Number(params.get('qty') ?? 1);
+  const targetLink = params.get('target');
+
   const { user, profile, refreshProfile } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
   const [payMethod, setPayMethod] = useState<PayMethod>('telebirr');
-  
+
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+
   const [contact, setContact] = useState({ email: profile?.email ?? '', phone: profile?.phone ?? '', telegram: '', password: '' });
   const [nexusData, setNexusData] = useState<Record<string, string>>({});
   const [vendoriaData, setVendoriaData] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (items.length === 0) nav('/cart', { replace: true });
-  }, [items, nav]);
+    let alive = true;
+    (async () => {
+      if (!productId) { setLoading(false); return; }
+      const { data } = await supabase.from('products').select('*').eq('id', productId).maybeSingle();
+      if (alive) {
+        setProduct((data as Product | null) ?? null);
+        setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [productId]);
+
+  const quantity = Number.isFinite(qtyParam) && qtyParam > 0 ? Math.floor(qtyParam) : 1;
+
+  const items: Line[] = useMemo(
+    () => (product ? [{ product_id: product.id, quantity, product, target_link: targetLink }] : []),
+    [product, quantity, targetLink]
+  );
+
+  const subtotal = useMemo(() => (product ? Number(product.price) * quantity : 0), [product, quantity]);
+
+  useEffect(() => {
+    if (!loading && !product) nav('/', { replace: true });
+  }, [loading, product, nav]);
 
   useEffect(() => {
     const bal = Number(profile?.balance ?? 0);
@@ -37,7 +73,7 @@ export default function Checkout() {
   const needs = useMemo(() => {
     const p = items.map((i) => i.product);
     const allTvrFields = items.flatMap(i => i.product?.toolverio_required_fields ?? []) as string[];
-    
+
     const nexusFields: any[] = [];
     const vendoriaFields: any[] = [];
 
@@ -69,14 +105,14 @@ export default function Checkout() {
     if (needs.phone && contact.phone.trim().length < 7) return 'Enter a valid phone number';
     if (needs.telegram && contact.telegram.trim().length < 2) return 'Enter your Telegram username';
     if (needs.password && contact.password.trim().length < 4) return 'Enter your password';
-    
+
     for (const f of needs.nexusFields) {
       if (f.required && !nexusData[f.id]?.trim()) return `${f.label} is required`;
     }
     for (const f of needs.vendoriaFields) {
       if (f.required && !vendoriaData[f.id]?.trim()) return `${f.label} is required`;
     }
-    
+
     if (payMethod === 'wallet' && Number(profile?.balance ?? 0) < subtotal) return 'Insufficient wallet balance';
     return null;
   };
@@ -92,7 +128,7 @@ export default function Checkout() {
   };
 
   const placeOrder = async () => {
-    if (!user) return;
+    if (!user || !product) return;
     const v = validate();
     if (v) return push(v, 'error');
 
@@ -125,7 +161,7 @@ export default function Checkout() {
       product_name: l.product?.name ?? 'Product',
       unit_price: Number(l.product?.price ?? 0),
       quantity: l.quantity,
-      target_link: (l as any).target_link ?? null,
+      target_link: l.target_link,
       nexus_delivery_data: l.product?.nexus_id ? nexusData : null,
       vendoria_secure_data: l.product?.vendoria_product_id ? vendoriaData : null
     }));
@@ -144,7 +180,6 @@ export default function Checkout() {
         setBusy(false);
         return;
       }
-      await clear();
       await refreshProfile();
       push('Paid from wallet. Delivering your order…', 'success');
 
@@ -157,13 +192,20 @@ export default function Checkout() {
       return;
     }
 
-    await clear();
     push('Order placed — complete payment', 'success');
     nav(`/pay/${order.id}`, { replace: true });
   };
 
   const walletBalance = Number(profile?.balance ?? 0);
   const canPayWallet = walletBalance >= subtotal;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -182,9 +224,9 @@ export default function Checkout() {
           <h2 className="text-sm font-bold text-ink-700">Order summary</h2>
           <div className="mt-3 space-y-2">
             {items.map((l) => {
-              const link = (l as any).target_link as string | undefined;
+              const link = l.target_link;
               return (
-                <div key={l.id} className="bg-ink-900/5 rounded-2xl p-3">
+                <div key={l.product_id} className="bg-ink-900/5 rounded-2xl p-3">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-xl bg-white overflow-hidden shrink-0">
                       {l.product?.thumbnail && <img src={l.product.thumbnail} alt="" className="w-full h-full object-cover" />}
@@ -193,16 +235,7 @@ export default function Checkout() {
                       <p className="text-sm font-semibold line-clamp-1">{l.product?.name}</p>
                       <p className="text-xs text-ink-500">×{l.quantity.toLocaleString()}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-  <p className="font-semibold text-sm">{birr(Number(l.product?.price ?? 0) * l.quantity)}</p>
-  <button
-    onClick={(e) => { e.preventDefault(); remove(l.id); }}
-    className="w-7 h-7 rounded-full bg-red-50 text-red-500 flex items-center justify-center active:scale-90 transition"
-    aria-label="Remove item"
-  >
-    <X size={14} strokeWidth={3} />
-  </button>
-</div>
+                    <p className="font-semibold text-sm shrink-0">{birr(Number(l.product?.price ?? 0) * l.quantity)}</p>
                   </div>
                   {link && (
                     <div className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-brand-50 border border-brand-100">
@@ -306,7 +339,7 @@ export default function Checkout() {
             </button>
             <button onClick={() => setPayMethod('telebirr')} className={`w-full p-3 rounded-2xl border flex items-center gap-3 text-left transition ${payMethod === 'telebirr' ? 'border-brand-500 bg-brand-50' : 'border-ink-900/10 bg-white'}`}>
               <div className="w-10 h-10 rounded-xl bg-ink-900 text-white flex items-center justify-center shrink-0"><Smartphone size={18} /></div>
-              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Telebirr</p><p className="text-[11px] text-ink-500 mt-0.5">Manual transfer + txn ID</p></div>
+              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Telebirr / CBE</p><p className="text-[11px] text-ink-500 mt-0.5">Manual transfer + reference</p></div>
               {payMethod === 'telebirr' && <div className="w-5 h-5 rounded-full bg-brand-500 flex items-center justify-center shrink-0"><Check size={12} className="text-white" strokeWidth={3} /></div>}
             </button>
           </div>
@@ -315,14 +348,19 @@ export default function Checkout() {
         <section className="mt-6">
           <div className="bg-ink-900/5 rounded-2xl p-4">
             <div className="flex justify-between text-sm"><span className="text-ink-500">Subtotal</span><span className="font-semibold">{birr(subtotal)}</span></div>
-            <div className="border-t border-ink-900/10 mt-3 pt-3 flex justify-between"><span className="font-bold">{payMethod === 'wallet' ? 'From wallet' : 'Pay via Telebirr'}</span><span className="font-bold">{birr(subtotal)}</span></div>
+            <div className="border-t border-ink-900/10 mt-3 pt-3 flex justify-between"><span className="font-bold">{payMethod === 'wallet' ? 'From wallet' : 'Pay externally'}</span><span className="font-bold">{birr(subtotal)}</span></div>
             {payMethod === 'wallet' && <div className="flex justify-between text-xs mt-2 text-ink-500"><span>New balance after</span><span className="tabular-nums">{birr(walletBalance - subtotal)}</span></div>}
           </div>
         </section>
 
-        <button disabled={busy || items.length === 0} onClick={placeOrder} className="mt-6 w-full h-14 rounded-2xl bg-brand-600 text-white font-semibold active:scale-[0.98] transition disabled:opacity-60 shadow-float">
-          {busy ? 'Processing…' : payMethod === 'wallet' ? `Pay ${birr(subtotal)} from wallet` : `Continue to Telebirr · ${birr(subtotal)}`}
+        <button disabled={busy || !product} onClick={placeOrder} className="mt-6 w-full h-14 rounded-2xl bg-brand-600 text-white font-semibold active:scale-[0.98] transition disabled:opacity-60 shadow-float">
+          {busy ? 'Processing…' : payMethod === 'wallet' ? `Pay ${birr(subtotal)} from wallet` : `Continue to payment · ${birr(subtotal)}`}
         </button>
+
+        <div className="mt-4 flex items-start gap-2 p-3 rounded-2xl bg-ink-900/5 text-ink-700 text-[11px]">
+          <ShieldCheck size={14} className="shrink-0 mt-0.5" />
+          <p>Every payment is verified against the transfer reference before your order is released.</p>
+        </div>
       </div>
     </div>
   );

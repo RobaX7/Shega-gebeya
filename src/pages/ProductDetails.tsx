@@ -5,7 +5,6 @@ import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Datab
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 import { birr, discountPct } from '@/lib/utils';
-import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
@@ -14,7 +13,6 @@ export default function ProductDetails() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user } = useAuth();
-  const { add } = useCart();
   const { push } = useToast();
   
   const [product, setProduct] = useState<Product | null>(null);
@@ -113,11 +111,6 @@ export default function ProductDetails() {
   const minQty = isSmm && product?.smm_min ? product.smm_min : 1;
   const maxQty = isSmm && product?.smm_max ? product.smm_max : product?.stock ?? 9999;
 
-  const doAdd = async () => {
-    if (!product) return;
-    await add(product.id, qty, null, false);
-  };
-
   const buyNow = async () => {
     if (!product || buyBusy) return;
     if (!user) { requireLogin(); return; }
@@ -126,24 +119,10 @@ export default function ProductDetails() {
       if (err) { setLinkError(err); return; }
       setLinkError(null);
       setBuyBusy(true);
-      try {
-        await supabase.from('cart_items').delete().eq('user_id', user!.id);
-        const { error } = await supabase.from('cart_items').insert({
-          user_id: user!.id,
-          product_id: product.id,
-          quantity: qty,
-          target_link: targetLink.trim()
-        } as any);
-        if (error) { push(error.message, 'error'); setBuyBusy(false); return; }
-        nav('/checkout');
-      } catch (e) {
-        push('Something went wrong', 'error');
-        setBuyBusy(false);
-      }
+      nav(`/checkout?product=${product.id}&qty=${qty}&target=${encodeURIComponent(targetLink.trim())}`);
       return;
     }
-    await add(product.id, qty, null, true);
-    nav('/checkout');
+    nav(`/checkout?product=${product.id}&qty=${qty}`);
   };
 
   const copySku = async () => {
@@ -349,14 +328,11 @@ export default function ProductDetails() {
               <><Zap size={16} fill="white" /> Buy now <span className="text-white font-bold tabular-nums">· {birr(total)}</span></>
             )}
           </button>
-          <p className="text-[10px] text-ink-400 text-center mt-2">SMM services are one-time purchases — no cart needed.</p>
+          <p className="text-[10px] text-ink-400 text-center mt-2">Instant delivery after payment.</p>
         </section>
       ) : (
-        <section className="mt-4 flex gap-2">
-          <button disabled={product.stock <= 0} onClick={doAdd} className="flex-1 h-12 rounded-2xl bg-ink-900/[0.06] text-ink-900 font-semibold active:bg-ink-900/[0.1] transition disabled:opacity-40">
-            Add to cart
-          </button>
-          <button disabled={product.stock <= 0} onClick={buyNow} className="flex-1 h-12 rounded-2xl bg-brand-600 lg:bg-ink-900 lg:hover:bg-ink-500 text-white font-semibold active:bg-brand-700 transition disabled:opacity-40 flex items-center justify-center gap-1.5 px-3 overflow-hidden">
+        <section className="mt-4">
+          <button disabled={product.stock <= 0} onClick={buyNow} className="w-full h-12 rounded-2xl bg-brand-600 lg:bg-ink-900 lg:hover:bg-ink-500 text-white font-semibold active:bg-brand-700 transition disabled:opacity-40 flex items-center justify-center gap-1.5 px-3 overflow-hidden">
             <span className="whitespace-nowrap">Buy now</span>
             <span className="text-white text-[12px] font-semibold tabular-nums whitespace-nowrap">· {birr(total)}</span>
           </button>
@@ -512,16 +488,11 @@ export default function ProductDetails() {
                     <ChevronRight size={20} strokeWidth={3} />
                   </button>
                 ) : (
-                  <div className="flex gap-3">
-                    <button disabled={product.stock <= 0} onClick={doAdd} className="flex-1 h-[56px] rounded-full bg-white border border-gray-200 text-[#1d1d1f] font-bold text-[15px] active:bg-gray-50 transition-all shadow-sm">
-                      Add to cart
-                    </button>
-                    <button disabled={product.stock <= 0} onClick={buyNow} className="flex-[1.5] h-[56px] rounded-full bg-[#178a49] hover:bg-[#0f7038] text-white font-bold text-[15px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] active:scale-[0.98] transition-all flex items-center justify-center gap-2">
-                      Buy now · {birr(total)} <ChevronRight size={18} strokeWidth={3} />
-                    </button>
-                  </div>
+                  <button disabled={product.stock <= 0} onClick={buyNow} className="w-full h-[56px] rounded-full bg-[#178a49] hover:bg-[#0f7038] text-white font-bold text-[15px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                    Buy now · {birr(total)} <ChevronRight size={18} strokeWidth={3} />
+                  </button>
                 )}
-                {isSmm && <p className="text-[12px] font-medium text-gray-400 text-center mt-4">SMM services are one-time purchases — no cart needed.</p>}
+                {isSmm && <p className="text-[12px] font-medium text-gray-400 text-center mt-4">Instant delivery after payment.</p>}
               </div>
 
               {/* MOVED: REVIEWS SECTION AT THE VERY BOTTOM */}

@@ -6,7 +6,6 @@ import { Capacitor } from '@capacitor/core';
 import App from './App';
 import './index.css';
 import { AuthProvider } from './context/AuthContext';
-import { CartProvider } from './context/CartContext';
 import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
 
@@ -30,9 +29,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ScrollToTop />
       <ToastProvider>
         <AuthProvider>
-          <CartProvider>
-            <App />
-          </CartProvider>
+          <App />
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>
