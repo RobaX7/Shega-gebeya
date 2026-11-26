@@ -12,9 +12,6 @@ import Home from '@/pages/Home';
 import Categories from '@/pages/Categories';
 import Search from '@/pages/Search';
 import ProductDetails from '@/pages/ProductDetails';
-import Cart from '@/pages/Cart';
-import Checkout from '@/pages/Checkout';
-import PayOrder from '@/pages/PayOrder';
 import Wallet from '@/pages/Wallet';
 import MyProducts from '@/pages/MyProducts';
 import Profile from '@/pages/Profile';
@@ -50,6 +47,8 @@ import AdminPaymentMethods from '@/pages/admin/AdminPaymentMethods';
 import AdminWallet from '@/pages/admin/AdminWallet';
 import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import TermsOfService from '@/pages/TermsOfService';
+import DealsInbox from '@/pages/DealsInbox';
+import ChatRoom from '@/pages/ChatRoom'; // We will build this next!
 
 function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   const loc = useLocation();
@@ -78,7 +77,7 @@ function PostLogin() {
   return null;
 }
 
-const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms'];
+const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/'];
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -115,9 +114,11 @@ export default function App() {
             <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
             <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
             <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
-            <Route path="/cart" element={<Gate user={!!user}><Cart /></Gate>} />
-            <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
-            <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
+            
+            {/* DEALS ROUTES */}
+            <Route path="/deals" element={<Gate user={!!user}><DealsInbox /></Gate>} />
+            <Route path="/chat/:id" element={<Gate user={!!user}><ChatRoom /></Gate>} />
+            
             <Route path="/wallet" element={<Gate user={!!user}><Wallet /></Gate>} />
             <Route path="/my-products" element={<Gate user={!!user}><MyProducts /></Gate>} />
             <Route path="/orders" element={<Gate user={!!user}><Orders /></Gate>} />
