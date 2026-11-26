@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
+import DealPanel from '@/components/DealPanel';
 
 interface Message {
   id: string;
@@ -26,6 +27,7 @@ export default function ChatRoom() {
   const [sending, setSending] = useState(false);
   
   const [otherUser, setOtherUser] = useState<{ name: string; avatar: string | null; id: string } | null>(null);
+  const [participants, setParticipants] = useState<{ buyerId: string; sellerId: string } | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -45,18 +47,13 @@ export default function ChatRoom() {
     const loadChat = async () => {
       setLoading(true);
       
-      // 1. Mark messages as read
-      await supabase.from('messages').update({ is_read: true }).eq('conversation_id', id).neq('sender_id', user.id);
-      
-      // Reset unread counter for this user
+      // 1. Mark messages read + clear this user's badge. Uses an RPC because the
+      // tables have no UPDATE policies, so client-side updates matched 0 rows.
       const { data: convRow } = await supabase.from('conversations').select('buyer_id, seller_id').eq('id', id).single();
       conv = convRow;
       if (conv) {
-        if (conv.buyer_id === user.id) {
-          await supabase.from('conversations').update({ buyer_unread: 0 }).eq('id', id);
-        } else {
-          await supabase.from('conversations').update({ seller_unread: 0 }).eq('id', id);
-        }
+        setParticipants({ buyerId: conv.buyer_id, sellerId: conv.seller_id });
+        await supabase.rpc('mark_conversation_read', { p_conversation: id });
         
         // Get other user details
         const otherId = conv.buyer_id === user.id ? conv.seller_id : conv.buyer_id;
@@ -90,13 +87,9 @@ export default function ChatRoom() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (payload) => {
         setMessages((prev) => [...prev, payload.new as Message]);
         
-        // Mark as read instantly if we are looking at the screen
+        // Mark as read instantly while the room is open
         if (payload.new.sender_id !== user.id) {
-           supabase.from('messages').update({ is_read: true }).eq('id', payload.new.id);
-           if (conv) {
-             if (conv.buyer_id === user.id) supabase.from('conversations').update({ buyer_unread: 0 }).eq('id', id);
-             else supabase.from('conversations').update({ seller_unread: 0 }).eq('id', id);
-           }
+           supabase.rpc('mark_conversation_read', { p_conversation: id });
         }
       })
       .subscribe();
@@ -110,27 +103,17 @@ export default function ChatRoom() {
     const msgContent = text.trim();
     setText(''); // clear instantly for UX
 
-    // Insert message
-    const { error } = await supabase.from('messages').insert({
-      conversation_id: id,
-      sender_id: user.id,
-      content: msgContent
+    // One atomic RPC: inserts the message, moves last_message_at and bumps the
+    // counterparty's unread counter.
+    const { data, error } = await supabase.rpc('send_chat_message', {
+      p_conversation: id,
+      p_content: msgContent,
     });
 
-    if (error) {
-      push('Failed to send message', 'error');
+    const failure = error?.message || (data as { error?: string } | null)?.error;
+    if (failure) {
+      push(failure, 'error');
       setText(msgContent); // restore
-    } else {
-      // Update conversation last_message_at and increment unread for the other person
-      const { data: conv } = await supabase.from('conversations').select('buyer_id').eq('id', id).single();
-      if (conv) {
-        if (conv.buyer_id === user.id) {
-           await supabase.rpc('increment_seller_unread', { conv_id: id });
-        } else {
-           await supabase.rpc('increment_buyer_unread', { conv_id: id });
-        }
-        await supabase.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', id);
-      }
     }
     setSending(false);
   };
@@ -187,6 +170,16 @@ export default function ChatRoom() {
         )}
         <div ref={bottomRef} />
       </div>
+
+      {/* ESCROW DEAL */}
+      {id && user && participants && (
+        <DealPanel
+          conversationId={id}
+          me={user.id}
+          buyerId={participants.buyerId}
+          sellerId={participants.sellerId}
+        />
+      )}
 
       {/* INPUT AREA */}
       <div className="bg-white border-t border-gray-100 p-3 pb-6 shrink-0 safe-bottom">

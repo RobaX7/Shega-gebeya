@@ -42,6 +42,7 @@ export interface Product {
   images: string[];
   thumbnail: string | null;
   brand: string | null;
+  seller_id?: string | null;
   sku: string | null;
   is_active: boolean;
   is_featured: boolean;

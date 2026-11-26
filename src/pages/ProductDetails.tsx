@@ -1,7 +1,7 @@
 import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Database, Layers, ChevronDown, ChevronRight, Info, Wallet, PackageCheck, Star, Loader2 } from 'lucide-react';
+import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Database, Layers, ChevronDown, ChevronRight, Info, Wallet, PackageCheck, Star, Loader2, MessageCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 import { birr, discountPct } from '@/lib/utils';
@@ -23,6 +23,7 @@ export default function ProductDetails() {
   const [targetLink, setTargetLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
   const [buyBusy, setBuyBusy] = useState(false);
+  const [msgBusy, setMsgBusy] = useState(false);
 
   // Thumbnail State
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
@@ -110,6 +111,36 @@ export default function ProductDetails() {
 
   const minQty = isSmm && product?.smm_min ? product.smm_min : 1;
   const maxQty = isSmm && product?.smm_max ? product.smm_max : product?.stock ?? 9999;
+
+  const messageSeller = async () => {
+    if (!product) return;
+    if (!user) {
+      push('Sign in to message the seller', 'error');
+      nav('/login');
+      return;
+    }
+    const sellerId = product.seller_id;
+    if (!sellerId) {
+      push('This listing has no seller attached', 'error');
+      return;
+    }
+    if (sellerId === user.id) {
+      push('This is your own listing', 'error');
+      return;
+    }
+    setMsgBusy(true);
+    const { data, error } = await supabase.rpc('get_or_create_conversation', {
+      p_seller: sellerId,
+      p_product: product.id,
+    });
+    setMsgBusy(false);
+    const res = data as { conversation_id?: string; error?: string } | null;
+    if (error || res?.error) {
+      push(error?.message || res?.error || 'Could not open the chat', 'error');
+      return;
+    }
+    if (res?.conversation_id) nav(`/chat/${res.conversation_id}`);
+  };
 
   const buyNow = async () => {
     if (!product || buyBusy) return;
@@ -338,6 +369,20 @@ export default function ProductDetails() {
           </button>
         </section>
       )}
+
+      {!(user && product.seller_id === user.id) && (
+        <section className="mt-3">
+          <button
+            onClick={messageSeller}
+            disabled={msgBusy}
+            className="w-full h-12 rounded-2xl bg-white border border-ink-900/10 text-ink-900 font-semibold active:bg-ink-900/5 transition disabled:opacity-40 flex items-center justify-center gap-2"
+          >
+            {msgBusy ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />}
+            Message seller
+          </button>
+          {product.seller_id && <p className="text-[10px] text-ink-400 text-center mt-2">Negotiate a price in chat, then pay safely through Shega Deals escrow.</p>}
+        </section>
+      )}
     </>
   );
 
@@ -492,6 +537,15 @@ export default function ProductDetails() {
                     Buy now · {birr(total)} <ChevronRight size={18} strokeWidth={3} />
                   </button>
                 )}
+                <button
+                  onClick={messageSeller}
+                  disabled={msgBusy}
+                  className="w-full h-[52px] mt-3 rounded-full bg-white border border-gray-200 text-[#1d1d1f] font-bold text-[15px] active:bg-gray-50 transition disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  {msgBusy ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={18} />}
+                  Message seller
+                </button>
+                <p className="text-[11px] font-medium text-gray-400 text-center mt-2">Agree a price in chat — Shega Deals holds the money in escrow until you confirm delivery.</p>
                 {isSmm && <p className="text-[12px] font-medium text-gray-400 text-center mt-4">Instant delivery after payment.</p>}
               </div>
 
