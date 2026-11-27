@@ -13,14 +13,34 @@ export default function Wallet() {
   const nav = useNavigate();
   
   const [requests, setRequests] = useState<any[]>([]);
+  const [txs, setTxs] = useState<any[]>([]);
+  const [escrow, setEscrow] = useState({ held: 0, incoming: 0 });
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'none' | 'deposit' | 'withdraw' | 'send'>('none');
 
   const load = async () => {
     if (!user) return;
     setLoading(true);
-    const { data: reqs } = await supabase.from('wallet_requests').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50);
-    setRequests((reqs as any[]) ?? []);
+    const [reqRes, txRes, escRes] = await Promise.all([
+      supabase.from('wallet_requests').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
+      supabase.from('wallet_transactions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
+      supabase.from('escrow_ledger').select('deal_id, buyer_id, seller_id, amount, action').or(`buyer_id.eq.${user.id},seller_id.eq.${user.id}`).limit(200),
+    ]);
+    setRequests((reqRes.data as any[]) ?? []);
+    setTxs((txRes.data as any[]) ?? []);
+
+    // Escrow comes from the ledger the deal flow writes, so the card can never
+    // disagree with the money that is actually held.
+    const rows = (escRes.data as any[]) ?? [];
+    const settled = new Set(rows.filter((r) => r.action === 'release' || r.action === 'refund').map((r) => r.deal_id));
+    let held = 0;
+    let incoming = 0;
+    for (const l of rows) {
+      if (l.action !== 'lock' || settled.has(l.deal_id)) continue;
+      if (l.buyer_id === user.id) held += Number(l.amount ?? 0);
+      if (l.seller_id === user.id) incoming += Number(l.amount ?? 0);
+    }
+    setEscrow({ held, incoming });
     setLoading(false);
   };
 
@@ -28,7 +48,35 @@ export default function Wallet() {
 
   const spendable = Number(profile?.balance ?? 0);
   const withdrawable = Number((profile as any)?.withdrawable_balance ?? 0);
-  const locked = Number((profile as any)?.locked_balance ?? 0);
+  const locked = Math.max(Number((profile as any)?.locked_balance ?? 0), escrow.held);
+
+  type Activity = { id: string; created_at: string; label: string; amount: number; positive: boolean; status?: string | null };
+  const activity: Activity[] = [
+    ...requests.map((r) => ({
+      id: `wr-${r.id}`,
+      created_at: r.created_at,
+      label: r.type === 'deposit' ? 'Deposit' : 'Withdrawal',
+      amount: Number(r.amount ?? 0),
+      positive: r.type === 'deposit',
+      status: r.status as string | null,
+    })),
+    ...txs.map((t) => {
+      const reason = String(t.reason ?? '').toLowerCase();
+      const positive = t.type === 'credit' || t.type === 'refund';
+      const label = reason.startsWith('escrow hold')
+        ? 'Held in escrow'
+        : reason.startsWith('escrow release')
+          ? 'Escrow released'
+          : reason.startsWith('escrow refund') || t.type === 'refund'
+            ? 'Escrow refunded'
+            : t.type === 'credit'
+              ? 'Wallet credit'
+              : t.type === 'purchase'
+                ? 'Payment'
+                : 'Wallet debit';
+      return { id: `tx-${t.id}`, created_at: t.created_at, label, amount: Number(t.amount ?? 0), positive, status: null };
+    }),
+  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   return (
     <div className="min-h-screen bg-ink-50">
@@ -50,7 +98,7 @@ export default function Wallet() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-white/80">Available Balance</p>
             <p className="text-[40px] font-bold tracking-tighter mt-1 leading-none">{birr(spendable)}</p>
             
-            <div className="mt-6 pt-5 border-t border-white/20 grid grid-cols-2 gap-4">
+            <div className={`mt-6 pt-5 border-t border-white/20 grid ${escrow.incoming > 0 ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">Withdrawable</p>
                 <p className="text-[16px] font-bold mt-1">{birr(withdrawable)}</p>
@@ -59,6 +107,12 @@ export default function Wallet() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">In Escrow (Locked)</p>
                 <p className="text-[16px] font-bold mt-1">{birr(locked)}</p>
               </div>
+              {escrow.incoming > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">Incoming Escrow</p>
+                  <p className="text-[16px] font-bold mt-1">{birr(escrow.incoming)}</p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -85,37 +139,39 @@ export default function Wallet() {
           <h2 className="text-[18px] font-bold tracking-tight mb-3 px-1">Recent Activity</h2>
           {loading ? (
             <p className="mt-4 text-sm text-ink-500 px-1">Loading…</p>
-          ) : requests.length === 0 ? (
+          ) : activity.length === 0 ? (
             <div className="mt-4 bg-white rounded-[24px] shadow-apple py-12 text-center">
               <WalletIcon size={24} className="text-ink-300 mx-auto mb-2" />
               <p className="font-semibold text-[14px]">No transactions yet</p>
             </div>
           ) : (
             <div className="bg-white rounded-[28px] shadow-apple overflow-hidden lg:border lg:border-ink-900/[0.06]">
-              {requests.map((r, i) => {
-                const isDeposit = r.type === 'deposit';
+              {activity.map((r, i) => {
+                const isIn = r.positive;
                 return (
-                  <div key={r.id} className={`p-4 ${i !== requests.length - 1 ? 'border-b border-ink-100' : ''}`}>
+                  <div key={r.id} className={`p-4 ${i !== activity.length - 1 ? 'border-b border-ink-100' : ''}`}>
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isDeposit ? 'bg-blue-50 text-blue-600' : 'bg-purple-50 text-purple-600'}`}>
-                          {isDeposit ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isIn ? 'bg-blue-50 text-blue-600' : 'bg-purple-50 text-purple-600'}`}>
+                          {isIn ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}
                         </div>
                         <div>
-                          <p className="text-[15px] font-semibold text-ink-900 tracking-tight">{isDeposit ? 'Deposit' : 'Withdrawal'}</p>
+                          <p className="text-[15px] font-semibold text-ink-900 tracking-tight">{r.label}</p>
                           <p className="text-[11px] font-medium text-ink-400 mt-0.5">{new Date(r.created_at).toLocaleString()}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className={`text-[15px] font-bold tracking-tight text-ink-900`}>
-                          {isDeposit ? '+' : '−'}{birr(r.amount)}
+                        <p className={`text-[15px] font-bold tracking-tight ${isIn ? 'text-[#178a49]' : 'text-ink-900'}`}>
+                          {isIn ? '+' : '−'}{birr(r.amount)}
                         </p>
-                        <div className="flex items-center justify-end gap-1 mt-0.5">
-                          {r.status === 'completed' && <CheckCircle2 size={12} className="text-[#178a49]" />}
-                          {r.status === 'rejected' && <XCircle size={12} className="text-red-500" />}
-                          {r.status === 'pending' && <Clock size={12} className="text-amber-500" />}
-                          <span className={`text-[10px] font-bold uppercase tracking-wider ${r.status === 'completed' ? 'text-[#178a49]' : r.status === 'rejected' ? 'text-red-500' : 'text-amber-500'}`}>{r.status}</span>
-                        </div>
+                        {r.status && (
+                          <div className="flex items-center justify-end gap-1 mt-0.5">
+                            {r.status === 'completed' && <CheckCircle2 size={12} className="text-[#178a49]" />}
+                            {r.status === 'rejected' && <XCircle size={12} className="text-red-500" />}
+                            {r.status === 'pending' && <Clock size={12} className="text-amber-500" />}
+                            <span className={`text-[10px] font-bold uppercase tracking-wider ${r.status === 'completed' ? 'text-[#178a49]' : r.status === 'rejected' ? 'text-red-500' : 'text-amber-500'}`}>{r.status}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
