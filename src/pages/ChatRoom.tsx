@@ -90,7 +90,7 @@ export default function ChatRoom() {
     if (!id || !user) return;
     const { data, error } = await supabase.from('conversations').select('*').eq('id', id).maybeSingle();
     if (error || !data) {
-      push('Conversation not found', 'error');
+      push(error?.message ? `Could not open chat: ${error.message}` : 'Conversation not found', 'error');
       nav('/deals');
       return;
     }
