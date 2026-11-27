@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
+  Wallet, CircleAlert,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 
@@ -52,8 +55,11 @@ export default function DealPanel({
   conversationId, me, buyerId, sellerId, offerOpen, onOfferClose,
 }: Props) {
   const { push } = useToast();
+  const { refreshProfile } = useAuth();
+  const nav = useNavigate();
   const [deals, setDeals] = useState<DealRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -65,10 +71,17 @@ export default function DealPanel({
   // Every money action below is gated on the deal row's own buyer/seller ids,
   // so a stale row from another buyer can never be accepted from this chat.
   const load = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error: loadError } = await supabase
       .from('deals')
       .select('*')
       .eq('conversation_id', conversationId);
+
+    // A failed read must never blank the card out: that looks like the deal
+    // vanished right after paying. Keep what we have and show the reason.
+    if (loadError) {
+      setError(loadError.message);
+      return;
+    }
 
     const ts = (d: DealRow) => new Date(d.created_at || 0).getTime();
     const rows = ((data as DealRow[]) || [])
@@ -93,12 +106,23 @@ export default function DealPanel({
 
   const call = async (fn: string, args: Record<string, unknown>, label: string) => {
     setBusy(label);
-    const { data, error } = await supabase.rpc(fn, args);
+    setError(null);
+    const { data, error: rpcError } = await supabase.rpc(fn, args);
     setBusy(null);
-    if (error) { push(error.message, 'error'); await load(); return false; }
     const res = data as { error?: string; message?: string } | null;
-    if (res?.error) { push(res.error, 'error'); await load(); return false; }
+
+    // Show the failure inline too, so it is impossible to miss (and impossible
+    // to read a failed payment as a successful one).
+    const failure = rpcError?.message || res?.error;
+    if (failure) {
+      setError(failure);
+      push(failure, 'error');
+      await load();
+      return false;
+    }
+
     if (res?.message) push(res.message, 'success');
+    await refreshProfile();
     await load();
     return true;
   };
@@ -249,6 +273,26 @@ export default function DealPanel({
           ))}
         </div>
 
+        {error && (
+          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-red-50 ring-1 ring-red-100 text-red-700">
+            <CircleAlert size={14} className="shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
+              {/balance|insufficient|top up/i.test(error) && (
+                <button
+                  onClick={() => nav('/wallet')}
+                  className="mt-1.5 text-[11.5px] font-bold text-brand-700 underline underline-offset-2"
+                >
+                  Add funds to your wallet
+                </button>
+              )}
+            </div>
+            <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 text-red-400 p-0.5">
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
         <div className="mt-3 space-y-2">
           {deal.status === 'pending' && dealIsBuyer && (
             <>
@@ -260,11 +304,18 @@ export default function DealPanel({
                 {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
               </button>
               <button
-                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
+                onClick={() => nav('/wallet')}
                 disabled={!!busy}
                 className={secondary}
               >
-                {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Reject
+                <Wallet size={15} /> Top up wallet
+              </button>
+              <button
+                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
+                disabled={!!busy}
+                className={`${secondary} !bg-transparent !text-gray-400`}
+              >
+                {busy === 'decline' ? pending() : <X size={15} strokeWidth={2.6} />} Reject
               </button>
             </>
           )}
