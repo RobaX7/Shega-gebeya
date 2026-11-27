@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package } from 'lucide-react';
+import {
+  Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
@@ -25,6 +27,16 @@ const LABEL: Record<string, string> = {
   refunded: 'Refunded to buyer',
   disputed: 'In dispute — escrow frozen',
   cancelled: 'Offer cancelled',
+};
+
+const STEPS = ['Offer', 'Paid', 'Delivered', 'Released'];
+
+const stepIndex = (status: string) => {
+  if (status === 'pending') return 0;
+  if (status === 'paid') return 1;
+  if (status === 'delivered') return 2;
+  if (status === 'released') return 3;
+  return 1;
 };
 
 interface Props {
@@ -106,20 +118,26 @@ export default function DealPanel({
     if (ok) { onOfferClose(); setTitle(''); setAmount(''); setNote(''); }
   };
 
+  const field =
+    'w-full h-11 px-3.5 rounded-2xl bg-[#f4f6f5] ring-1 ring-black/[0.03] border border-transparent focus:border-brand-300 focus:bg-white outline-none text-[14px] transition';
+
   // ---------- offer composer (opened from the chat's attach menu) ----------
   if (offerOpen) {
     return (
       <div className="px-3 pt-2">
-        <div className="max-w-3xl mx-auto rounded-3xl bg-white shadow-apple-lg border border-black/5 p-3.5 sheet-in">
-          <div className="flex items-center justify-between mb-2.5">
-            <div>
-              <p className="text-[14.5px] font-extrabold tracking-tight text-gray-900">New deal offer</p>
-              <p className="text-[11px] text-gray-400 font-medium">Escrow protected · buyer pays from Shega Money</p>
+        <div className="max-w-3xl mx-auto rounded-[24px] bg-white/95 backdrop-blur ring-1 ring-black/[0.05] shadow-[0_-8px_30px_-18px_rgba(15,60,36,0.45)] p-3.5 sheet-in">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="min-w-0">
+              <p className="text-[15px] font-extrabold tracking-tight text-[#0f172a]">New deal offer</p>
+              <p className="text-[11px] text-gray-400 font-semibold mt-0.5 flex items-center gap-1">
+                <ShieldCheck size={11} className="text-brand-600" />
+                Escrow protected · buyer pays from Shega Money
+              </p>
             </div>
             <button
               onClick={onOfferClose}
               aria-label="Close"
-              className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center active:scale-95"
+              className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center active:scale-95 shrink-0"
             >
               <X size={15} />
             </button>
@@ -129,29 +147,32 @@ export default function DealPanel({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="What are you offering?"
-            className="w-full h-11 px-3.5 rounded-2xl bg-[#f6f8fa] border border-transparent focus:border-brand-200 focus:bg-white outline-none text-[14px] mb-2"
+            className={`${field} mb-2`}
           />
-          <div className="flex gap-2 mb-2">
-            <input
-              value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-              inputMode="decimal"
-              placeholder="Amount (ETB)"
-              className="flex-1 h-11 px-3.5 rounded-2xl bg-[#f6f8fa] border border-transparent focus:border-brand-200 focus:bg-white outline-none text-[14px] tabular-nums"
-            />
+          <div className="flex gap-2 mb-2.5">
+            <div className="relative flex-1 min-w-0">
+              <input
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                inputMode="decimal"
+                placeholder="Amount"
+                className={`${field} pr-12 tabular-nums`}
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gray-400">ETB</span>
+            </div>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Note (optional)"
-              className="flex-1 h-11 px-3.5 rounded-2xl bg-[#f6f8fa] border border-transparent focus:border-brand-200 focus:bg-white outline-none text-[14px]"
+              className={`${field} flex-1 min-w-0`}
             />
           </div>
           <button
             onClick={submitOffer}
             disabled={busy === 'offer'}
-            className="w-full h-11 rounded-2xl bg-[#178a49] text-white text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-[0_6px_16px_rgba(23,138,73,0.28)]"
+            className="w-full h-11 rounded-2xl bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-[0_10px_22px_-10px_rgba(23,138,73,0.9)]"
           >
-            {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Send offer
+            {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />} Send offer
           </button>
         </div>
       </div>
@@ -165,55 +186,67 @@ export default function DealPanel({
   const dealIsSeller = deal.seller_id === me;
   const disputed = deal.status === 'disputed';
   const value = Number(deal.amount);
+  const step = stepIndex(deal.status);
 
   const primary =
-    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50';
+    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white shadow-[0_10px_22px_-12px_rgba(23,138,73,0.95)]';
   const secondary =
-    'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-[#f1f3f6] text-gray-600';
+    'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-[#f2f5f3] text-gray-600';
 
   const pending = () => <Loader2 size={15} className="animate-spin" />;
 
   return (
     <div className="px-3 pt-2">
       <div
-        className={`max-w-3xl mx-auto rounded-3xl bg-white border p-3.5 shadow-apple-lg sheet-in ${
-          disputed ? 'border-red-200' : 'border-black/5'
+        className={`max-w-3xl mx-auto rounded-[24px] bg-white/95 backdrop-blur ring-1 p-3.5 shadow-[0_-10px_34px_-20px_rgba(15,60,36,0.5)] sheet-in ${
+          disputed ? 'ring-red-200' : 'ring-black/[0.05]'
         }`}
       >
-        <div className="flex gap-3">
+        <div className="flex items-start gap-3">
           <div
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
-              disputed ? 'bg-red-50 text-red-500' : 'bg-brand-50 text-brand-600'
+            className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
+              disputed ? 'bg-red-50 text-red-500' : 'bg-gradient-to-br from-brand-50 to-[#e3f2e9] text-brand-700'
             }`}
           >
-            {disputed ? <AlertTriangle size={22} /> : <Package size={22} />}
+            {disputed ? <AlertTriangle size={20} /> : <Package size={20} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-extrabold tracking-tight text-gray-900 truncate">
+            <p className="text-[15px] font-extrabold tracking-tight text-[#0f172a] truncate">
               {deal.title || 'Custom deal'}
             </p>
-            <p className={`text-[11.5px] font-semibold ${disputed ? 'text-red-500' : 'text-brand-600'}`}>
+            <p className={`text-[11.5px] font-bold mt-0.5 ${disputed ? 'text-red-500' : 'text-brand-600'}`}>
               {LABEL[deal.status] ?? deal.status}
             </p>
             {deal.note && <p className="text-[11.5px] text-gray-400 mt-0.5 truncate">{deal.note}</p>}
           </div>
-          <Lock size={15} className="text-gray-300 shrink-0 mt-1" />
-        </div>
-
-        <div className="mt-3 space-y-1.5">
-          <div className="flex items-center justify-between text-[12.5px]">
-            <span className="text-gray-500 font-medium">Offer amount</span>
-            <span className="font-bold text-gray-800 tabular-nums">{birr(value)}</span>
-          </div>
-          <div className="flex items-center justify-between text-[12.5px]">
-            <span className="text-gray-500 font-medium">Escrow protection</span>
-            <span className="font-bold text-brand-600">Included</span>
+          <div className="text-right shrink-0">
+            <p className="text-[17px] font-extrabold text-[#0f172a] tabular-nums leading-none">{birr(value)}</p>
+            <p className="text-[9.5px] font-bold uppercase tracking-wider text-gray-400 mt-1 flex items-center justify-end gap-1">
+              <Lock size={9} /> Escrow
+            </p>
           </div>
         </div>
 
-        <div className="mt-2.5 pt-2.5 border-t border-dashed border-gray-200 flex items-center justify-between">
-          <span className="text-[13px] font-bold text-gray-900">Total</span>
-          <span className="text-[18px] font-extrabold text-brand-700 tabular-nums">{birr(value)}</span>
+        {/* progress */}
+        <div className="mt-3 flex items-center gap-1">
+          {STEPS.map((s, i) => (
+            <div key={s} className="flex-1 flex items-center gap-1 min-w-0">
+              <div className="flex-1 min-w-0">
+                <div
+                  className={`h-1 rounded-full ${
+                    disputed && i === step
+                      ? 'bg-red-400'
+                      : i <= step
+                        ? 'bg-gradient-to-r from-[#25b46a] to-[#178a49]'
+                        : 'bg-gray-200/80'
+                  }`}
+                />
+                <p className={`mt-1 text-[9px] font-bold truncate ${i <= step && !disputed ? 'text-brand-700' : 'text-gray-400'}`}>
+                  {disputed && i === step ? 'Frozen' : s}
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="mt-3 space-y-2">
@@ -222,9 +255,9 @@ export default function DealPanel({
               <button
                 onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
                 disabled={!!busy}
-                className={`${primary} bg-[#178a49] text-white shadow-[0_6px_16px_rgba(23,138,73,0.28)]`}
+                className={primary}
               >
-                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay
+                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
               </button>
               <button
                 onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
@@ -250,9 +283,9 @@ export default function DealPanel({
             <button
               onClick={() => call('mark_deal_delivered', { p_deal: deal.id }, 'deliver')}
               disabled={!!busy}
-              className={`${primary} bg-[#178a49] text-white shadow-[0_6px_16px_rgba(23,138,73,0.28)]`}
+              className={primary}
             >
-              {busy === 'deliver' ? pending() : null} Mark as delivered
+              {busy === 'deliver' ? pending() : <ArrowRight size={16} strokeWidth={2.6} />} Mark as delivered
             </button>
           )}
 
@@ -261,7 +294,7 @@ export default function DealPanel({
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
                 disabled={!!busy}
-                className={`${primary} bg-[#178a49] text-white shadow-[0_6px_16px_rgba(23,138,73,0.28)]`}
+                className={primary}
               >
                 {busy === 'release' ? pending() : <Check size={16} strokeWidth={3} />} Release funds
               </button>
@@ -280,7 +313,7 @@ export default function DealPanel({
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
                 disabled={!!busy}
-                className={`${primary} bg-[#178a49] text-white shadow-[0_6px_16px_rgba(23,138,73,0.28)]`}
+                className={primary}
               >
                 {busy === 'release' ? pending() : <Check size={16} strokeWidth={3} />} Confirm &amp; release
               </button>
@@ -301,7 +334,7 @@ export default function DealPanel({
           )}
 
           {disputed && (
-            <p className="text-[11px] text-red-500/80 text-center">
+            <p className="text-[11px] text-red-500/80 text-center leading-relaxed px-2">
               Shega support will review and release or refund. Neither side can touch the funds meanwhile.
             </p>
           )}
@@ -314,7 +347,7 @@ export default function DealPanel({
               onChange={(e) => setReason(e.target.value)}
               rows={2}
               placeholder="Explain what went wrong…"
-              className="w-full p-3 rounded-2xl bg-[#f6f8fa] border border-transparent focus:border-red-200 focus:bg-white outline-none text-[13px] resize-none"
+              className="w-full p-3 rounded-2xl bg-[#f4f6f5] ring-1 ring-black/[0.03] border border-transparent focus:border-red-200 focus:bg-white outline-none text-[13px] resize-none"
             />
             <div className="flex gap-2">
               <button
@@ -323,7 +356,7 @@ export default function DealPanel({
                   if (ok) { setDisputeOpen(false); setReason(''); }
                 }}
                 disabled={busy === 'dispute'}
-                className={`${primary} bg-red-600 text-white`}
+                className={`${primary} !bg-none !bg-red-600 !shadow-none`}
               >
                 {busy === 'dispute' ? pending() : null} Open dispute
               </button>
@@ -337,7 +370,7 @@ export default function DealPanel({
           </div>
         )}
 
-        <p className="mt-2 text-[10px] text-gray-300 text-center flex items-center justify-center gap-1">
+        <p className="mt-2 text-[10px] text-gray-300 text-center flex items-center justify-center gap-1 font-medium">
           <ShieldCheck size={11} /> Funds are held safely until you confirm
         </p>
       </div>

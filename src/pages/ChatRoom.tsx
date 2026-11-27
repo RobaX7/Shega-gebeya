@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Check, CheckCheck, Paperclip, Smile, MoreVertical,
-  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X,
+  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -45,6 +46,14 @@ const EMOJIS = [
   '😅', '😮', '😢', '🤝', '👋', '⭐', '⚡', '💬',
 ];
 
+const GROUP_GAP = 5 * 60 * 1000;
+
+const sameRun = (a?: Message, b?: Message) => {
+  if (!a || !b) return false;
+  if (a.sender_id !== b.sender_id) return false;
+  return Math.abs(new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) < GROUP_GAP;
+};
+
 export default function ChatRoom() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -66,6 +75,7 @@ export default function ChatRoom() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -208,6 +218,12 @@ export default function ChatRoom() {
     }
   }, [messages]);
 
+  const closePopovers = () => {
+    setMenuOpen(false);
+    setAttachOpen(false);
+    setEmojiOpen(false);
+  };
+
   const sendMessage = async (raw?: string) => {
     const body = (raw ?? text).trim();
     if (!body || !user || !id || sending) return;
@@ -251,13 +267,19 @@ export default function ChatRoom() {
     );
   };
 
-  const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading...';
+  const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading…';
   const subtitle = isRoom
     ? `${members.length || 1} ${members.length === 1 ? 'member' : 'members'}`
     : otherUser?.username
       ? `@${otherUser.username}`
       : 'Direct chat';
   const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
+
+  const filteredMembers = members.filter((m) => {
+    const q = memberQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (m.full_name || '').toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q);
+  });
 
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
@@ -273,178 +295,172 @@ export default function ChatRoom() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col font-outfit overflow-hidden bg-[#f1f7f3]"
+      className="fixed inset-0 z-50 flex flex-col font-outfit overflow-hidden bg-[#eef3ef]"
       style={{ height: '100dvh' }}
     >
+      {/* wallpaper */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.55]"
+        className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(23,138,73,0.16) 1px, transparent 0)',
-          backgroundSize: '22px 22px',
+            'radial-gradient(70% 45% at 8% 0%, rgba(23,138,73,0.13), transparent 62%),' +
+            'radial-gradient(60% 40% at 100% 100%, rgba(23,138,73,0.10), transparent 60%),' +
+            'radial-gradient(45% 30% at 100% 0%, rgba(31,157,85,0.06), transparent 60%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.35]"
+        style={{
+          backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(15,60,36,0.10) 1px, transparent 0)',
+          backgroundSize: '26px 26px',
+          maskImage: 'linear-gradient(to bottom, transparent, black 35%, black 65%, transparent)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 35%, black 65%, transparent)',
         }}
       />
 
       {/* HEADER */}
-      <header className="relative shrink-0 bg-white/85 backdrop-blur-xl border-b border-black/[0.06] safe-top">
-        <div className="flex items-center gap-1.5 px-2 py-2">
+      <header className="relative shrink-0 bg-white/80 backdrop-blur-2xl border-b border-black/[0.06] shadow-[0_1px_18px_rgba(15,60,36,0.05)] safe-top">
+        <div className="flex items-center gap-1 px-1.5 py-2">
           <button
             onClick={() => nav('/deals')}
             aria-label="Back"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#0f172a] active:scale-95 active:bg-black/5 transition"
+            className="w-9 h-10 rounded-full flex items-center justify-center text-[#0f172a] active:scale-95 active:bg-black/5 transition"
           >
-            <ChevronLeft size={26} strokeWidth={2.2} />
+            <ChevronLeft size={25} strokeWidth={2.2} />
           </button>
-
-          <div className="relative shrink-0">
-            <div className="w-11 h-11 rounded-full overflow-hidden bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-[15px] ring-1 ring-black/5">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-              ) : isRoom ? (
-                <Users size={19} />
-              ) : (
-                initials(otherUser?.name)
-              )}
-            </div>
-
-          </div>
 
           <button
             onClick={() => isRoom && setMembersOpen(true)}
-            className="flex-1 min-w-0 text-left pl-1"
+            className="flex flex-1 min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="flex items-center gap-1">
-              <p className="font-extrabold text-[16px] tracking-tight text-[#0f172a] truncate">{title}</p>
-              {otherVerified && <BadgeCheck size={17} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />}
-              {isChannel && <Lock size={12} className="text-gray-400 shrink-0" />}
+            <div className="relative shrink-0">
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-brand-100 to-brand-50 text-brand-700 flex items-center justify-center font-bold text-[14px] ring-[1.5px] ring-white shadow-[0_2px_8px_rgba(15,60,36,0.12)]">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                ) : isRoom ? (
+                  isChannel ? <MegaphoneIcon /> : <Users size={18} />
+                ) : (
+                  initials(otherUser?.name)
+                )}
+              </div>
+              {isChannel && (
+                <span className="absolute -right-0.5 -bottom-0.5 w-4 h-4 rounded-full bg-white flex items-center justify-center shadow-sm">
+                  <Lock size={8} className="text-gray-500" strokeWidth={2.6} />
+                </span>
+              )}
             </div>
-            <p className="text-[11.5px] font-semibold text-gray-400">
-              {subtitle}
-            </p>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1">
+                <p className="font-extrabold text-[15.5px] tracking-tight text-[#0f172a] truncate">{title}</p>
+                {otherVerified && (
+                  <BadgeCheck size={16} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
+                )}
+              </div>
+              <p className="text-[11.5px] font-semibold text-gray-400 truncate">
+                {subtitle}
+                {isChannel && canPost && <span className="text-gray-300"> · you can post</span>}
+              </p>
+            </div>
           </button>
 
-          <div className="relative">
-            <button
-              onClick={() => { setMenuOpen((v) => !v); setAttachOpen(false); setEmojiOpen(false); }}
-              aria-label="More"
-              className="w-10 h-10 rounded-full flex items-center justify-center text-[#0f172a] active:scale-95 active:bg-black/5 transition"
-            >
-              <MoreVertical size={20} />
-            </button>
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-1 top-12 z-20 w-56 rounded-2xl bg-white shadow-apple-lg border border-black/5 p-1.5 sheet-in">
-                  {isRoom && (
-                    <button
-                      onClick={() => { setMembersOpen(true); setMenuOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <Users size={16} className="text-brand-600" /> Members
-                    </button>
-                  )}
-                  {!isRoom && conv?.seller_id === user?.id && (
-                    <button
-                      onClick={() => { setOfferOpen(true); setMenuOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <Tag size={16} className="text-brand-600" /> Make an offer
-                    </button>
-                  )}
-                  {otherUser?.username && (
-                    <button
-                      onClick={() => {
-                        navigator.clipboard?.writeText(`@${otherUser.username}`).catch(() => {});
-                        push('Username copied', 'success');
-                        setMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <AtSign size={16} className="text-brand-600" /> Copy @{otherUser.username}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => { loadMessages(); setMenuOpen(false); }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                  >
-                    <RefreshCw size={16} className="text-brand-600" /> Refresh chat
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          <button
+            onClick={() => { setMenuOpen((v) => !v); setAttachOpen(false); setEmojiOpen(false); }}
+            aria-label="Chat options"
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95 ${
+              menuOpen ? 'bg-brand-50 text-brand-700' : 'text-[#0f172a] active:bg-black/5'
+            }`}
+          >
+            <MoreVertical size={19} />
+          </button>
         </div>
       </header>
 
       {/* MESSAGES */}
       <div
         ref={listRef}
-        className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4"
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
       >
         {loading ? (
           <div className="flex h-full items-center justify-center">
-            <Loader2 className="animate-spin text-brand-600" size={26} />
+            <Loader2 className="animate-spin text-brand-600" size={24} />
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-8">
-            <div className="w-16 h-16 rounded-full bg-white shadow-apple flex items-center justify-center mb-4">
-              <Send size={22} className="text-brand-400" />
+            <div className="w-20 h-20 rounded-[26px] bg-white/80 backdrop-blur shadow-[0_10px_30px_rgba(15,60,36,0.10)] flex items-center justify-center mb-5 ring-1 ring-black/5">
+              {isRoom ? <Users size={26} className="text-brand-600" /> : <Sparkles size={26} className="text-brand-600" />}
             </div>
-            <p className="text-[14px] font-bold text-gray-700">No messages yet</p>
-            <p className="text-[12.5px] text-gray-400 mt-1">
-              {canPost ? 'Say hello to get the conversation started.' : 'Only admins can post here.'}
+            <p className="text-[16px] font-extrabold tracking-tight text-[#0f172a]">
+              {isRoom ? `Welcome to ${title}` : 'No messages yet'}
+            </p>
+            <p className="text-[13px] text-gray-500 mt-1.5 leading-relaxed max-w-[260px]">
+              {canPost ? 'Send the first message to get things started.' : 'Only admins can post in this channel.'}
             </p>
           </div>
         ) : (
-          <div className="space-y-2 max-w-3xl mx-auto">
+          <div className="max-w-3xl mx-auto">
             {messages.map((msg, i) => {
               const isMe = msg.sender_id === user?.id;
               const day = chatDay(msg.created_at);
               const prevDay = i > 0 ? chatDay(messages[i - 1].created_at) : null;
-              const showName = isRoom && !isMe;
+              const prev = messages[i - 1];
+              const next = messages[i + 1];
+              const firstInRun = !sameRun(prev, msg) || day !== prevDay;
+              const lastInRun = !sameRun(next, msg);
+              const showSender = isRoom && !isMe && firstInRun;
 
               return (
-                <div key={msg.id}>
+                <div key={msg.id} className={firstInRun ? 'mt-2.5' : 'mt-[3px]'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
-                      <span className="px-3.5 py-1 rounded-full bg-white/80 backdrop-blur text-[11.5px] font-semibold text-gray-500 shadow-apple">
+                      <span className="px-3 py-1 rounded-full bg-white/70 backdrop-blur-md text-[11px] font-bold text-gray-500 ring-1 ring-black/[0.04] shadow-sm">
                         {day}
                       </span>
                     </div>
                   )}
 
-                  <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} fade-in`}>
+                  <div className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'} ${!lastInRun ? '' : 'fade-in'}`}>
+                    {isRoom && !isMe && (
+                      <div className="w-6 shrink-0">
+                        {lastInRun ? (
+                          <div className="w-6 h-6 rounded-full bg-white/80 text-[9px] font-bold text-brand-700 flex items-center justify-center ring-1 ring-black/5">
+                            {initials(senderNames[msg.sender_id] || 'M')}
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+
                     <div
-                      className={`max-w-[78%] px-3.5 py-2 text-[14.5px] leading-[1.45] shadow-apple ${
+                      className={`max-w-[80%] px-3.5 py-2 text-[14.5px] leading-[1.45] transition shadow-[0_1px_2px_rgba(15,60,36,0.06),0_6px_18px_-12px_rgba(15,60,36,0.35)] ${
                         isMe
-                          ? 'bg-gradient-to-br from-[#1fa05a] to-[#137a41] text-white rounded-[18px] rounded-tr-[7px]'
-                          : 'bg-white text-[#0f172a] rounded-[18px] rounded-tl-[7px]'
+                          ? 'bg-gradient-to-br from-[#23a95f] to-[#127a41] text-white'
+                          : 'bg-white/95 text-[#0f172a] ring-1 ring-black/[0.03]'
+                      } ${
+                        isMe
+                          ? `rounded-[19px] rounded-br-[7px] ${firstInRun ? '' : 'rounded-tr-[7px]'}`
+                          : `rounded-[19px] rounded-bl-[7px] ${firstInRun ? '' : 'rounded-tl-[7px]'}`
                       } ${msg.pending ? 'opacity-70' : ''}`}
                     >
-                      {showName && (
+                      {showSender && (
                         <p className="text-[11.5px] font-bold text-brand-600 mb-0.5">
                           {senderNames[msg.sender_id] || 'Member'}
                         </p>
                       )}
                       <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                       <div
-                        className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] ${
-                          isMe ? 'text-white/70' : 'text-gray-400'
+                        className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] font-medium tabular-nums ${
+                          isMe ? 'text-white/65' : 'text-gray-400'
                         }`}
                       >
                         {chatTime(msg.created_at)}
                         {isMe &&
                           (msg.is_read ? (
-                            <CheckCheck
-                              size={14}
-                              strokeWidth={2.4}
-                              className="text-white/85"
-                            />
+                            <CheckCheck size={13.5} strokeWidth={2.6} className="text-white/90" />
                           ) : (
                             <Check
-                              size={14}
-                              strokeWidth={2.4}
-                              className={msg.pending ? 'text-white/40' : 'text-white/70'}
+                              size={13.5}
+                              strokeWidth={2.6}
+                              className={msg.pending ? 'text-white/35' : 'text-white/65'}
                             />
                           ))}
                       </div>
@@ -453,7 +469,7 @@ export default function ChatRoom() {
                 </div>
               );
             })}
-            <div ref={bottomRef} className="h-1" />
+            <div ref={bottomRef} className="h-2" />
           </div>
         )}
       </div>
@@ -462,169 +478,260 @@ export default function ChatRoom() {
       <div className="relative shrink-0">{activeDealPanel}</div>
 
       {/* COMPOSER */}
-      <div className="relative shrink-0 bg-white/90 backdrop-blur-xl border-t border-black/[0.06] px-2.5 pt-2 pb-2 safe-bottom">
+      <div className="relative shrink-0 bg-white/85 backdrop-blur-2xl border-t border-black/[0.06] px-2.5 pt-2 pb-2 safe-bottom">
         {!canPost ? (
-          <p className="text-center text-[12px] font-semibold text-gray-400 py-2">
-            Only admins can post in this channel
+          <p className="text-center text-[12px] font-semibold text-gray-400 py-2.5 flex items-center justify-center gap-1.5">
+            <Lock size={12} /> Only admins can post in this channel
           </p>
         ) : (
-          <>
-            {attachOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setAttachOpen(false)} />
-                <div className="absolute left-2 bottom-[calc(100%-4px)] z-20 w-60 rounded-2xl bg-white shadow-apple-lg border border-black/5 p-1.5 sheet-in">
-                  {conv?.seller_id === user?.id && (
-                    <button
-                      onClick={() => { setOfferOpen(true); setAttachOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
-                        <Tag size={15} />
-                      </span>
-                      Custom offer
-                    </button>
-                  )}
-                  {!isRoom && conv?.buyer_id === user?.id && (
-                    <button
-                      onClick={() => { sendMessage('Can you send me an offer?'); setAttachOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
-                        <Tag size={15} />
-                      </span>
-                      Request an offer
-                    </button>
-                  )}
-                  {isRoom && (
-                    <button
-                      onClick={() => { setMembersOpen(true); setAttachOpen(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
-                    >
-                      <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center">
-                        <Users size={15} />
-                      </span>
-                      Members
-                    </button>
-                  )}
-                  {!isRoom && conv?.seller_id !== user?.id && conv?.buyer_id !== user?.id && (
-                    <p className="px-3 py-2.5 text-[12px] text-gray-400">No actions available</p>
-                  )}
-                </div>
-              </>
-            )}
+          <div className="flex items-end gap-1.5 max-w-3xl mx-auto">
+            <button
+              onClick={() => { setAttachOpen((v) => !v); setEmojiOpen(false); setMenuOpen(false); }}
+              aria-label="Attach"
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95 shrink-0 ${
+                attachOpen ? 'bg-brand-50 text-brand-700' : 'text-gray-500 active:bg-black/5'
+              }`}
+            >
+              <Paperclip size={20} strokeWidth={1.9} />
+            </button>
 
-            {emojiOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setEmojiOpen(false)} />
-                <div className="absolute left-2 right-2 bottom-[calc(100%-4px)] z-20 rounded-3xl bg-white shadow-apple-lg border border-black/5 p-3 sheet-in">
-                  <div className="grid grid-cols-8 gap-1">
-                    {EMOJIS.map((e) => (
-                      <button
-                        key={e}
-                        onClick={() => setText((t) => t + e)}
-                        className="h-9 rounded-xl text-[20px] active:bg-gray-100"
-                      >
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            <div className="flex items-center gap-1">
+            <div className="flex-1 min-w-0 relative">
+              <input
+                type="text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
+                }}
+                placeholder="Message"
+                className="w-full h-11 pl-4 pr-11 rounded-full bg-[#f1f4f2] ring-1 ring-black/[0.04] focus:ring-2 focus:ring-brand-500/35 focus:bg-white outline-none text-[15px] text-[#0f172a] placeholder:text-gray-400 transition"
+              />
               <button
-                onClick={() => { setAttachOpen((v) => !v); setEmojiOpen(false); }}
-                aria-label="Attach"
-                className="w-10 h-10 rounded-full flex items-center justify-center text-gray-500 active:scale-95 active:bg-black/5 transition"
+                onClick={() => { setEmojiOpen((v) => !v); setAttachOpen(false); setMenuOpen(false); }}
+                aria-label="Emoji"
+                className={`absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition ${
+                  emojiOpen ? 'text-brand-700 bg-brand-50' : 'text-gray-400 active:bg-black/5'
+                }`}
               >
-                <Paperclip size={21} strokeWidth={1.9} />
-              </button>
-
-              <div className="flex-1 relative min-w-0">
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
-                  }}
-                  placeholder="Type a message…"
-                  className="w-full h-11 pl-4 pr-10 rounded-full bg-[#f1f3f6] border border-transparent focus:border-brand-200 focus:bg-white outline-none text-[15px] text-[#0f172a] placeholder:text-gray-400 transition"
-                />
-                <button
-                  onClick={() => { setEmojiOpen((v) => !v); setAttachOpen(false); }}
-                  aria-label="Emoji"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 active:bg-gray-100"
-                >
-                  <Smile size={19} strokeWidth={1.9} />
-                </button>
-              </div>
-
-              <button
-                onClick={() => sendMessage()}
-                disabled={!text.trim()}
-                aria-label="Send"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-[#25b46a] to-[#127a41] shadow-[0_6px_18px_rgba(23,138,73,0.38)] disabled:opacity-40 disabled:shadow-none active:scale-95 transition shrink-0"
-              >
-                <Send size={19} strokeWidth={2.1} className="-ml-0.5" />
+                <Smile size={19} strokeWidth={1.9} />
               </button>
             </div>
-          </>
+
+            <button
+              onClick={() => sendMessage()}
+              disabled={!text.trim()}
+              aria-label="Send"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-[#25b46a] to-[#127a41] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.55)] disabled:opacity-35 disabled:shadow-none active:scale-95 transition shrink-0"
+            >
+              {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={2.2} className="-ml-0.5" />}
+            </button>
+          </div>
         )}
       </div>
 
+      {/* ---------- portalled popovers (never clipped or overlapped by the thread) ---------- */}
+      {menuOpen && createPortal(
+        <div className="fixed inset-0 z-[80]">
+          <div className="absolute inset-0" onClick={() => setMenuOpen(false)} />
+          <div
+            className="absolute right-2 w-[248px] rounded-[22px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
+            style={{ top: 'calc(env(safe-area-inset-top) + 58px)' }}
+          >
+            <p className="px-3 pt-1.5 pb-2 text-[10.5px] font-bold uppercase tracking-wider text-gray-400 truncate">
+              {title}
+            </p>
+            {isRoom && (
+              <MenuRow icon={<Users size={16} />} label="Members" onClick={() => { setMembersOpen(true); setMenuOpen(false); }} />
+            )}
+            {!isRoom && conv?.seller_id === user?.id && (
+              <MenuRow icon={<Tag size={16} />} label="Make an offer" onClick={() => { setOfferOpen(true); setMenuOpen(false); }} />
+            )}
+            {otherUser?.username && (
+              <MenuRow
+                icon={<AtSign size={16} />}
+                label={`Copy @${otherUser.username}`}
+                onClick={() => {
+                  navigator.clipboard?.writeText(`@${otherUser.username}`).catch(() => {});
+                  push('Username copied', 'success');
+                  setMenuOpen(false);
+                }}
+              />
+            )}
+            <MenuRow
+              icon={<RefreshCw size={16} />}
+              label="Refresh chat"
+              onClick={() => { loadMessages(); setMenuOpen(false); }}
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {attachOpen && createPortal(
+        <div className="fixed inset-0 z-[80]">
+          <div className="absolute inset-0" onClick={() => setAttachOpen(false)} />
+          <div
+            className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
+          >
+            {conv?.seller_id === user?.id && (
+              <MenuRow
+                icon={<Tag size={16} />}
+                label="Send a custom offer"
+                hint="Escrow protected"
+                onClick={() => { setOfferOpen(true); setAttachOpen(false); }}
+              />
+            )}
+            {!isRoom && conv?.buyer_id === user?.id && (
+              <MenuRow
+                icon={<Tag size={16} />}
+                label="Request an offer"
+                onClick={() => { sendMessage('Can you send me an offer?'); setAttachOpen(false); }}
+              />
+            )}
+            {!isRoom && conv?.seller_id === user?.id && (
+              <MenuRow
+                icon={<Sparkles size={16} />}
+                label="Ask for a review"
+                onClick={() => { sendMessage('If everything looks good, please confirm the deal so the escrow can release.'); setAttachOpen(false); }}
+              />
+            )}
+            {isRoom && (
+              <MenuRow icon={<Users size={16} />} label="Members" onClick={() => { setMembersOpen(true); setAttachOpen(false); }} />
+            )}
+            {!isRoom && conv?.seller_id !== user?.id && conv?.buyer_id !== user?.id && (
+              <p className="px-3 py-2.5 text-[12px] text-gray-400">No actions available</p>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {emojiOpen && createPortal(
+        <div className="fixed inset-0 z-[80]">
+          <div className="absolute inset-0" onClick={() => setEmojiOpen(false)} />
+          <div
+            className="absolute left-2 right-2 sm:left-auto sm:w-[340px] rounded-[24px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-2.5 sheet-in"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
+          >
+            <div className="grid grid-cols-8 gap-0.5">
+              {EMOJIS.map((e) => (
+                <button
+                  key={e}
+                  onClick={() => setText((t) => t + e)}
+                  className="h-10 rounded-xl text-[21px] active:bg-gray-100 transition"
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* MEMBERS */}
       {membersOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end">
-          <div className="absolute inset-0 bg-black/30 fade-in" onClick={() => setMembersOpen(false)} />
-          <div className="relative w-full max-h-[70vh] bg-white rounded-t-[28px] shadow-apple-lg sheet-in flex flex-col">
-            <div className="flex items-center justify-between px-5 pt-4 pb-2">
-              <div>
-                <p className="text-[17px] font-extrabold tracking-tight">{conv?.title || 'Members'}</p>
-                <p className="text-[12px] text-gray-400 font-medium">
+        <div className="fixed inset-0 z-[85] flex items-end">
+          <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px] fade-in" onClick={() => setMembersOpen(false)} />
+          <div className="relative w-full max-w-lg mx-auto max-h-[78vh] bg-[#f7f9f8] rounded-t-[28px] shadow-apple-lg sheet-in flex flex-col">
+            <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto mt-2.5 shrink-0" />
+            <div className="flex items-center gap-3 px-4 pt-3 pb-2.5">
+              <div className="w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-brand-100 to-brand-50 text-brand-700 flex items-center justify-center shrink-0">
+                {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <Users size={19} />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[16px] font-extrabold tracking-tight truncate">{conv?.title || 'Members'}</p>
+                <p className="text-[11.5px] text-gray-400 font-semibold">
                   {members.length} {members.length === 1 ? 'member' : 'members'}
                 </p>
               </div>
               <button
                 onClick={() => setMembersOpen(false)}
-                className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-500"
+                className="w-9 h-9 rounded-full bg-white ring-1 ring-black/5 flex items-center justify-center text-gray-500 active:scale-95"
+                aria-label="Close"
               >
-                <X size={17} />
+                <X size={16} />
               </button>
             </div>
+
+            <div className="px-4 pb-2">
+              <div className="relative">
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  placeholder="Search members"
+                  className="w-full h-10 pl-10 pr-4 rounded-full bg-white ring-1 ring-black/[0.05] outline-none focus:ring-2 focus:ring-brand-500/30 text-[14px]"
+                />
+              </div>
+            </div>
+
             <div className="overflow-y-auto px-3 pb-6 safe-bottom">
-              {members.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 px-2 py-2.5">
-                  <div className="w-11 h-11 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center font-bold overflow-hidden">
-                    {m.avatar_url ? (
-                      <img src={m.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      initials(m.full_name)
-                    )}
+              {filteredMembers.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 px-2 py-2.5 rounded-2xl active:bg-white">
+                  <div className="w-10 h-10 rounded-full bg-white ring-1 ring-black/5 text-brand-700 flex items-center justify-center font-bold text-[13px] overflow-hidden shrink-0">
+                    {m.avatar_url ? <img src={m.avatar_url} alt="" className="w-full h-full object-cover" /> : initials(m.full_name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-bold text-gray-900 truncate">{m.full_name || 'Member'}</p>
+                    <div className="flex items-center gap-1">
+                      <p className="text-[14px] font-bold text-gray-900 truncate">{m.full_name || 'Member'}</p>
+                      {isVerifiedUser(m.username) && (
+                        <BadgeCheck size={14} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
+                      )}
+                    </div>
                     <p className="text-[11.5px] text-gray-400 truncate">
                       {m.username ? `@${m.username}` : 'Shega user'}
                     </p>
                   </div>
                   {m.role === 'owner' && (
-                    <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold">
-                      Owner
-                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold">Owner</span>
                   )}
                   {m.id === user?.id && (
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">
-                      You
-                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">You</span>
                   )}
                 </div>
               ))}
+              {filteredMembers.length === 0 && (
+                <p className="text-center text-[12.5px] text-gray-400 py-8">No member matches that search.</p>
+              )}
             </div>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function MegaphoneIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m3 11 18-5v12L3 14v-3z" />
+      <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+    </svg>
+  );
+}
+
+function MenuRow({
+  icon, label, hint, onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-2xl text-left active:bg-brand-50/70 transition"
+    >
+      <span className="w-8 h-8 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13.5px] font-semibold text-gray-800 truncate">{label}</span>
+        {hint && <span className="block text-[10.5px] text-gray-400 font-medium">{hint}</span>}
+      </span>
+    </button>
   );
 }
