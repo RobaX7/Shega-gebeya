@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, CheckCheck, Paperclip, Smile, MoreVertical,
-  BadgeCheck, RefreshCw, Tag, Users, Lock, X,
+  ChevronLeft, Send, Loader2, Check, CheckCheck, Paperclip, Smile, MoreVertical,
+  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
-import { chatDay, chatTime, resolveAvatar } from '@/lib/chat';
+import { chatDay, chatTime, isVerifiedUser, resolveAvatar } from '@/lib/chat';
 import DealPanel from '@/components/DealPanel';
 
 interface Message {
@@ -17,6 +17,7 @@ interface Message {
   sender_id: string;
   content: string;
   created_at: string;
+  is_read?: boolean | null;
   pending?: boolean;
 }
 
@@ -152,6 +153,17 @@ export default function ChatRoom() {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
+        (payload) => {
+          const row = payload.new as Message;
+          // The other side read the thread: turn my single tick into a double tick.
+          setMessages((prev) =>
+            prev.map((m) => (m.id === row.id ? { ...m, is_read: row.is_read } : m))
+          );
+        }
+      )
       .subscribe();
 
     return () => {
@@ -242,7 +254,10 @@ export default function ChatRoom() {
   const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading...';
   const subtitle = isRoom
     ? `${members.length || 1} ${members.length === 1 ? 'member' : 'members'}`
-    : 'Online';
+    : otherUser?.username
+      ? `@${otherUser.username}`
+      : 'Direct chat';
+  const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
 
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
@@ -291,9 +306,7 @@ export default function ChatRoom() {
                 initials(otherUser?.name)
               )}
             </div>
-            {!isRoom && (
-              <span className="absolute -right-0.5 -bottom-0.5 w-3.5 h-3.5 rounded-full bg-[#22c55e] ring-[2.5px] ring-white" />
-            )}
+
           </div>
 
           <button
@@ -302,10 +315,10 @@ export default function ChatRoom() {
           >
             <div className="flex items-center gap-1">
               <p className="font-extrabold text-[16px] tracking-tight text-[#0f172a] truncate">{title}</p>
-              {!isRoom && <BadgeCheck size={17} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />}
+              {otherVerified && <BadgeCheck size={17} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />}
               {isChannel && <Lock size={12} className="text-gray-400 shrink-0" />}
             </div>
-            <p className={`text-[11.5px] font-semibold ${!isRoom ? 'text-[#16a34a]' : 'text-gray-400'}`}>
+            <p className="text-[11.5px] font-semibold text-gray-400">
               {subtitle}
             </p>
           </button>
@@ -347,7 +360,7 @@ export default function ChatRoom() {
                       }}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold text-gray-700 active:bg-gray-50"
                     >
-                      <BadgeCheck size={16} className="text-brand-600" /> Copy @{otherUser.username}
+                      <AtSign size={16} className="text-brand-600" /> Copy @{otherUser.username}
                     </button>
                   )}
                   <button
@@ -420,13 +433,20 @@ export default function ChatRoom() {
                         }`}
                       >
                         {chatTime(msg.created_at)}
-                        {isMe && (
-                          <CheckCheck
-                            size={14}
-                            strokeWidth={2.4}
-                            className={msg.pending ? 'text-white/40' : 'text-white/85'}
-                          />
-                        )}
+                        {isMe &&
+                          (msg.is_read ? (
+                            <CheckCheck
+                              size={14}
+                              strokeWidth={2.4}
+                              className="text-white/85"
+                            />
+                          ) : (
+                            <Check
+                              size={14}
+                              strokeWidth={2.4}
+                              className={msg.pending ? 'text-white/40' : 'text-white/70'}
+                            />
+                          ))}
                       </div>
                     </div>
                   </div>

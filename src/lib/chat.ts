@@ -1,5 +1,11 @@
 import { supabase } from '@/lib/supabase';
 
+/** Only the official Shega account and Robel carry the verified badge. */
+export const VERIFIED_USERNAMES = ['shega', 'robel'];
+
+export const isVerifiedUser = (username?: string | null) =>
+  !!username && VERIFIED_USERNAMES.includes(username.trim().toLowerCase());
+
 export const chatTime = (iso?: string | null) => {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
