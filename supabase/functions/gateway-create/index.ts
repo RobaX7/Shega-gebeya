@@ -7,7 +7,9 @@ const corsHeaders = {
 };
 
 const CBE_ACCOUNT = '1000236490746';
+const CBE_NAME = 'BINIYAM TADESE WORKU';
 const TELEBIRR_NUMBER = '251956579250';
+const TELEBIRR_NAME = 'TESHOME LEGESE KIROS';
 
 function generateRef(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -74,6 +76,7 @@ Deno.serve(async (req) => {
       order_ref: orderRef,
       pay_exact_amount: Number(order.total),
       pay_to: method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT,
+      pay_to_name: method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME,
       method,
       expires_at: expiresAt,
     }, 200);

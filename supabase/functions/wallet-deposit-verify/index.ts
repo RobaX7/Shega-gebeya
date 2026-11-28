@@ -224,10 +224,20 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+// Same receivers the order checkout uses, holding the same names printed on
+// the receipt — a transfer is only accepted when both agree.
+const CBE_ACCOUNT = '1000236490746';
 const CBE_NAME = 'BINIYAM TADESE WORKU';
 const CBE_ACCOUNT_TAIL = '0746';
 const CBE_APP_ID = 'd1292e42-7400-49de-a2d3-9731caa4c819';
 const CBE_APP_VER = '0a01980b-9859-1369-8198-59f403820000';
+const TELEBIRR_NUMBER = '251956579250';
+const TELEBIRR_NAME = 'TESHOME LEGESE KIROS';
+
+const TOPUP_WINDOW_MS = 60 * 60 * 1000;
+const REUSE_PENDING_MS = 30 * 60 * 1000;
+const MIN_TOPUP = 10;
+const MAX_TOPUP = 100000;
 
 function extractCBECode(input: string): string | null {
   const s = input.trim();
@@ -242,9 +252,273 @@ function json(body: unknown, status: number) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 }
 
+function refusal(reason: string) {
+  return json({ ok: false, reason }, 200);
+}
+
+/** Only what the buyer needs to make the transfer — never the whole row. */
+function publicTopup(row: any) {
+  return {
+    id: row.id,
+    amount: Number(row.amount),
+    method: row.method,
+    status: row.status,
+    pay_to: row.method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT,
+    pay_to_name: row.method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME,
+    created_at: row.created_at,
+    expires_at: row.expires_at,
+    verified_at: row.verified_at,
+  };
+}
+
+/**
+ * Step one: record the top up the buyer is about to pay for.
+ *
+ * The row is the anchor. Verification compares the receipt against its amount
+ * and its created_at, so a transfer from before the top up existed — including
+ * one already used to pay for an order — cannot be turned into wallet balance.
+ */
+async function createTopup(admin: any, uid: string, body: any) {
+  const method = body?.method === 'telebirr' ? 'telebirr' : body?.method === 'cbe' ? 'cbe' : null;
+  if (!method) return refusal('Choose Telebirr or CBE first.');
+
+  const raw = Number(body?.amount);
+  if (!Number.isFinite(raw) || raw <= 0) return refusal('Enter the amount you want to top up.');
+  const amount = Math.round(raw * 100) / 100;
+  if (amount < MIN_TOPUP) return refusal(`Minimum top up is ${MIN_TOPUP} ETB.`);
+  if (amount > MAX_TOPUP) return refusal('For a top up above 100,000 ETB, please contact support.');
+
+  // Stepping back and forth must not litter pending rows, so a recent pending
+  // top up for the same amount and method is handed back instead of a new one.
+  const { data: reusable } = await admin
+    .from('wallet_topup_orders')
+    .select('*')
+    .eq('user_id', uid)
+    .eq('status', 'pending')
+    .eq('method', method)
+    .eq('amount', amount)
+    .gt('expires_at', new Date().toISOString())
+    .gte('created_at', new Date(Date.now() - REUSE_PENDING_MS).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (reusable) return json({ ok: true, topup: publicTopup(reusable) }, 200);
+
+  const { data: created, error } = await admin
+    .from('wallet_topup_orders')
+    .insert({
+      user_id: uid,
+      amount,
+      method,
+      expires_at: new Date(Date.now() + TOPUP_WINDOW_MS).toISOString(),
+    })
+    .select('*')
+    .single();
+
+  if (error || !created) {
+    return json({ error: 'Could not start the top up. Please try again.', detail: error?.message }, 500);
+  }
+
+  return json({ ok: true, topup: publicTopup(created) }, 200);
+}
+
+/** Credit the wallet and settle the top up, in that order. */
+async function settle(
+  admin: any,
+  uid: string,
+  topup: any,
+  p: { txnId: string; amount: number; method: string; reference: string; paidAt: unknown },
+) {
+  const txnId = p.txnId.trim();
+  if (!txnId) return refusal('We could not read the reference number on this receipt.');
+
+  // One transfer must never pay for two things: not an order and a top up, and
+  // not two top ups.
+  const [{ data: usedByOrder }, { data: usedByTopup }] = await Promise.all([
+    admin.from('orders').select('id').eq('gateway_ref', txnId).limit(1).maybeSingle(),
+    admin.from('wallet_topup_orders').select('id').eq('gateway_ref', txnId).neq('id', topup.id).limit(1).maybeSingle(),
+  ]);
+
+  if (usedByOrder) return refusal('This reference was already used to pay for an order.');
+  if (usedByTopup) return refusal('This reference was already used for another top up.');
+
+  const { data: credit, error: creditErr } = await admin.rpc('credit_wallet_deposit', {
+    p_user: uid,
+    p_amount: p.amount,
+    p_txn_id: txnId,
+    p_reference: String(p.reference).slice(0, 500),
+    p_method: p.method,
+  });
+
+  if (creditErr) {
+    return json({ error: 'Top up could not be credited. Please contact support.', detail: creditErr.message }, 500);
+  }
+  if (!credit?.ok) {
+    if (credit?.reason === 'already_used') return refusal('This reference was already used.');
+    return refusal('Top up could not be credited. Please contact support.');
+  }
+
+  await admin
+    .from('wallet_topup_orders')
+    .update({
+      status: 'paid',
+      gateway_ref: txnId,
+      verified_at: new Date().toISOString(),
+      receipt: String(p.reference).slice(0, 500),
+    })
+    .eq('id', topup.id)
+    .eq('status', 'pending');
+
+  return json({
+    ok: true,
+    transaction_id: txnId,
+    amount: p.amount,
+    balance: credit.balance,
+    paid_at: p.paidAt ?? null,
+    topup: { ...publicTopup(topup), status: 'paid', verified_at: new Date().toISOString() },
+  }, 200);
+}
+
+/** Step two: check the transfer against the recorded top up. */
+async function verifyTopup(admin: any, uid: string, body: any) {
+  const topupId = String(body?.topup_id ?? '').trim();
+  const reference = String(body?.reference ?? '').trim();
+  if (!topupId || !reference) return refusal('The top up or the reference is missing. Please try again.');
+
+  const { data: topup, error } = await admin
+    .from('wallet_topup_orders')
+    .select('*')
+    .eq('id', topupId)
+    .maybeSingle();
+
+  if (error || !topup) return refusal('We could not find this top up. Please start a new one.');
+  if (topup.user_id !== uid) return refusal('This top up does not belong to your account.');
+  if (topup.status === 'paid') {
+    return json({ ok: true, already: true, amount: Number(topup.amount), topup: publicTopup(topup) }, 200);
+  }
+  if (topup.status !== 'pending') return refusal('This top up can no longer be paid. Please start a new one.');
+  if (new Date(topup.expires_at).getTime() < Date.now()) {
+    return refusal('This top up window has closed. Please start a new top up.');
+  }
+
+  const amount = Number(topup.amount);
+  const createdMs = new Date(topup.created_at).getTime();
+
+  if (topup.method === 'telebirr') {
+    const raw = reference;
+    const sms = looksLikeSms(raw);
+    const ref = extractTelebirrRef(raw);
+    if (!sms && !ref) {
+      return refusal('That transaction number looks wrong. Please check it and try again.');
+    }
+
+    const result = await verifyWithShega({
+      transactionId: sms ? undefined : (ref ?? raw),
+      smsText: sms ? raw : undefined,
+      expectedAmount: amount,
+      orderRef: topup.id,
+    });
+
+    if (!result.ok) {
+      return json({ ok: false, reason: result.reason, retryable: result.retryable }, 200);
+    }
+
+    // Same rule as an order: the money has to have moved after this top up was
+    // created. This is what stops a receipt from the past being cashed in.
+    const timeProblem = paymentTimeProblem(result.paidAt, { notBeforeMs: createdMs });
+    if (timeProblem) {
+      return refusal(timeProblem.replace('this order', 'this top up').replace('new order', 'new top up'));
+    }
+
+    if (!(result.amountCents > 0)) return refusal('We could not read the amount on this receipt.');
+    if (result.amount + 0.001 < amount) {
+      return refusal(`This transfer is ${result.amount} ETB but the top up is ${amount} ETB. Please send the exact amount.`);
+    }
+
+    return settle(admin, uid, topup, {
+      txnId: result.transactionId || ref || raw,
+      amount: result.amount,
+      method: 'Telebirr',
+      reference: raw,
+      paidAt: result.paidAt,
+    });
+  }
+
+  const code = extractCBECode(reference);
+  if (!code) return refusal('That CBE link looks wrong. Please paste the full link from your SMS.');
+
+  const cbeUrl = `https://Mb.cbe.com.et/api/v1/transactions/public/transaction-detail/${code}`;
+  let cbeRes: Response;
+  try {
+    cbeRes = await fetch(cbeUrl, {
+      headers: {
+        'Accept': 'application/json',
+        'X-App-ID': CBE_APP_ID,
+        'X-App-Version': CBE_APP_VER,
+        'Origin': 'https://mbreciept.cbe.com.et',
+        'Referer': `https://mbreciept.cbe.com.et/${code}`,
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13)',
+      },
+    });
+  } catch (_e) {
+    return refusal('CBE is not reachable right now. Please try again in a moment.');
+  }
+
+  if (cbeRes.status === 404) return refusal('We could not find this CBE receipt. Please check the link.');
+  if (!cbeRes.ok) return refusal('CBE is temporarily unavailable. Please try again in a moment.');
+
+  const data = await cbeRes.json().catch(() => null);
+  if (!data || typeof data !== 'object') return refusal('We could not read this CBE receipt.');
+
+  const paidAmount = Number(data.amountCredited ?? 0);
+  const status = String(data.status ?? '').toUpperCase();
+  const txnId = String(data.id ?? '').trim();
+  const creditHolder = String(data.creditAccountHolder ?? '').trim();
+  const creditAcct = String(data.creditAccountNo ?? '');
+  const dateTimes = Array.isArray(data.dateTimes) ? data.dateTimes[0] : null;
+
+  if (!['COMPLETED', 'SUCCESS', 'SUCCESSFUL'].includes(status)) {
+    return refusal('This transaction was not successful.');
+  }
+  if (!txnId) return refusal('We could not read the reference number on this receipt.');
+  if (!paidAmount) return refusal('We could not read the amount on this receipt.');
+
+  if (paidAmount + 0.001 < amount) {
+    return refusal(`This transfer is ${paidAmount} ETB but the top up is ${amount} ETB. Please send the exact amount.`);
+  }
+
+  const wantName = CBE_NAME.toUpperCase();
+  const gotName = creditHolder.toUpperCase();
+  if (wantName !== gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
+    return refusal('This payment was sent to a different account.');
+  }
+
+  const acctDigits = creditAcct.replace(/\D/g, '');
+  if (acctDigits.length < 4) return refusal('We could not read the receiver account on this receipt.');
+  if (acctDigits.slice(-4) !== CBE_ACCOUNT_TAIL) {
+    return refusal('This payment was sent to a different account.');
+  }
+
+  if (dateTimes) {
+    const paidMs = new Date(dateTimes).getTime();
+    if (paidMs && paidMs < createdMs - 5 * 60 * 1000) {
+      return refusal('This payment was made before this top up was created. Please start a new top up and pay again.');
+    }
+  }
+
+  return settle(admin, uid, topup, {
+    txnId,
+    amount: paidAmount,
+    method: 'CBE',
+    reference,
+    paidAt: dateTimes,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  
+
   try {
     const authHeader = req.headers.get('Authorization') ?? '';
     if (!authHeader) return json({ error: 'unauthenticated' }, 401);
@@ -254,127 +528,17 @@ Deno.serve(async (req) => {
     if (userErr || !userData.user) return json({ error: 'unauthenticated' }, 401);
     const uid = userData.user.id;
 
-    const { reference, expected_amount, method } = await req.json();
-    if (!reference || !expected_amount) return json({ error: 'missing params' }, 400);
-    const payMethod: 'cbe' | 'telebirr' = method === 'telebirr' ? 'telebirr' : 'cbe';
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400);
 
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-    if (payMethod === 'telebirr') {
-      const raw = String(reference).trim();
-      const sms = looksLikeSms(raw);
-      const ref = extractTelebirrRef(raw);
-      if (!sms && !ref) {
-        return json({ ok: false, reason: 'That transaction number looks wrong. Please check it and try again.' }, 200);
-      }
+    if (body.action === 'create') return await createTopup(admin, uid, body);
+    if (body.action === 'verify') return await verifyTopup(admin, uid, body);
 
-      const result = await verifyWithShega({
-        transactionId: sms ? undefined : (ref ?? raw),
-        smsText: sms ? raw : undefined,
-        expectedAmount: Number(expected_amount),
-        orderRef: `wallet-${uid}`,
-      });
-
-      if (!result.ok) {
-        return json({ ok: false, reason: result.reason, retryable: result.retryable }, 200);
-      }
-
-      // A top up has no order to compare against, so the receipt only has to be
-      // recent enough to be a payment someone is still claiming.
-      const timeProblem = paymentTimeProblem(result.paidAt, { maxAgeMs: MAX_DEPOSIT_AGE_MS });
-      if (timeProblem) {
-        return json({ ok: false, reason: timeProblem }, 200);
-      }
-
-      const { data: credit, error: creditErr } = await admin.rpc('credit_wallet_deposit', {
-        p_user: uid,
-        p_amount: result.amount,
-        p_txn_id: result.transactionId,
-        p_reference: raw.slice(0, 500),
-        p_method: 'Telebirr',
-      });
-
-      if (creditErr) {
-        return json({ error: 'Deposit could not be credited. Please contact support.', detail: creditErr.message }, 500);
-      }
-      if (!credit?.ok) {
-        if (credit?.reason === 'already_used') return json({ ok: false, reason: 'This reference was already used.' }, 200);
-        return json({ ok: false, reason: 'Deposit could not be credited.' }, 200);
-      }
-
-      return json({ ok: true, method: 'telebirr', transaction_id: result.transactionId, amount: result.amount, balance: credit.balance }, 200);
-    }
-
-    const code = extractCBECode(String(reference));
-    
-    if (!code) return json({ ok: false, reason: 'That CBE link looks wrong. Please paste the full link from your SMS.' }, 200);
-
-    const cbeUrl = `https://Mb.cbe.com.et/api/v1/transactions/public/transaction-detail/${code}`;
-    let cbeRes: Response;
-    try {
-      cbeRes = await fetch(cbeUrl, {
-        headers: {
-          'Accept': 'application/json',
-          'X-App-ID': CBE_APP_ID,
-          'X-App-Version': CBE_APP_VER,
-          'Origin': 'https://mbreciept.cbe.com.et',
-          'Referer': `https://mbreciept.cbe.com.et/${code}`,
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 13)',
-        },
-      });
-    } catch (_e) {
-      return json({ ok: false, reason: 'CBE is not reachable right now. Please try again in a moment.' }, 200);
-    }
-
-    if (cbeRes.status === 404) return json({ ok: false, reason: 'We could not find this CBE receipt. Please check the link.' }, 200);
-    if (!cbeRes.ok) return json({ ok: false, reason: 'CBE is temporarily unavailable.' }, 200);
-
-    const data = await cbeRes.json().catch(() => null);
-    if (!data || typeof data !== 'object') return json({ ok: false, reason: 'We could not read this CBE receipt.' }, 200);
-
-    const amount = Number(data.amountCredited ?? 0);
-    const status = String(data.status ?? '').toUpperCase();
-    const txnId = String(data.id ?? '').trim();
-    const creditHolder = String(data.creditAccountHolder ?? '').trim();
-    const creditAcct = String(data.creditAccountNo ?? '');
-
-    if (!['COMPLETED', 'SUCCESS', 'SUCCESSFUL'].includes(status)) return json({ ok: false, reason: 'Transaction was not successful.' }, 200);
-    if (!txnId) return json({ ok: false, reason: 'Could not read reference number.' }, 200);
-    if (!amount) return json({ ok: false, reason: 'Could not read amount.' }, 200);
-
-    if (Math.abs(amount - Number(expected_amount)) > 0.001) {
-      return json({ ok: false, reason: `Amount sent (${amount}) does not match expected (${expected_amount}).` }, 200);
-    }
-
-    const wantName = CBE_NAME.toUpperCase();
-    const gotName = creditHolder.toUpperCase();
-    if (wantName !== gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
-      return json({ ok: false, reason: 'This payment was sent to a different account.' }, 200);
-    }
-
-    const acctTail = creditAcct.replace(/\D/g, '').slice(-4);
-    if (acctTail !== CBE_ACCOUNT_TAIL) return json({ ok: false, reason: 'Payment sent to a different account.' }, 200);
-
-    // Idempotent credit: one transaction records the deposit, moves the balance
-    // and writes the ledger row. A replayed reference returns already_used.
-    const { data: credit, error: creditErr } = await admin.rpc('credit_wallet_deposit', {
-      p_user: uid,
-      p_amount: amount,
-      p_txn_id: txnId,
-      p_reference: String(reference).slice(0, 500),
-      p_method: 'CBE',
-    });
-
-    if (creditErr) {
-      return json({ error: 'Deposit could not be credited. Please contact support.', detail: creditErr.message }, 500);
-    }
-    if (!credit?.ok) {
-      if (credit?.reason === 'already_used') return json({ ok: false, reason: 'This reference was already used.' }, 200);
-      return json({ ok: false, reason: 'Deposit could not be credited.' }, 200);
-    }
-
-    return json({ ok: true, transaction_id: txnId, amount, balance: credit.balance }, 200);
-
+    // The old shape (reference plus an amount sent by the browser, with no
+    // recorded top up) is exactly the hole this version closes.
+    return refusal('Please start the top up again from your wallet.');
   } catch (e) {
     return json({ error: 'internal', detail: String(e) }, 500);
   }

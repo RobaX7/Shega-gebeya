@@ -190,63 +190,170 @@ export default function Wallet() {
 }
 
 // MODALS (AutoDeposit & SendMoney remain exactly the same as previous message)
+type Topup = {
+  id: string;
+  amount: number;
+  method: 'cbe' | 'telebirr';
+  status: string;
+  pay_to: string;
+  pay_to_name: string;
+  created_at: string;
+  expires_at: string;
+};
+
+const QUICK_TOPUP = [50, 100, 200, 500, 1000];
+
 function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { push } = useToast();
+  const [step, setStep] = useState<'amount' | 'pay'>('amount');
   const [method, setMethod] = useState<'cbe' | 'telebirr'>('cbe');
   const [amount, setAmount] = useState('');
+  const [topup, setTopup] = useState<Topup | null>(null);
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const submit = async () => {
+  const copy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
+    } catch {
+      push('Copy failed', 'error');
+    }
+  };
+
+  const createTopup = async () => {
     const n = Number(amount);
-    if (!n || n < 10) return push('Minimum deposit is 10 ETB', 'error');
-    const ref = reference.trim();
-    if (method === 'cbe' && ref.length < 10) return push('Paste the full CBE receipt link', 'error');
-    if (method === 'telebirr' && ref.length < 6) return push('Enter the Telebirr transaction ID', 'error');
-    
+    if (!n || n < 10) return push('Minimum top up is 10 ETB', 'error');
+    setError(null);
     setBusy(true);
-    const { data, error } = await supabase.functions.invoke('wallet-deposit-verify', {
-      body: { reference: ref, expected_amount: n, method }
+    const { data, error: invokeErr } = await supabase.functions.invoke('wallet-deposit-verify', {
+      body: { action: 'create', amount: n, method },
     });
     setBusy(false);
+    if (invokeErr) return setError(invokeErr.message);
+    const res = data as any;
+    if (!res?.ok || !res?.topup) return setError(res?.reason || res?.error || 'Could not start the top up');
+    setTopup(res.topup as Topup);
+    setReference('');
+    setStep('pay');
+  };
 
-    if (error) return push(error.message, 'error');
-    if (!data?.ok) return push(data?.reason || 'Verification failed', 'error');
-    
-    push('Deposit verified and added!', 'success');
+  const verifyTopup = async () => {
+    if (!topup) return;
+    const ref = reference.trim();
+    if (topup.method === 'cbe' && ref.length < 10) return setError('Paste the full CBE receipt link');
+    if (topup.method === 'telebirr' && ref.length < 6) return setError('Enter the Telebirr transaction ID');
+    setError(null);
+    setBusy(true);
+    const { data, error: invokeErr } = await supabase.functions.invoke('wallet-deposit-verify', {
+      body: { action: 'verify', topup_id: topup.id, reference: ref },
+    });
+    setBusy(false);
+    if (invokeErr) return setError(invokeErr.message);
+    const res = data as any;
+    if (!res?.ok) return setError(res?.reason || res?.error || 'Verification failed');
+    push(`Top up of ${birr(Number(res.amount ?? topup.amount))} added!`, 'success');
     onDone();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
+      <div className="relative w-full max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
         <h3 className="font-bold text-[20px] text-center mb-1">Top Up Wallet</h3>
-        <p className="text-[13px] text-center text-gray-500 mb-4">Pay with CBE or Telebirr, then paste the reference.</p>
+        <p className="text-[13px] text-center text-gray-500 mb-4">
+          {step === 'amount'
+            ? 'Choose the amount and how you will pay.'
+            : 'Send the exact amount, then verify with your reference.'}
+        </p>
 
-        <div className="grid grid-cols-2 gap-2 mb-4">
-          <button onClick={() => setMethod('cbe')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'cbe' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
-            <Building2 size={15} /> CBE
-          </button>
-          <button onClick={() => setMethod('telebirr')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'telebirr' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
-            <Smartphone size={15} /> Telebirr
-          </button>
-        </div>
-        
-        <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-[12px] text-amber-900 mb-4 text-center">
-          {method === 'cbe' ? (
-            <>Send exact amount to CBE Account <br/><strong>1000236490746 (BINIYAM TADESE WORKU)</strong></>
-          ) : (
-            <>Send exact amount to Telebirr <br/><strong>251956579250 (TESHOME LEGESE KIROS)</strong></>
-          )}
-        </div>
+        {step === 'amount' ? (
+          <>
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <button onClick={() => setMethod('cbe')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'cbe' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+                <Building2 size={15} /> CBE
+              </button>
+              <button onClick={() => setMethod('telebirr')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'telebirr' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+                <Smartphone size={15} /> Telebirr
+              </button>
+            </div>
 
-        <div className="space-y-3">
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold" />
-          <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder={method === 'cbe' ? 'Paste CBE Receipt Link (https://mbreciept...)' : 'Telebirr transaction ID (e.g. DIO13ITXCV)'} className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-mono text-sm" />
-          <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-2">
-            {busy ? 'Verifying...' : 'Verify & Deposit'}
-          </button>
-        </div>
+            <div className="grid grid-cols-3 gap-2 mb-3">
+              {QUICK_TOPUP.map((q) => (
+                <button key={q} onClick={() => setAmount(String(q))} className={`h-10 rounded-xl border text-[13px] font-bold transition ${Number(amount) === q ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+                  {q}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Amount (ETB)"
+              className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold"
+            />
+
+            {error && <p className="mt-2 text-[12px] text-red-600">{error}</p>}
+
+            <button disabled={busy} onClick={createTopup} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-3">
+              {busy ? 'Preparing…' : 'Continue'}
+            </button>
+          </>
+        ) : topup && (
+          <>
+            <div className="rounded-2xl bg-gradient-to-br from-[#0a4d2c] to-[#178a49] text-white p-4">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">Amount to send</p>
+              <p className="text-[28px] font-bold leading-none mt-1">{birr(topup.amount)}</p>
+              <p className="text-[11px] text-white/70 mt-2">
+                Top up #{topup.id.slice(0, 8)} · {topup.method === 'telebirr' ? 'Telebirr' : 'CBE'}
+              </p>
+            </div>
+
+            <div className="mt-3 bg-gray-50 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-gray-500">{topup.method === 'telebirr' ? 'Telebirr number' : 'CBE account'}</p>
+                  <p className="text-[15px] font-bold font-mono text-gray-900 truncate">{topup.pay_to}</p>
+                </div>
+                <button onClick={() => copy(topup.pay_to, 'to')} className="shrink-0 w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm active:scale-95 transition">
+                  {copied === 'to' ? <Check size={14} className="text-[#178a49]" /> : <Copy size={14} />}
+                </button>
+              </div>
+              <div className="border-t border-gray-200" />
+              <div>
+                <p className="text-[11px] text-gray-500">Account name</p>
+                <p className="text-[14px] font-bold text-gray-900">{topup.pay_to_name}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+              <Clock size={14} className="shrink-0 mt-0.5" />
+              <p>
+                Send the exact amount. This top up is valid until {new Date(topup.expires_at).toLocaleTimeString()}, then paste the{' '}
+                {topup.method === 'telebirr' ? 'transaction ID' : 'CBE receipt link'} below.
+              </p>
+            </div>
+
+            <input
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder={topup.method === 'cbe' ? 'Paste CBE Receipt Link (https://mbreciept...)' : 'Telebirr transaction ID (e.g. DIO13ITXCV)'}
+              className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-mono text-sm mt-3"
+            />
+
+            {error && <p className="mt-2 text-[12px] text-red-600">{error}</p>}
+
+            <button disabled={busy} onClick={verifyTopup} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-3">
+              {busy ? 'Verifying...' : 'Verify & Top Up'}
+            </button>
+            <button onClick={() => { setStep('amount'); setError(null); }} className="w-full h-11 rounded-xl text-[13px] font-semibold text-gray-500 mt-1">
+              Change amount or method
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

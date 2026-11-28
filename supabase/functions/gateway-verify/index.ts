@@ -337,6 +337,18 @@ Deno.serve(async (req) => {
         return json({ ok: false, reason: 'This reference was already used on a previous order.' }, 200);
       }
 
+      // A transfer that topped up the wallet must not also pay for an order.
+      const { data: usedByTopup } = await admin
+        .from('wallet_topup_orders')
+        .select('id')
+        .eq('gateway_ref', txnId)
+        .limit(1)
+        .maybeSingle();
+
+      if (usedByTopup) {
+        return json({ ok: false, reason: 'This reference was already used for a wallet top up.' }, 200);
+      }
+
       const now = new Date().toISOString();
 
       const { error: updErr } = await admin
@@ -449,6 +461,18 @@ Deno.serve(async (req) => {
 
     if (existing) {
       return json({ ok: false, reason: 'This reference was already used on a previous order.' }, 200);
+    }
+
+    // A transfer that topped up the wallet must not also pay for an order.
+    const { data: usedByTopup } = await admin
+      .from('wallet_topup_orders')
+      .select('id')
+      .eq('gateway_ref', txnId)
+      .limit(1)
+      .maybeSingle();
+
+    if (usedByTopup) {
+      return json({ ok: false, reason: 'This reference was already used for a wallet top up.' }, 200);
     }
 
     const now = new Date().toISOString();

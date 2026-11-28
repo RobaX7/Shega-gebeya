@@ -18,8 +18,15 @@ type GatewayOrder = {
   order_ref: string;
   pay_exact_amount: number;
   pay_to: string;
+  pay_to_name?: string;
   method: 'telebirr' | 'cbe';
   expires_at: string;
+};
+
+// Fallback for a payment session created before the function returned the name.
+const ACCOUNT_NAMES: Record<'telebirr' | 'cbe', string> = {
+  telebirr: 'TESHOME LEGESE KIROS',
+  cbe: 'BINIYAM TADESE WORKU',
 };
 
 type Step = 'pick' | 'pay';
@@ -278,6 +285,14 @@ export default function PayOrder() {
                   copied={copied === 'pay_to'}
                   mono
                 />
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-ink-500">Account name</p>
+                    <p className="text-sm font-bold text-ink-900">
+                      {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
+                    </p>
+                  </div>
+                </div>
                 <div className="border-t border-ink-900/10" />
                 <CopyRow
                   label="Amount (exact)"
