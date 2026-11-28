@@ -43,9 +43,6 @@ Deno.serve(async (req) => {
     const { order_id, method } = await req.json();
     if (!order_id || !method) return json({ error: 'missing params' }, 400);
     if (!['telebirr', 'cbe'].includes(method)) return json({ error: 'bad method' }, 400);
-    if (method === 'telebirr') {
-      return json({ error: 'Telebirr is temporarily unavailable. Please use CBE.' }, 400);
-    }
 
     const admin = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -76,7 +73,7 @@ Deno.serve(async (req) => {
     return json({
       order_ref: orderRef,
       pay_exact_amount: Number(order.total),
-      pay_to: CBE_ACCOUNT,
+      pay_to: method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT,
       method,
       expires_at: expiresAt,
     }, 200);

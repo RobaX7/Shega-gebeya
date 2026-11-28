@@ -12,7 +12,7 @@ import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 import type { Order, OrderItem } from '@/lib/types';
 
-const TELEBIRR_ENABLED = false;
+const TELEBIRR_ENABLED = true;
 
 type GatewayOrder = {
   order_ref: string;
@@ -394,7 +394,8 @@ function prettyReason(reason?: string): string | null {
     return 'That transaction number is not valid. Please check it and try again.';
   if (r.startsWith('amount_mismatch'))
     return 'The amount you sent does not match this order. Please send the exact amount shown above.';
-  if (r.startsWith('receiver_mismatch') || r.startsWith('receiver_tail_mismatch'))
+  if (r.startsWith('receiver_mismatch') || r.startsWith('receiver_tail_mismatch') ||
+      r.startsWith('receiver_name_mismatch') || r.startsWith('receiver_phone_suffix_mismatch'))
     return 'This payment was sent to a different account. Please send it to the number shown above.';
   if (r.startsWith('paid_before_order'))
     return 'This payment was made before the order was created. Please try a new order.';
@@ -406,8 +407,16 @@ function prettyReason(reason?: string): string | null {
     return 'This transaction was not completed successfully.';
   if (r.startsWith('receipt host returned') || r.startsWith('telebirr server error'))
     return 'Telebirr is temporarily unavailable. Please try again in a moment.';
-  if (r.startsWith('rate-limited'))
+  if (r.startsWith('rate-limited') || r.startsWith('rate_limited'))
     return 'Too many attempts. Please wait a minute and try again.';
+  if (r.startsWith('invalid_expected_amount'))
+    return 'Invalid amount. Please try again.';
+  if (r.startsWith('receipt_status_not_settled'))
+    return 'This transaction was not completed successfully.';
+  if (r.startsWith('receipt_host_timeout') || r.startsWith('receipt_host_unreachable') ||
+      r.startsWith('reference_not_found') || r.startsWith('upstream_rate_limited') ||
+      r.startsWith('receipt_host_error'))
+    return 'Telebirr is temporarily unavailable. Please try again in a moment.';
   if (r.startsWith('duplicate_transaction') || r.startsWith('already_linked_to'))
     return 'This reference was already used on a previous order.';
   if (r.startsWith('internal'))

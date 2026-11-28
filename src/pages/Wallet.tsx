@@ -1,7 +1,7 @@
 import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Wallet as WalletIcon, ArrowDownToLine, ArrowUpFromLine, Copy, Check, Clock, CheckCircle2, XCircle, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, Wallet as WalletIcon, ArrowDownToLine, ArrowUpFromLine, Copy, Check, Clock, CheckCircle2, XCircle, Loader2, Send, Building2, Smartphone } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -192,23 +192,26 @@ export default function Wallet() {
 // MODALS (AutoDeposit & SendMoney remain exactly the same as previous message)
 function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { push } = useToast();
+  const [method, setMethod] = useState<'cbe' | 'telebirr'>('cbe');
   const [amount, setAmount] = useState('');
-  const [link, setLink] = useState('');
+  const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     const n = Number(amount);
     if (!n || n < 10) return push('Minimum deposit is 10 ETB', 'error');
-    if (link.trim().length < 10) return push('Paste the full CBE receipt link', 'error');
+    const ref = reference.trim();
+    if (method === 'cbe' && ref.length < 10) return push('Paste the full CBE receipt link', 'error');
+    if (method === 'telebirr' && ref.length < 6) return push('Enter the Telebirr transaction ID', 'error');
     
     setBusy(true);
     const { data, error } = await supabase.functions.invoke('wallet-deposit-verify', {
-      body: { reference: link, expected_amount: n }
+      body: { reference: ref, expected_amount: n, method }
     });
     setBusy(false);
 
     if (error) return push(error.message, 'error');
-    if (!data.ok) return push(data.reason || 'Verification failed', 'error');
+    if (!data?.ok) return push(data?.reason || 'Verification failed', 'error');
     
     push('Deposit verified and added!', 'success');
     onDone();
@@ -218,15 +221,28 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
       <div className="relative w-full max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
         <h3 className="font-bold text-[20px] text-center mb-1">Top Up Wallet</h3>
-        <p className="text-[13px] text-center text-gray-500 mb-5">Pay via CBE and paste the receipt link below.</p>
+        <p className="text-[13px] text-center text-gray-500 mb-4">Pay with CBE or Telebirr, then paste the reference.</p>
+
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <button onClick={() => setMethod('cbe')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'cbe' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+            <Building2 size={15} /> CBE
+          </button>
+          <button onClick={() => setMethod('telebirr')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'telebirr' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+            <Smartphone size={15} /> Telebirr
+          </button>
+        </div>
         
         <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-[12px] text-amber-900 mb-4 text-center">
-          Send exact amount to CBE Account <br/><strong>1000236490746 (BINIYAM TADESE WORKU)</strong>
+          {method === 'cbe' ? (
+            <>Send exact amount to CBE Account <br/><strong>1000236490746 (BINIYAM TADESE WORKU)</strong></>
+          ) : (
+            <>Send exact amount to Telebirr <br/><strong>251956579250 (TESHOME LEGESE KIROS)</strong></>
+          )}
         </div>
 
         <div className="space-y-3">
           <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold" />
-          <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste CBE Receipt Link (https://mbreciept...)" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-mono text-sm" />
+          <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder={method === 'cbe' ? 'Paste CBE Receipt Link (https://mbreciept...)' : 'Telebirr transaction ID (e.g. DIO13ITXCV)'} className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-mono text-sm" />
           <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-2">
             {busy ? 'Verifying...' : 'Verify & Deposit'}
           </button>

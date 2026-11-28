@@ -339,7 +339,7 @@ export default function Checkout() {
             </button>
             <button onClick={() => setPayMethod('telebirr')} className={`w-full p-3 rounded-2xl border flex items-center gap-3 text-left transition ${payMethod === 'telebirr' ? 'border-brand-500 bg-brand-50' : 'border-ink-900/10 bg-white'}`}>
               <div className="w-10 h-10 rounded-xl bg-ink-900 text-white flex items-center justify-center shrink-0"><Smartphone size={18} /></div>
-              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Telebirr / CBE</p><p className="text-[11px] text-ink-500 mt-0.5">Manual transfer + reference</p></div>
+              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Telebirr / CBE</p><p className="text-[11px] text-ink-500 mt-0.5">Telebirr or CBE · auto-verified</p></div>
               {payMethod === 'telebirr' && <div className="w-5 h-5 rounded-full bg-brand-500 flex items-center justify-center shrink-0"><Check size={12} className="text-white" strokeWidth={3} /></div>}
             </button>
           </div>
