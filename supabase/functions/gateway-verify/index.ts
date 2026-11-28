@@ -138,6 +138,13 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function shegaTimeoutSignal(): AbortSignal | undefined {
+  // AbortSignal.timeout is newer than the runtime; a missing helper must not
+  // surface as a network failure inside the fetch try block.
+  const timeout = (AbortSignal as any)?.timeout;
+  return typeof timeout === "function" ? timeout.call(AbortSignal, SHEGA_TIMEOUT_MS) : undefined;
+}
+
 async function verifyWithShega(params: {
   transactionId?: string;
   smsText?: string;
@@ -165,11 +172,12 @@ async function verifyWithShega(params: {
   for (let attempt = 1; attempt <= SHEGA_ATTEMPTS; attempt++) {
     let res: Response;
     try {
+      const timeout = shegaTimeoutSignal();
       res = await fetch(`${SHEGA_BASE_URL}/verify`, {
         method: 'POST',
         headers: { 'x-api-key': key, 'content-type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(SHEGA_TIMEOUT_MS),
+        ...(timeout ? { signal: timeout } : {}),
       });
     } catch {
       failure = { ok: false, reason: 'Telebirr is not reachable right now. Please try again in a moment.', retryable: true };
