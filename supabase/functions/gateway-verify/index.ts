@@ -3,6 +3,19 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.7';
 // --- Inlined from _shared/shega.ts (dashboard upload can't resolve shared modules) ---
 const SHEGA_BASE_URL = 'https://api.robel.bond';
 
+// One buyer tap has to survive a slow receipt. The first fetch of a receipt is
+// often answered with a retryable error while Telebirr is still publishing it,
+// so transient answers are retried here instead of bouncing the user.
+const SHEGA_ATTEMPTS = 3;
+const SHEGA_RETRY_DELAY_MS = 1500;
+const SHEGA_TIMEOUT_MS = 25_000;
+
+// Telebirr receipts print Ethiopian local time (EAT = UTC+3, no DST).
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+const PAID_BEFORE_ORDER_TOLERANCE_MS = 5 * 60 * 1000;
+const PAID_IN_FUTURE_TOLERANCE_MS = 30 * 60 * 1000;
+const MAX_DEPOSIT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 function extractTelebirrRef(input: string): string | null {
   const s = input.trim();
   if (!s) return null;
@@ -19,16 +32,123 @@ function looksLikeSms(input: string): boolean {
   return s.length > 30 && /\s/.test(s);
 }
 
+/**
+ * The paid_at Shega returns for a Telebirr receipt, in UTC milliseconds.
+ *
+ * Two readings are returned for an unzoned timestamp: [as EAT, as UTC]. The
+ * receipt prints local time, but keeping both readings means a format change
+ * downgrades to a 3 hour window instead of rejecting real payments.
+ */
+function telebirrPaidAtCandidates(raw: unknown): number[] {
+  const s = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!s) return [];
+
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let rest = '';
+
+  const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](.+)$/);
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})[ T](.+)$/);
+  if (ymd) {
+    year = Number(ymd[1]);
+    month = Number(ymd[2]);
+    day = Number(ymd[3]);
+    rest = ymd[4];
+  } else if (dmy) {
+    day = Number(dmy[1]);
+    month = Number(dmy[2]);
+    year = Number(dmy[3]);
+    rest = dmy[4];
+  } else {
+    return [];
+  }
+
+  const clock = rest.match(/^(\d{2}):(\d{2})(?::(\d{2}))?(?:\s*(Z|[+-]\d{2}:?\d{2}))?$/i);
+  if (!clock) return [];
+
+  const hour = Number(clock[1]);
+  const minute = Number(clock[2]);
+  const second = Number(clock[3] ?? 0);
+  const zone = clock[4];
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return [];
+  if (hour > 23 || minute > 59 || second > 59) return [];
+
+  const asPrinted = Date.UTC(year, month - 1, day, hour, minute, second);
+
+  if (zone) {
+    const digits = zone.replace(':', '');
+    const offsetMinutes = zone.toUpperCase() === 'Z'
+      ? 0
+      : (zone[0] === '-' ? -1 : 1) *
+        (Number(digits.slice(1, 3)) * 60 + Number(digits.slice(3, 5)));
+    return [asPrinted - offsetMinutes * 60_000];
+  }
+
+  return [asPrinted - EAT_OFFSET_MS, asPrinted];
+}
+
+/**
+ * Why this receipt's payment date makes it unusable, or null when it fits.
+ *
+ * `notBeforeMs` rejects a receipt paid before the order existed, which is what
+ * stops an old transaction from settling a brand new order. `maxAgeMs` is the
+ * looser check used for wallet top ups, where there is no order to compare to.
+ */
+function paymentTimeProblem(
+  paidAtRaw: unknown,
+  limits: { notBeforeMs?: number; maxAgeMs?: number } = {},
+): string | null {
+  const candidates = telebirrPaidAtCandidates(paidAtRaw);
+  if (candidates.length === 0) {
+    return 'We could not read the payment date on this receipt. Please contact support.';
+  }
+
+  const nowMs = Date.now();
+  const earliest = limits.notBeforeMs !== undefined
+    ? limits.notBeforeMs - PAID_BEFORE_ORDER_TOLERANCE_MS
+    : limits.maxAgeMs !== undefined
+      ? nowMs - limits.maxAgeMs
+      : Number.NEGATIVE_INFINITY;
+  const latest = nowMs + PAID_IN_FUTURE_TOLERANCE_MS;
+
+  if (candidates.some((t) => t >= earliest && t <= latest)) return null;
+
+  if (candidates.every((t) => t < earliest)) {
+    return limits.notBeforeMs !== undefined
+      ? 'This payment was made before this order was created. Please start a new order and pay again.'
+      : 'This receipt is more than 30 days old. Please contact support.';
+  }
+
+  return 'The date on this receipt does not look right. Please check the reference and try again.';
+}
+
+type ShegaSuccess = {
+  ok: true;
+  transactionId: string;
+  amount: number;
+  amountCents: number;
+  paidAt: string | null;
+  idempotent: boolean;
+};
+type ShegaFailure = { ok: false; reason: string; retryable: boolean };
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function verifyWithShega(params: {
   transactionId?: string;
   smsText?: string;
   expectedAmount: number;
   orderRef: string;
-}): Promise<{ ok: true; transactionId: string; amount: number; amountCents: number; paidAt: string | null; idempotent: boolean } | { ok: false; reason: string; retryable: boolean }> {
+}): Promise<ShegaSuccess | ShegaFailure> {
   const key = Deno.env.get('SHEGA_API_KEY') ?? '';
   if (!key) {
     return { ok: false, reason: 'Payment verification is not configured yet. Please contact support.', retryable: false };
   }
+
   const body: Record<string, unknown> = {
     expected_amount: Number(params.expectedAmount).toFixed(2),
     order_ref: params.orderRef,
@@ -36,35 +156,57 @@ async function verifyWithShega(params: {
   if (params.smsText) body.sms_text = params.smsText;
   else if (params.transactionId) body.transaction_id = params.transactionId;
 
-  let res: Response;
-  try {
-    res = await fetch(`${SHEGA_BASE_URL}/verify`, {
-      method: 'POST',
-      headers: { 'x-api-key': key, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    return { ok: false, reason: 'Telebirr is not reachable right now. Please try again in a moment.', retryable: true };
+  let failure: ShegaFailure = {
+    ok: false,
+    reason: 'Telebirr is not reachable right now. Please try again in a moment.',
+    retryable: true,
+  };
+
+  for (let attempt = 1; attempt <= SHEGA_ATTEMPTS; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`${SHEGA_BASE_URL}/verify`, {
+        method: 'POST',
+        headers: { 'x-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(SHEGA_TIMEOUT_MS),
+      });
+    } catch {
+      failure = { ok: false, reason: 'Telebirr is not reachable right now. Please try again in a moment.', retryable: true };
+      if (attempt < SHEGA_ATTEMPTS) {
+        await sleep(SHEGA_RETRY_DELAY_MS * attempt);
+        continue;
+      }
+      return failure;
+    }
+
+    let data: any = null;
+    try { data = await res.json(); } catch { data = null; }
+
+    if (res.status === 200 && data?.ok === true) {
+      const amountCents = Number(data.amount_cents ?? 0);
+      return {
+        ok: true,
+        transactionId: String(data.transaction_id ?? params.transactionId ?? '').trim(),
+        amount: amountCents / 100,
+        amountCents,
+        paidAt: data.paid_at ?? null,
+        idempotent: data.idempotent === true,
+      };
+    }
+
+    const reason = String(data?.reason ?? data?.error ?? `verification_failed_${res.status}`);
+    const retryable = res.status === 429 || res.status >= 500 || data?.status === 'error' || data?.retryable === true;
+    failure = { ok: false, reason, retryable };
+
+    // 429 is the hourly quota: retrying only burns it faster. Rejections
+    // (amount, receiver, unknown reference) are final by definition.
+    if (res.status === 429 || !retryable || attempt >= SHEGA_ATTEMPTS) return failure;
+
+    await sleep(SHEGA_RETRY_DELAY_MS * attempt);
   }
 
-  let data: any = null;
-  try { data = await res.json(); } catch { data = null; }
-
-  if (res.status === 200 && data?.ok === true) {
-    const amountCents = Number(data.amount_cents ?? 0);
-    return {
-      ok: true,
-      transactionId: String(data.transaction_id ?? params.transactionId ?? '').trim(),
-      amount: amountCents / 100,
-      amountCents,
-      paidAt: data.paid_at ?? null,
-      idempotent: data.idempotent === true,
-    };
-  }
-
-  const reason = String(data?.reason ?? data?.error ?? `verification_failed_${res.status}`);
-  const retryable = res.status === 429 || res.status >= 500 || data?.status === 'error' || data?.retryable === true;
-  return { ok: false, reason, retryable };
+  return failure;
 }
 // --- end inlined helper ---
 
@@ -162,6 +304,16 @@ Deno.serve(async (req) => {
 
       if (!result.ok) {
         return json({ ok: false, reason: result.reason, retryable: result.retryable }, 200);
+      }
+
+      // The money has to have moved after this order existed. Without this a
+      // receipt from weeks ago, reused for the same amount, marks a fresh order
+      // as paid — the receipt itself is genuine, it just belongs to the past.
+      const timeProblem = paymentTimeProblem(result.paidAt, {
+        notBeforeMs: new Date(order.created_at).getTime(),
+      });
+      if (timeProblem) {
+        return json({ ok: false, reason: timeProblem }, 200);
       }
 
       const txnId = result.transactionId || ref || raw;

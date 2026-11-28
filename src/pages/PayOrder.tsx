@@ -406,7 +406,7 @@ function prettyReason(reason?: string): string | null {
   if (r.startsWith('receipt_status='))
     return 'This transaction was not completed successfully.';
   if (r.startsWith('receipt host returned') || r.startsWith('telebirr server error'))
-    return 'Telebirr is temporarily unavailable. Please try again in a moment.';
+    return 'Telebirr is taking too long to answer. Please tap Verify again in a moment.';
   if (r.startsWith('rate-limited') || r.startsWith('rate_limited'))
     return 'Too many attempts. Please wait a minute and try again.';
   if (r.startsWith('invalid_expected_amount'))
@@ -414,9 +414,12 @@ function prettyReason(reason?: string): string | null {
   if (r.startsWith('receipt_status_not_settled'))
     return 'This transaction was not completed successfully.';
   if (r.startsWith('receipt_host_timeout') || r.startsWith('receipt_host_unreachable') ||
-      r.startsWith('reference_not_found') || r.startsWith('upstream_rate_limited') ||
       r.startsWith('receipt_host_error'))
-    return 'Telebirr is temporarily unavailable. Please try again in a moment.';
+    return 'Telebirr is taking too long to answer. Please tap Verify again in a moment.';
+  if (r.startsWith('reference_not_found'))
+    return 'We could not find this transaction yet. If you have just paid, wait a few seconds and tap Verify again.';
+  if (r.startsWith('upstream_rate_limited'))
+    return 'Telebirr is checking too many receipts right now. Please wait a minute and tap Verify again.';
   if (r.startsWith('duplicate_transaction') || r.startsWith('already_linked_to'))
     return 'This reference was already used on a previous order.';
   if (r.startsWith('internal'))
