@@ -25,6 +25,19 @@
 .sheet-in { animation: sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .fade-in { animation: fade-in 0.16s ease-out; }
 
+/* ---------- Landing page motion ---------- */
+@keyframes marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.animate-marquee { animation: marquee 34s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee { animation: none; }
+}
+
+/* Lenis smooth scroll (only active while the landing page is mounted) */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+
 .skeleton {
   background: linear-gradient(90deg, #f5f5f7 0%, #ffffff 50%, #f5f5f7 100%);
   background-size: 200% 100%;

@@ -1,15 +1,18 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Search, Store } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Search, Store } from 'lucide-react';
 import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import HScroll from '@/components/HScroll';
-import DesktopHero from '@/components/DesktopHero';
-import TrustStrip from '@/components/TrustStrip';
 import CategoryStrip from '@/components/CategoryStrip';
 import MobileHero from '@/components/MobileHero';
 import MobileCategories from '@/components/MobileCategories';
 import PopupNotification from '@/components/PopupNotification';
+import HomeHero from '@/components/home/HomeHero';
+import Marquee from '@/components/home/Marquee';
+import HomeHighlights from '@/components/home/HomeHighlights';
+import Reveal from '@/components/home/Reveal';
+import useSmoothScroll from '@/hooks/useSmoothScroll';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 
@@ -32,16 +35,9 @@ interface Group {
   products: Product[];
 }
 
-const ACCENTS = [
-  { bar: 'bg-green-500', link: 'lg:text-green-700' },
-  { bar: 'bg-blue-500', link: 'lg:text-blue-700' },
-  { bar: 'bg-purple-500', link: 'lg:text-purple-700' },
-  { bar: 'bg-amber-500', link: 'lg:text-amber-700' },
-  { bar: 'bg-rose-500', link: 'lg:text-rose-700' },
-  { bar: 'bg-teal-500', link: 'lg:text-teal-700' }
-];
-
 export default function Home() {
+  useSmoothScroll();
+
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,62 +125,95 @@ export default function Home() {
   }, [load]);
 
   const renderGroup = (g: Group, gi: number) => (
-    <section key={g.key} className="mt-6 first:mt-2 lg:first:mt-6 lg:bg-white lg:rounded-3xl lg:border lg:border-ink-900/[0.06] lg:p-6">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[15px] font-bold tracking-tight lg:text-[20px] lg:flex lg:items-center lg:gap-2">
-          <span className={`hidden lg:block w-1 h-5 rounded-full ${ACCENTS[gi % ACCENTS.length].bar}`} />
-          {g.name}
-        </h2>
-        {g.key !== '__uncat__' && (
-          <Link
-            to={`/search?cat=${g.key}`}
-            className={`${g.displayMode === 'carousel' ? '' : 'hidden lg:flex '}text-[12px] lg:text-[13px] font-semibold text-brand-600 ${ACCENTS[gi % ACCENTS.length].link} flex items-center gap-0.5 active:opacity-70 lg:hover:underline`}
-          >
-            See all <ChevronRight size={12} />
-          </Link>
-        )}
-      </div>
-
-      {g.displayMode === 'carousel' ? (
-        <HScroll>
-          {g.products.map((p) => (
-            <div key={p.id} className="shrink-0 w-[150px] lg:w-[192px]">
-              <ProductCard product={p} />
-            </div>
-          ))}
-        </HScroll>
-      ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-          {g.products.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
+    <Reveal key={g.key} className="mt-7 lg:mt-6" y={22}>
+      <section className="lg:rounded-[28px] lg:border lg:border-ink-900/[0.05] lg:bg-white lg:p-6">
+        <div className="mb-3.5 flex items-end justify-between gap-3 lg:mb-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/60">
+              {String(gi + 1).padStart(2, '0')} · Collection
+            </p>
+            <h2 className="mt-0.5 truncate text-[19px] font-extrabold tracking-tight text-ink-900 lg:text-[24px]">
+              {g.name}
+            </h2>
+          </div>
+          {g.key !== '__uncat__' && (
+            <Link
+              to={`/search?cat=${g.key}`}
+              className={`${
+                g.displayMode === 'carousel' ? 'inline-flex' : 'hidden lg:inline-flex'
+              } h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink-900/[0.04] px-3.5 text-[12px] font-semibold text-ink-600 transition hover:bg-ink-900/[0.08] hover:text-ink-900`}
+            >
+              See all <ArrowUpRight size={13} />
+            </Link>
+          )}
         </div>
-      )}
-    </section>
+
+        {g.displayMode === 'carousel' ? (
+          <HScroll>
+            {g.products.map((p) => (
+              <div key={p.id} className="shrink-0 w-[150px] lg:w-[192px]">
+                <ProductCard product={p} />
+              </div>
+            ))}
+          </HScroll>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
+            {g.products.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        )}
+      </section>
+    </Reveal>
   );
+
+  const empty = officialGroups.length === 0 && sellerGroups.length === 0;
 
   return (
     <>
       <PopupNotification />
       <Header showSearch />
 
-      <div className="px-4 pt-4 pb-28">
-        <MobileHero />
+      <div className="px-4 pt-3 pb-28 lg:px-6 lg:pt-4">
+        <HomeHero />
+        <Marquee />
+        <HomeHighlights />
+
         <MobileCategories cats={stripCats} loading={loading} />
-        <DesktopHero thumbs={officialGroups.flatMap((g) => g.products.slice(0, 1)).map((p) => p.thumbnail).filter((t): t is string => !!t)} />
-        <TrustStrip />
         <CategoryStrip cats={stripCats} />
 
+        <section className="mt-8 lg:hidden">
+          <div className="mb-3 flex items-end justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/70">Spotlight</p>
+              <h2 className="mt-0.5 text-[19px] font-extrabold tracking-tight text-ink-900">Today&apos;s offers</h2>
+            </div>
+            <Link
+              to="/categories"
+              className="-mr-1 flex min-h-[40px] items-center gap-1 pl-2 text-[12.5px] font-semibold text-brand-700 active:opacity-70"
+            >
+              See all <ArrowRight size={14} strokeWidth={2.6} />
+            </Link>
+          </div>
+          <MobileHero />
+        </section>
+
         {loading ? (
-          <div className="space-y-8">
+          <div className="mt-8 space-y-8">
             {Array.from({ length: 2 }).map((_, s) => (
               <section key={s}>
-                <div className="skeleton h-4 w-32 rounded mb-3" />
+                <div className="mb-3 flex items-end justify-between">
+                  <div>
+                    <div className="skeleton h-2.5 w-20 rounded" />
+                    <div className="skeleton mt-2 h-5 w-40 rounded" />
+                  </div>
+                  <div className="skeleton h-9 w-24 rounded-full" />
+                </div>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
                   {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="bg-white rounded-2xl overflow-hidden shadow-card">
+                    <div key={i} className="overflow-hidden rounded-3xl bg-white shadow-apple lg:rounded-2xl">
                       <div className="skeleton aspect-square w-full" />
-                      <div className="p-3">
+                      <div className="p-3.5">
                         <div className="skeleton h-3 w-3/4 rounded" />
                         <div className="skeleton h-3 w-1/2 rounded mt-2" />
                         <div className="skeleton h-4 w-1/3 rounded mt-2" />
@@ -195,33 +224,66 @@ export default function Home() {
               </section>
             ))}
           </div>
-        ) : officialGroups.length === 0 && sellerGroups.length === 0 ? (
-          <div className="mt-16 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-white border border-ink-900/[0.06] flex items-center justify-center mx-auto">
+        ) : empty ? (
+          <div className="mt-14 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-ink-900/[0.06] bg-white">
               <Search size={22} className="text-ink-400" />
             </div>
-            <p className="mt-4 font-semibold text-sm">No products yet</p>
-            <p className="text-xs text-ink-500 mt-1">New drops land soon.</p>
-            <button onClick={load} className="mt-4 h-9 px-4 rounded-xl bg-ink-900 text-white text-xs font-semibold">Refresh</button>
+            <p className="mt-4 text-sm font-semibold">No products yet</p>
+            <p className="mt-1 text-xs text-ink-500">New drops land soon.</p>
+            <button
+              onClick={load}
+              className="mt-4 h-10 rounded-full bg-ink-900 px-5 text-xs font-semibold text-white transition hover:bg-ink-600"
+            >
+              Refresh
+            </button>
           </div>
         ) : (
           <>
             {officialGroups.map((g, gi) => renderGroup(g, gi))}
 
             {sellerGroups.length > 0 && (
-              <div className="mt-12 mb-6 flex items-center gap-4">
-                <div className="h-px bg-ink-900/10 flex-1"></div>
-                <div className="flex items-center gap-2 px-5 py-2.5 bg-brand-50 rounded-full border border-brand-100 shadow-sm">
-                  <Store size={18} className="text-brand-600" />
-                  <span className="text-[15px] font-extrabold text-brand-700 tracking-tight">Seller Marketplace</span>
+              <Reveal className="mt-11 mb-6" y={16}>
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-ink-900/10" />
+                  <div className="flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-4 py-2 shadow-sm">
+                    <Store size={15} className="text-brand-600" />
+                    <span className="text-[12.5px] font-extrabold tracking-tight text-brand-700">Seller Marketplace</span>
+                  </div>
+                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-ink-900/10" />
                 </div>
-                <div className="h-px bg-ink-900/10 flex-1"></div>
-              </div>
+              </Reveal>
             )}
 
             {sellerGroups.map((g, gi) => renderGroup(g, gi + officialGroups.length))}
           </>
         )}
+
+        <Reveal className="mt-10" y={22}>
+          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#06251a] px-6 py-8 text-white lg:px-10 lg:py-10">
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-[#f5b400]/20 blur-[90px]" />
+              <div className="absolute -bottom-20 left-0 h-56 w-56 rounded-full bg-brand-500/25 blur-[90px]" />
+              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_70%_at_30%_30%,#000,transparent)]" />
+            </div>
+            <div className="relative z-10 max-w-[54ch]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f5b400]">Open a storefront</p>
+              <h2 className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight lg:text-[30px]">
+                Have something to sell?
+              </h2>
+              <p className="mt-2 text-[13px] leading-relaxed text-white/65 lg:text-[15px]">
+                Reach buyers across Ethiopia with a Shega Gebeya storefront — manage products,
+                orders and payouts from one dashboard.
+              </p>
+              <Link
+                to="/become-seller"
+                className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#f5b400] px-5 text-[13px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
+              >
+                Start selling <ArrowRight size={15} />
+              </Link>
+            </div>
+          </section>
+        </Reveal>
       </div>
     </>
   );

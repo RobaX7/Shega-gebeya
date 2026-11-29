@@ -26,41 +26,45 @@ export default function MobileCategories({ cats, loading }: { cats: MobileCat[];
   if (!loading && cats.length === 0) return null;
   const item = 'shrink-0 w-[min(72px,calc((100vw-72px)/6))]';
   return (
-    <section className="lg:hidden mt-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-[20px] font-bold tracking-tight text-ink-900 flex items-center gap-2.5">
-          <span className="w-1.5 h-6 rounded-full bg-[#168042]" /> Browse Categories
-        </h2>
-        <Link to="/categories" className="min-h-[44px] -mr-1 pl-2 flex items-center gap-1.5 text-[16px] font-semibold text-[#227444] active:opacity-70">
-          See All <ArrowRight size={18} strokeWidth={2.4} />
+    <section className="mt-7 lg:hidden">
+      <div className="mb-3 flex items-end justify-between">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/70">Browse</p>
+          <h2 className="mt-0.5 text-[19px] font-extrabold tracking-tight text-ink-900">Shop by category</h2>
+        </div>
+        <Link
+          to="/categories"
+          className="-mr-1 flex min-h-[40px] items-center gap-1 pl-2 text-[12.5px] font-semibold text-brand-700 active:opacity-70"
+        >
+          See all <ArrowRight size={14} strokeWidth={2.6} />
         </Link>
       </div>
 
       <div className="-mx-4 px-4 overflow-x-auto no-scrollbar">
-        <div className="flex gap-2 pb-1">
+        <div className="flex gap-2.5 pb-1">
           {loading
             ? Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className={item}>
-                  <div className="skeleton aspect-square w-full rounded-[22px]" />
-                  <div className="skeleton h-3 w-10 rounded mx-auto mt-2" />
+                  <div className="skeleton aspect-square w-full rounded-[20px]" />
+                  <div className="skeleton mx-auto mt-2 h-3 w-10 rounded" />
                 </div>
               ))
             : cats.map((c, i) => {
                 const l = look(c.name, i);
                 return (
-                  <Link key={c.key} to={`/search?cat=${c.key}`} className={`${item} flex flex-col items-center text-center active:scale-95 transition-transform`}>
+                  <Link key={c.key} to={`/search?cat=${c.key}`} className={`${item} flex flex-col items-center text-center transition-transform active:scale-95`}>
                     {/* Background is white if there's an image, or pastel if it's a fallback */}
-                    <div className="aspect-square w-full rounded-[22px] flex items-center justify-center overflow-hidden shadow-sm border border-ink-900/[0.04]" style={{ background: c.image ? '#ffffff' : l.bg }}>
-                      
-                      {/* 🟢 FIX: ALWAYS prioritize the admin image */}
+                    <div
+                      className="aspect-square w-full overflow-hidden rounded-[20px] border border-ink-900/[0.05] shadow-sm"
+                      style={{ background: c.image ? '#ffffff' : l.bg }}
+                    >
                       {c.image ? (
-                        <img src={c.image} alt={c.name} loading="lazy" className="w-full h-full object-cover" />
+                        <img src={c.image} alt={c.name} loading="lazy" className="h-full w-full object-cover" />
                       ) : (
-                        l.icon
+                        <div className="flex h-full w-full items-center justify-center">{l.icon}</div>
                       )}
-                      
                     </div>
-                    <span className="mt-2 text-[12px] font-medium text-ink-900 leading-tight line-clamp-1 w-full">{c.name}</span>
+                    <span className="mt-2 line-clamp-1 w-full text-[11.5px] font-semibold leading-tight text-ink-600">{c.name}</span>
                   </Link>
                 );
               })}
