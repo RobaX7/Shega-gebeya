@@ -2,81 +2,87 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
 import Header from '@/components/Header';
-import TrustStrip from '@/components/TrustStrip';
-import Skeleton from '@/components/Skeleton';
 import { supabase } from '@/lib/supabase';
 import type { Category } from '@/lib/types';
-
-const TOPS = ['lg:border-t-green-500', 'lg:border-t-blue-500', 'lg:border-t-purple-500', 'lg:border-t-amber-500', 'lg:border-t-rose-500', 'lg:border-t-teal-500'];
+import { Screen, PageTitle } from '@/components/ui/Screen';
+import EmptyState from '@/components/ui/EmptyState';
+import Skeleton from '@/components/ui/Skeleton';
 
 export default function Categories() {
   const [cats, setCats] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    // Only fetch top-level categories for the grid
+  const load = () => {
+    setLoading(true);
+    setError(false);
     supabase
       .from('categories')
       .select('*')
       .eq('is_active', true)
-      .is('parent_id', null) 
+      .is('parent_id', null)
       .order('position')
-      .then(({ data }) => {
+      .then(({ data, error: err }) => {
+        if (err) setError(true);
         setCats((data as Category[]) ?? []);
         setLoading(false);
       });
-  }, []);
+  };
+
+  useEffect(() => { load(); }, []);
 
   return (
-    <>
+    <Screen>
       <Header />
-      <div className="px-4 pb-24 pt-4">
-        <h1 className="text-xl font-bold lg:text-[28px]">Categories</h1>
-        <p className="text-xs text-ink-500 mt-1">Browse by what you need</p>
+      <PageTitle eyebrow="Browse" title="Everything" muted="in one place" className="lg:pt-6" />
 
+      <div className="px-4 pt-4">
         {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid mt-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl overflow-hidden shadow-card">
-                <div className="skeleton aspect-square w-full" />
-                <div className="p-3"><div className="skeleton h-3.5 w-2/3 rounded" /></div>
+          <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="flex flex-col items-center gap-2">
+                <Skeleton className="h-[70px] w-[70px] rounded-full" />
+                <Skeleton className="h-2.5 w-12" />
               </div>
             ))}
           </div>
+        ) : error ? (
+          <EmptyState
+            tone="danger"
+            icon={<LayoutGrid size={24} />}
+            title="Could not load categories"
+            body="Check your connection and try again."
+            action={
+              <button onClick={load} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+                Try again
+              </button>
+            }
+          />
         ) : cats.length === 0 ? (
-          <div className="mt-16 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-white border border-ink-900/[0.06] flex items-center justify-center mx-auto">
-              <LayoutGrid size={22} className="text-ink-400" />
-            </div>
-            <p className="mt-4 font-semibold text-sm">No categories yet</p>
-            <p className="text-xs text-ink-500 mt-1">Check back soon.</p>
-          </div>
+          <EmptyState
+            icon={<LayoutGrid size={24} />}
+            title="No categories yet"
+            body="The shop is being set up. Check back soon."
+          />
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid mt-4">
-            {cats.map((c, i) => (
-              <Link
-                key={c.id}
-                to={`/search?cat=${c.id}`}
-                className={`block bg-white rounded-2xl overflow-hidden shadow-card active:scale-[0.98] transition lg:border lg:border-ink-900/[0.06] lg:border-t-4 ${TOPS[i % TOPS.length]} lg:hover:-translate-y-1 lg:hover:shadow-apple-lg`}
-              >
-                <div className="relative aspect-square lg:aspect-[4/3] bg-ink-100">
+          <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
+            {cats.map((c) => (
+              <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
+                <span className="grid h-[70px] w-[70px] place-items-center overflow-hidden rounded-full bg-surface shadow-soft">
                   {c.image_url ? (
-                    <img src={c.image_url} alt={c.name} loading="lazy" className="w-full h-full object-cover" />
+                    <img src={c.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <LayoutGrid size={28} className="text-ink-300" />
-                    </div>
+                    <span className="grid h-full w-full place-items-center bg-accent/10 text-accent">
+                      <LayoutGrid size={22} />
+                    </span>
                   )}
-                </div>
-                <div className="p-3 flex items-center justify-between">
-                  <h3 className="text-[13px] lg:text-[15px] font-semibold text-ink-900 line-clamp-1">{c.name}</h3>
-                </div>
+                </span>
+                <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
               </Link>
             ))}
           </div>
         )}
-        <TrustStrip />
       </div>
-    </>
+    </Screen>
   );
 }

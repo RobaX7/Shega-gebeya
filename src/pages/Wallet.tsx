@@ -83,7 +83,7 @@ export default function Wallet() {
       <Header desktopOnly />
       <header className="sticky lg:static top-0 bg-ink-50/80 backdrop-blur-xl z-20 safe-top border-b border-black/5">
         <div className="px-4 py-3 flex items-center gap-3 lg:max-w-5xl lg:mx-auto">
-          <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center active:scale-95 transition">
+          <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface shadow-sm flex items-center justify-center active:scale-95 transition">
             <ArrowLeft size={16} className="text-ink-900" />
           </button>
           <h1 className="font-bold text-[17px] tracking-tight">Wallet</h1>
@@ -118,18 +118,18 @@ export default function Wallet() {
 
           {/* Action Buttons */}
           <div className="grid grid-cols-3 gap-2 mt-4">
-            <button onClick={() => setModal('deposit')} className="h-12 rounded-2xl bg-[#178a49] text-white text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-sm">
+            <button onClick={() => setModal('deposit')} className="h-12 rounded-2xl bg-accent text-onbrand text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-sm">
               <ArrowDownToLine size={16} /> Top Up
             </button>
-            <button onClick={() => setModal('send')} className="h-12 rounded-2xl bg-white text-[#178a49] shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-gray-200">
+            <button onClick={() => setModal('send')} className="h-12 rounded-2xl bg-surface text-accent shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-hairline/10">
               <Send size={16} /> Send
             </button>
-            <button onClick={() => { if (withdrawable < 10) return push('Min withdraw is 10 ETB', 'error'); setModal('withdraw'); }} className="h-12 rounded-2xl bg-white text-ink-900 shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-gray-200">
+            <button onClick={() => { if (withdrawable < 10) return push('Min withdraw is 10 ETB', 'error'); setModal('withdraw'); }} className="h-12 rounded-2xl bg-surface text-ink-900 shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-hairline/10">
               <ArrowUpFromLine size={16} /> Withdraw
             </button>
           </div>
 
-          <div className="mt-4 p-4 rounded-[24px] bg-white shadow-apple text-[12px] text-ink-600 leading-relaxed">
+          <div className="mt-4 p-4 rounded-bento bg-surface shadow-apple text-[12px] text-ink-600 leading-relaxed">
             <span className="font-bold text-ink-900">Info:</span> Funds in your Available Balance can be used for 1-Click Buys and Deals. Only refunded money goes to Withdrawable.
           </div>
         </div>
@@ -140,12 +140,12 @@ export default function Wallet() {
           {loading ? (
             <p className="mt-4 text-sm text-ink-500 px-1">Loading…</p>
           ) : activity.length === 0 ? (
-            <div className="mt-4 bg-white rounded-[24px] shadow-apple py-12 text-center">
+            <div className="mt-4 bg-surface rounded-bento shadow-apple py-12 text-center">
               <WalletIcon size={24} className="text-ink-300 mx-auto mb-2" />
               <p className="font-semibold text-[14px]">No transactions yet</p>
             </div>
           ) : (
-            <div className="bg-white rounded-[28px] shadow-apple overflow-hidden lg:border lg:border-ink-900/[0.06]">
+            <div className="bg-surface rounded-[28px] shadow-apple overflow-hidden lg:border lg:border-ink-900/[0.06]">
               {activity.map((r, i) => {
                 const isIn = r.positive;
                 return (
@@ -161,15 +161,15 @@ export default function Wallet() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className={`text-[15px] font-bold tracking-tight ${isIn ? 'text-[#178a49]' : 'text-ink-900'}`}>
+                        <p className={`text-[15px] font-bold tracking-tight ${isIn ? 'text-accent' : 'text-ink-900'}`}>
                           {isIn ? '+' : '−'}{birr(r.amount)}
                         </p>
                         {r.status && (
                           <div className="flex items-center justify-end gap-1 mt-0.5">
-                            {r.status === 'completed' && <CheckCircle2 size={12} className="text-[#178a49]" />}
+                            {r.status === 'completed' && <CheckCircle2 size={12} className="text-accent" />}
                             {r.status === 'rejected' && <XCircle size={12} className="text-red-500" />}
                             {r.status === 'pending' && <Clock size={12} className="text-amber-500" />}
-                            <span className={`text-[10px] font-bold uppercase tracking-wider ${r.status === 'completed' ? 'text-[#178a49]' : r.status === 'rejected' ? 'text-red-500' : 'text-amber-500'}`}>{r.status}</span>
+                            <span className={`text-[10px] font-bold uppercase tracking-wider ${r.status === 'completed' ? 'text-accent' : r.status === 'rejected' ? 'text-red-500' : 'text-amber-500'}`}>{r.status}</span>
                           </div>
                         )}
                       </div>
@@ -184,7 +184,7 @@ export default function Wallet() {
 
       {modal === 'deposit' && <AutoDepositModal onClose={() => setModal('none')} onDone={() => { setModal('none'); refreshProfile(); load(); }} />}
       {modal === 'send' && <SendMoneyModal onClose={() => setModal('none')} onDone={() => { setModal('none'); refreshProfile(); load(); }} />}
-      {modal === 'withdraw' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setModal('none')}><div className="bg-white p-6 rounded-2xl" onClick={e=>e.stopPropagation()}>Withdraw Logic Here</div></div>}
+      {modal === 'withdraw' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setModal('none')}><div className="bg-surface p-6 rounded-2xl" onClick={e=>e.stopPropagation()}>Withdraw Logic Here</div></div>}
     </div>
   );
 }
@@ -261,9 +261,9 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+      <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
         <h3 className="font-bold text-[20px] text-center mb-1">Top Up Wallet</h3>
-        <p className="text-[13px] text-center text-gray-500 mb-4">
+        <p className="text-[13px] text-center text-muted mb-4">
           {step === 'amount'
             ? 'Choose the amount and how you will pay.'
             : 'Send the exact amount, then verify with your reference.'}
@@ -272,17 +272,17 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         {step === 'amount' ? (
           <>
             <div className="grid grid-cols-2 gap-2 mb-3">
-              <button onClick={() => setMethod('cbe')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'cbe' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+              <button onClick={() => setMethod('cbe')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'cbe' ? 'border-accent bg-accent/10 text-accent' : 'border-hairline/10 text-muted'}`}>
                 <Building2 size={15} /> CBE
               </button>
-              <button onClick={() => setMethod('telebirr')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'telebirr' ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+              <button onClick={() => setMethod('telebirr')} className={`h-11 rounded-xl border text-[13px] font-bold flex items-center justify-center gap-1.5 transition ${method === 'telebirr' ? 'border-accent bg-accent/10 text-accent' : 'border-hairline/10 text-muted'}`}>
                 <Smartphone size={15} /> Telebirr
               </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2 mb-3">
               {QUICK_TOPUP.map((q) => (
-                <button key={q} onClick={() => setAmount(String(q))} className={`h-10 rounded-xl border text-[13px] font-bold transition ${Number(amount) === q ? 'border-[#178a49] bg-[#178a49]/10 text-[#178a49]' : 'border-gray-200 text-gray-600'}`}>
+                <button key={q} onClick={() => setAmount(String(q))} className={`h-10 rounded-xl border text-[13px] font-bold transition ${Number(amount) === q ? 'border-accent bg-accent/10 text-accent' : 'border-hairline/10 text-muted'}`}>
                   {q}
                 </button>
               ))}
@@ -293,12 +293,12 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Amount (ETB)"
-              className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold"
+              className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold"
             />
 
             {error && <p className="mt-2 text-[12px] text-red-600">{error}</p>}
 
-            <button disabled={busy} onClick={createTopup} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-3">
+            <button disabled={busy} onClick={createTopup} className="w-full h-12 rounded-xl bg-accent text-onbrand font-bold disabled:opacity-50 mt-3">
               {busy ? 'Preparing…' : 'Continue'}
             </button>
           </>
@@ -312,20 +312,20 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               </p>
             </div>
 
-            <div className="mt-3 bg-gray-50 rounded-2xl p-4 space-y-3">
+            <div className="mt-3 bg-surface2 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[11px] text-gray-500">{topup.method === 'telebirr' ? 'Telebirr number' : 'CBE account'}</p>
-                  <p className="text-[15px] font-bold font-mono text-gray-900 truncate">{topup.pay_to}</p>
+                  <p className="text-[11px] text-muted">{topup.method === 'telebirr' ? 'Telebirr number' : 'CBE account'}</p>
+                  <p className="text-[15px] font-bold font-mono text-fg truncate">{topup.pay_to}</p>
                 </div>
-                <button onClick={() => copy(topup.pay_to, 'to')} className="shrink-0 w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm active:scale-95 transition">
-                  {copied === 'to' ? <Check size={14} className="text-[#178a49]" /> : <Copy size={14} />}
+                <button onClick={() => copy(topup.pay_to, 'to')} className="shrink-0 w-9 h-9 rounded-xl bg-surface flex items-center justify-center shadow-sm active:scale-95 transition">
+                  {copied === 'to' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
                 </button>
               </div>
-              <div className="border-t border-gray-200" />
+              <div className="border-t border-hairline/10" />
               <div>
-                <p className="text-[11px] text-gray-500">Account name</p>
-                <p className="text-[14px] font-bold text-gray-900">{topup.pay_to_name}</p>
+                <p className="text-[11px] text-muted">Account name</p>
+                <p className="text-[14px] font-bold text-fg">{topup.pay_to_name}</p>
               </div>
             </div>
 
@@ -341,15 +341,15 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder={topup.method === 'cbe' ? 'Paste CBE Receipt Link (https://mbreciept...)' : 'Telebirr transaction ID (e.g. DIO13ITXCV)'}
-              className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-mono text-sm mt-3"
+              className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-mono text-sm mt-3"
             />
 
             {error && <p className="mt-2 text-[12px] text-red-600">{error}</p>}
 
-            <button disabled={busy} onClick={verifyTopup} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 mt-3">
+            <button disabled={busy} onClick={verifyTopup} className="w-full h-12 rounded-xl bg-accent text-onbrand font-bold disabled:opacity-50 mt-3">
               {busy ? 'Verifying...' : 'Verify & Top Up'}
             </button>
-            <button onClick={() => { setStep('amount'); setError(null); }} className="w-full h-11 rounded-xl text-[13px] font-semibold text-gray-500 mt-1">
+            <button onClick={() => { setStep('amount'); setError(null); }} className="w-full h-11 rounded-xl text-[13px] font-semibold text-muted mt-1">
               Change amount or method
             </button>
           </>
@@ -388,12 +388,12 @@ function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () =
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-white rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
+      <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
         <h3 className="font-bold text-[20px] text-center mb-5">Send Money</h3>
         <div className="space-y-3">
-          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold" />
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none font-bold" />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-4 rounded-xl bg-gray-50 border border-gray-200 focus:border-[#178a49] outline-none text-sm" />
+          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm" />
           <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-[#0a4d2c] text-white font-bold disabled:opacity-50 mt-2">
             {busy ? 'Sending...' : 'Send Money Now'}
           </button>

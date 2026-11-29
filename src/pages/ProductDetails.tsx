@@ -1,20 +1,67 @@
-import Header from '@/components/Header';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Heart, Minus, Plus, Check, Copy, Link2, Zap, FileText, Database, Layers, ChevronDown, ChevronRight, Info, Wallet, PackageCheck, Star, Loader2, MessageCircle } from 'lucide-react';
+import {
+  ArrowLeft, Heart, Share2, Star, Loader2, MessageCircle, Link2, Zap,
+  Check, Copy, ChevronRight, PackageCheck, RotateCcw, Truck, ShieldCheck, MapPin
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
-import { birr, discountPct } from '@/lib/utils';
+import { birr, discountPct, cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
+import { Price, QtyStepper } from '@/components/ui/Price';
+import InfoTile from '@/components/ui/InfoTile';
+import GlassButton from '@/components/ui/GlassButton';
+import Segmented from '@/components/ui/Segmented';
+import Skeleton from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+
+type Tab = 'overview' | 'specs' | 'reviews';
+
+/** Pulls a soft tint out of the product photo (canvas). Falls back to the brand tint. */
+function useProductTint(src?: string | null) {
+  const [tint, setTint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!src) { setTint(null); return; }
+    let alive = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const size = 24;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 160) continue;
+          const max = Math.max(data[i], data[i + 1], data[i + 2]);
+          const min = Math.min(data[i], data[i + 1], data[i + 2]);
+          if (max - min < 14) continue; // skip greys / studio white
+          r += data[i]; g += data[i + 1]; b += data[i + 2]; n += 1;
+        }
+        if (n > 0 && alive) {
+          setTint(`${Math.round(r / n)} ${Math.round(g / n)} ${Math.round(b / n)}`);
+        }
+      } catch { /* tainted canvas / CORS — keep the neutral tint */ }
+    };
+    img.src = src;
+    return () => { alive = false; };
+  }, [src]);
+  return tint;
+}
 
 export default function ProductDetails() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user } = useAuth();
   const { push } = useToast();
-  
+
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
@@ -24,13 +71,14 @@ export default function ProductDetails() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [buyBusy, setBuyBusy] = useState(false);
   const [msgBusy, setMsgBusy] = useState(false);
-
-  // Thumbnail State
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
-
-  // Reviews State
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewLoading, setReviewLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [gallery, setGallery] = useState(0);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  const tint = useProductTint(thumbUrl);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -40,19 +88,16 @@ export default function ProductDetails() {
     (async () => {
       if (!id) return;
       setLoading(true);
-      
+
       const { data } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
       setProduct(data);
-      
+
       if (data && user) {
         const { data: f } = await supabase.from('favorites').select('id').eq('user_id', user.id).eq('product_id', data.id).maybeSingle();
         setFav(!!f);
       }
-      if (data?.smm_service_id && data.smm_min) {
-        setQty(Math.max(1, data.smm_min));
-      }
+      if (data?.smm_service_id && data.smm_min) setQty(Math.max(1, data.smm_min));
 
-      // Fix Broken Thumbnail: Get Signed URL from R2
       if (data?.thumbnail && !data.thumbnail.startsWith('http')) {
         const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: data.thumbnail } });
         if (r2Data?.downloadUrl) setThumbUrl(r2Data.downloadUrl);
@@ -62,23 +107,17 @@ export default function ProductDetails() {
 
       setLoading(false);
 
-      // Fetch Reviews manually to avoid join errors
       setReviewLoading(true);
       const { data: revData } = await supabase
         .from('reviews')
         .select('*')
         .eq('product_id', id)
         .order('created_at', { ascending: false });
-      
+
       if (revData && revData.length > 0) {
-        const userIds = [...new Set(revData.map(r => r.user_id))];
+        const userIds = [...new Set(revData.map((r) => r.user_id))];
         const { data: profiles } = await supabase.from('profiles').select('id, full_name, avatar_url').in('id', userIds);
-        
-        const enrichedReviews = revData.map(rev => ({
-          ...rev,
-          profile: profiles?.find(p => p.id === rev.user_id)
-        }));
-        setReviews(enrichedReviews);
+        setReviews(revData.map((rev) => ({ ...rev, profile: profiles?.find((p) => p.id === rev.user_id) })));
       } else {
         setReviews([]);
       }
@@ -87,6 +126,11 @@ export default function ProductDetails() {
   }, [id, user]);
 
   const isSmm = !!product?.smm_service_id;
+  const images = useMemo(() => {
+    if (!product) return [] as string[];
+    const list = [thumbUrl, ...(product.images ?? [])].filter(Boolean) as string[];
+    return Array.from(new Set(list));
+  }, [product, thumbUrl]);
 
   const toggleFav = async () => {
     if (!product) return;
@@ -120,18 +164,12 @@ export default function ProductDetails() {
       return;
     }
     const sellerId = product.seller_id;
-    if (!sellerId) {
-      push('This listing has no seller attached', 'error');
-      return;
-    }
-    if (sellerId === user.id) {
-      push('This is your own listing', 'error');
-      return;
-    }
+    if (!sellerId) { push('This listing has no seller attached', 'error'); return; }
+    if (sellerId === user.id) { push('This is your own listing', 'error'); return; }
     setMsgBusy(true);
     const { data, error } = await supabase.rpc('get_or_create_conversation', {
       p_seller: sellerId,
-      p_product: product.id,
+      p_product: product.id
     });
     setMsgBusy(false);
     const res = data as { conversation_id?: string; error?: string } | null;
@@ -142,7 +180,7 @@ export default function ProductDetails() {
     if (res?.conversation_id) nav(`/chat/${res.conversation_id}`);
   };
 
-  const buyNow = async () => {
+  const buyNow = () => {
     if (!product || buyBusy) return;
     if (!user) { requireLogin(); return; }
     if (isSmm) {
@@ -164,14 +202,30 @@ export default function ProductDetails() {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const share = async () => {
+    if (!product) return;
+    const url = window.location.href;
+    try {
+      if (navigator.share) await navigator.share({ title: product.name, url });
+      else { await navigator.clipboard.writeText(url); push('Link copied', 'success'); }
+    } catch { /* dismissed */ }
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] p-4">
-        <div className="flex gap-4">
-          <div className="w-24 h-24 rounded-3xl bg-gray-200 animate-pulse" />
-          <div className="flex-1 space-y-3 pt-2">
-            <div className="h-6 w-3/4 rounded bg-gray-200 animate-pulse" />
-            <div className="h-5 w-1/3 rounded bg-gray-200 animate-pulse" />
+      <div className="min-h-screen bg-canvas">
+        <div className="px-4 pt-safe">
+          <Skeleton className="mt-4 h-[46vh] w-full rounded-hero" />
+          <div className="mt-5 space-y-3">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-7 w-4/5" />
+            <Skeleton className="h-3 w-1/2" />
+            <div className="mt-5 grid grid-cols-3 gap-2.5">
+              <Skeleton className="h-16 rounded-tile" />
+              <Skeleton className="h-16 rounded-tile" />
+              <Skeleton className="h-16 rounded-tile" />
+            </div>
+            <Skeleton className="mt-4 h-28 w-full rounded-bento" />
           </div>
         </div>
       </div>
@@ -180,434 +234,365 @@ export default function ProductDetails() {
 
   if (!product) {
     return (
-      <div className="p-8 text-center mt-20">
-        <p className="font-semibold text-lg">Product not found</p>
-        <button onClick={() => nav('/')} className="mt-4 px-6 py-2.5 rounded-xl bg-[#178a49] text-white text-sm font-bold">Back home</button>
+      <div className="min-h-screen bg-canvas">
+        <div className="pt-safe px-3">
+          <GlassButton onClick={() => nav(-1)} aria-label="Back"><ArrowLeft size={20} /></GlassButton>
+        </div>
+        <EmptyState
+          icon={<PackageCheck size={24} />}
+          title="Product not found"
+          body="It may have been removed by the seller."
+          action={
+            <button onClick={() => nav('/')} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+              Back home
+            </button>
+          }
+        />
       </div>
     );
   }
 
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const total = Number(product.price) * qty;
-  const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length) : 0;
-
-  // --- SHARED ELEMENTS ---
-  const infoEl = (
-    <div className="flex-1 min-w-0 pt-0.5 lg:pt-0">
-      {product.brand && <p className="text-[10px] font-semibold text-ink-500 uppercase tracking-wide">{product.brand}</p>}
-      <h1 className="text-[17px] font-bold tracking-tight leading-snug mt-0.5 line-clamp-2 lg:text-[26px] lg:line-clamp-4">{product.name}</h1>
-      <div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
-        <span className="text-[22px] lg:text-[34px] font-bold text-brand-600 tabular-nums leading-none">{birr(product.price)}</span>
-        {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
-          <span className="text-[12px] text-ink-400 line-through tabular-nums">{birr(product.compare_at_price)}</span>
-        )}
-      </div>
-      <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-        <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${product.stock > 0 ? 'bg-brand-50 text-brand-700' : 'bg-red-50 text-red-700'}`}>
-          {product.stock > 0 ? `In stock · ${product.stock}` : 'Out of stock'}
-        </span>
-        {product.validity_days && (
-          <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-ink-900/[0.05] text-ink-700">{product.validity_days}d access</span>
-        )}
-      </div>
-    </div>
-  );
-
-  const descEl = (
-    <section>
-      <h2 className="text-[13px] lg:text-[17px] font-bold text-ink-900">Description</h2>
-      <p className="mt-2 text-[13px] lg:text-[15px] text-ink-600 whitespace-pre-wrap leading-relaxed">{product.description || 'No description provided.'}</p>
-    </section>
-  );
-
-  const reviewsEl = (
-    <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 lg:border-ink-900/[0.06] lg:rounded-3xl lg:p-8">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-500">
-            <Star size={18} fill="currentColor" />
-          </div>
-          <h2 className="font-bold text-[16px] lg:text-[17px] text-[#1d1d1f] lg:text-ink-900">Customer Reviews</h2>
-        </div>
-        {reviews.length > 0 && (
-          <div className="flex items-center gap-1 bg-amber-50 px-3 py-1.5 rounded-full">
-            <Star size={14} className="text-amber-500 fill-amber-500" />
-            <span className="font-bold text-amber-700 text-[14px]">{avgRating.toFixed(1)}</span>
-            <span className="text-amber-600/70 text-[12px]">({reviews.length})</span>
-          </div>
-        )}
-      </div>
-
-      {reviewLoading ? (
-        <div className="flex justify-center py-6"><Loader2 className="animate-spin text-gray-400" size={24} /></div>
-      ) : reviews.length === 0 ? (
-        <div className="text-center py-8 bg-gray-50 rounded-2xl">
-          <Star size={24} className="mx-auto text-gray-300 mb-2" />
-          <p className="text-[13px] text-gray-500 font-medium">No reviews yet.</p>
-          <p className="text-[11px] text-gray-400 mt-1">Buy this product to leave the first review!</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {reviews.map((rev) => (
-            <div key={rev.id} className="border-b border-gray-100 pb-4 last:border-0 last:pb-0">
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm overflow-hidden border border-gray-200 shadow-sm">
-                    {rev.profile?.avatar_url ? (
-                      <img src={rev.profile.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      rev.profile?.full_name?.charAt(0).toUpperCase() || 'U'
-                    )}
-                  </div>
-                  <div>
-                    <p className="font-bold text-[14px] text-gray-900">{rev.profile?.full_name || 'Anonymous User'}</p>
-                    <div className="flex items-center gap-0.5 mt-0.5">
-                      {[1, 2, 3, 4, 5].map(star => (
-                        <Star key={star} size={12} className={rev.rating >= star ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <span className="text-[11px] font-medium text-gray-400">{new Date(rev.created_at).toLocaleDateString()}</span>
-              </div>
-              {rev.comment && <p className="text-[13px] text-gray-600 mt-2 leading-relaxed bg-gray-50/50 p-3 rounded-xl">{rev.comment}</p>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  const optionsEl = (
-    <>
-      {isSmm && (
-        <section className="mt-5">
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-[13px] font-bold text-ink-900 mb-2">
-              <Link2 size={14} className="text-brand-600" /> Target link
-            </span>
-            <input
-              type="text"
-              value={targetLink}
-              onChange={(e) => { setTargetLink(e.target.value); setLinkError(null); }}
-              placeholder="https://t.me/yourchannel"
-              className="w-full h-12 px-4 rounded-2xl bg-ink-900/[0.04] border border-ink-900/10 outline-none text-[13px] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p className="text-[10px] text-ink-500 mt-1.5">Paste the URL or username where the service will be delivered.</p>
-            {linkError && <p className="text-[11px] text-red-600 font-medium mt-1.5">{linkError}</p>}
-          </label>
-        </section>
-      )}
-
-      <section className="mt-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[13px] font-bold text-ink-900">{isSmm ? 'Amount' : 'Quantity'}</span>
-            {isSmm && product.smm_min && product.smm_max && (
-              <p className="text-[10px] text-ink-500 mt-0.5">Min {product.smm_min.toLocaleString()} · Max {product.smm_max.toLocaleString()}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-1 bg-ink-900/[0.05] rounded-2xl p-1">
-            <button onClick={() => setQty((q) => Math.max(minQty, q - (isSmm ? 100 : 1)))} className="w-9 h-9 rounded-xl bg-white flex items-center justify-center active:scale-95 transition shadow-sm">
-              <Minus size={14} />
-            </button>
-            <input
-              type="number"
-              value={qty}
-              min={minQty}
-              max={maxQty}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!isNaN(v)) setQty(Math.min(maxQty, Math.max(minQty, v)));
-              }}
-              className="w-20 text-center font-bold tabular-nums bg-transparent outline-none text-[15px]"
-            />
-            <button onClick={() => setQty((q) => Math.min(maxQty, q + (isSmm ? 100 : 1)))} className="w-9 h-9 rounded-xl bg-white flex items-center justify-center active:scale-95 transition shadow-sm">
-              <Plus size={14} />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-5 rounded-2xl bg-brand-50 border border-brand-100 p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-semibold text-brand-700 uppercase tracking-wide">Order total</p>
-            <p className="text-[10px] text-brand-600 mt-0.5">{birr(product.price)} × {qty.toLocaleString()}</p>
-          </div>
-          <p className="text-[20px] font-bold text-brand-700 tabular-nums">{birr(total)}</p>
-        </div>
-      </section>
-
-      <section className="mt-5 rounded-2xl bg-ink-900/[0.03] p-4 space-y-3">
-        {product.sku && <SpecRow label="SKU" value={product.sku} onCopy={copySku} copied={copied} />}
-        <SpecRow label="Type" value={isSmm ? product.smm_type || 'SMM service' : 'Digital download'} />
-        {product.brand && <SpecRow label="Brand" value={product.brand} />}
-        {product.validity_days && <SpecRow label="Validity" value={`${product.validity_days} days`} />}
-      </section>
-
-      {isSmm ? (
-        <section className="mt-4">
-          <button
-            disabled={product.stock <= 0 || buyBusy}
-            onClick={buyNow}
-            className="w-full h-14 rounded-2xl bg-brand-600 lg:bg-ink-900 lg:hover:bg-ink-500 text-white font-bold active:bg-brand-700 transition disabled:opacity-40 flex items-center justify-center gap-2 shadow-float"
-          >
-            {buyBusy ? (<>Processing…</>) : (
-              <><Zap size={16} fill="white" /> Buy now <span className="text-white font-bold tabular-nums">· {birr(total)}</span></>
-            )}
-          </button>
-          <p className="text-[10px] text-ink-400 text-center mt-2">Instant delivery after payment.</p>
-        </section>
-      ) : (
-        <section className="mt-4">
-          <button disabled={product.stock <= 0} onClick={buyNow} className="w-full h-12 rounded-2xl bg-brand-600 lg:bg-ink-900 lg:hover:bg-ink-500 text-white font-semibold active:bg-brand-700 transition disabled:opacity-40 flex items-center justify-center gap-1.5 px-3 overflow-hidden">
-            <span className="whitespace-nowrap">Buy now</span>
-            <span className="text-white text-[12px] font-semibold tabular-nums whitespace-nowrap">· {birr(total)}</span>
-          </button>
-        </section>
-      )}
-
-      {!(user && product.seller_id === user.id) && (
-        <section className="mt-3">
-          <button
-            onClick={messageSeller}
-            disabled={msgBusy}
-            className="w-full h-12 rounded-2xl bg-white border border-ink-900/10 text-ink-900 font-semibold active:bg-ink-900/5 transition disabled:opacity-40 flex items-center justify-center gap-2"
-          >
-            {msgBusy ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />}
-            Message seller
-          </button>
-          {product.seller_id && <p className="text-[10px] text-ink-400 text-center mt-2">Negotiate a price in chat, then pay safely through Shega Deals escrow.</p>}
-        </section>
-      )}
-    </>
-  );
+  const avgRating = reviews.length > 0 ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length : 0;
+  const mutedLine = [product.brand, isSmm ? 'SMM service' : 'Digital product', product.validity_days ? `${product.validity_days} days access` : null]
+    .filter(Boolean).join(' · ');
+  const sellerName = isSmm ? 'Service provider' : 'Shega Gebeya';
 
   return (
-    <>
-      <Header desktopOnly />
-      <div className="min-h-screen bg-white pb-28 lg:bg-transparent lg:max-w-6xl lg:mx-auto lg:pb-16">
-        
-        {/* MOBILE VIEW */}
-        <div className="lg:hidden">
-          <div className="px-5 pt-4 pb-2 flex items-center justify-between sticky top-0 z-30 bg-white/95 backdrop-blur">
-            <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition">
+    <div className="min-h-screen bg-canvas pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-16">
+      <div className="pt-safe lg:mx-auto lg:max-w-[1120px] lg:px-6">
+
+        {/* ---------------- Hero ---------------- */}
+        <div
+          className="relative overflow-hidden rounded-b-[34px] lg:mt-4 lg:rounded-hero"
+          style={{
+            background: tint
+              ? `linear-gradient(180deg, rgb(${tint} / 0.42) 0%, rgb(${tint} / 0.12) 62%, rgb(var(--canvas)) 100%)`
+              : 'linear-gradient(180deg, rgb(var(--brand) / 0.12) 0%, rgb(var(--canvas)) 100%)'
+          }}
+        >
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
+            <GlassButton onClick={() => nav(-1)} aria-label="Back" tone="ink">
               <ArrowLeft size={20} />
-            </button>
-            <button onClick={toggleFav} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition">
-              <Heart size={20} className={fav ? 'fill-red-500 text-red-500' : ''} />
-            </button>
+            </GlassButton>
+            <div className="flex items-center gap-2">
+              <GlassButton onClick={toggleFav} aria-label="Save" tone="ink">
+                <Heart size={19} className={fav ? 'fill-danger text-danger' : 'text-white'} />
+              </GlassButton>
+              <GlassButton onClick={share} aria-label="Share" tone="ink">
+                <Share2 size={18} />
+              </GlassButton>
+            </div>
           </div>
 
-          <div className="bg-[#f8fafc] min-h-screen font-outfit">
-            <div className="px-5 pt-2 flex gap-4 items-start">
-              <div className="relative w-[110px] h-[110px] shrink-0">
-                <div className="w-full h-full rounded-[26px] bg-white shadow-sm border border-gray-100 p-1">
-                  <div className="w-full h-full rounded-[22px] overflow-hidden bg-gray-50 flex items-center justify-center">
-                    {thumbUrl ? (
-                      <img src={thumbUrl} alt={product.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-gray-300 text-[10px]">No image</span>
-                    )}
-                  </div>
-                </div>
-                {product.stock > 0 && (
-                  <div className="absolute -top-1 -right-1 bg-[#178a49] rounded-full p-1.5 border-2 border-[#f8fafc] shadow-sm">
-                    <Zap size={14} fill="white" className="text-white" />
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0 pt-1">
-                <h1 className="text-[22px] font-extrabold text-[#1d1d1f] leading-tight line-clamp-2">{product.name}</h1>
-                <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${product.stock > 0 ? 'bg-[#eef8f3] text-[#178a49]' : 'bg-red-50 text-red-600'}`}>
-                    <Zap size={12} fill="currentColor" /> {product.stock > 0 ? `IN STOCK · ${product.stock.toLocaleString()}` : 'OUT OF STOCK'}
-                  </span>
-                </div>
-                <div className="text-[28px] font-extrabold text-[#178a49] mt-2 tracking-tight">
-                  {birr(product.price)}
-                </div>
-              </div>
-            </div>
-
-            <div className="px-4 mt-6 space-y-4">
-              {/* Description Card */}
-              <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><FileText size={18} strokeWidth={2.5} /></div>
-                  <h2 className="font-bold text-[16px] text-[#1d1d1f]">Description</h2>
-                </div>
-                <p className="text-[14px] text-gray-600 leading-relaxed whitespace-pre-wrap">{product.description || 'No description provided.'}</p>
-              </div>
-
-              {/* Target Link Card */}
-              {isSmm && (
-                <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><Link2 size={18} strokeWidth={2.5} /></div>
-                    <h2 className="font-bold text-[16px] text-[#1d1d1f]">Target link</h2>
-                  </div>
-                  <input
-                    type="text"
-                    value={targetLink}
-                    onChange={(e) => { setTargetLink(e.target.value); setLinkError(null); }}
-                    placeholder="https://t.me/yourchannel"
-                    className="w-full h-12 px-4 rounded-[16px] bg-[#f8fafc] border border-gray-200 outline-none text-[14px] focus:border-[#178a49] focus:ring-2 focus:ring-[#178a49]/20 transition placeholder:text-gray-400"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                  <div className="flex items-start gap-1.5 mt-2.5 text-gray-500">
-                    <Info size={14} className="mt-0.5 shrink-0" />
-                    <p className="text-[12px] font-medium leading-snug">Paste the URL or username where the service will be delivered.</p>
-                  </div>
-                  {linkError && <p className="text-[12px] text-red-600 font-bold mt-2">{linkError}</p>}
-                </div>
-              )}
-
-              {/* Amount / Quantity Card */}
-              <div className="bg-white rounded-[24px] p-4 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#eef8f3] flex items-center justify-center text-[#178a49]"><Database size={18} strokeWidth={2.5} /></div>
-                  <div>
-                    <h2 className="font-bold text-[16px] text-[#1d1d1f] leading-tight">{isSmm ? 'Amount' : 'Quantity'}</h2>
-                    {isSmm && product.smm_min && <p className="text-[11px] text-gray-500 font-medium mt-0.5">Min {product.smm_min.toLocaleString()} · Max {product.smm_max?.toLocaleString()}</p>}
-                  </div>
-                </div>
-                <div className="flex items-center bg-[#f8fafc] border border-gray-200 rounded-full p-1">
-                  <button onClick={() => setQty((q) => Math.max(minQty, q - (isSmm ? 100 : 1)))} className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center active:scale-95 text-gray-600">
-                    <Minus size={16} strokeWidth={3} />
-                  </button>
-                  <input
-                    type="number"
-                    value={qty}
-                    min={minQty}
-                    max={maxQty}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      if (!isNaN(v)) setQty(Math.min(maxQty, Math.max(minQty, v)));
-                    }}
-                    className="w-14 text-center font-bold text-[16px] bg-transparent outline-none tabular-nums"
-                  />
-                  <button onClick={() => setQty((q) => Math.min(maxQty, q + (isSmm ? 100 : 1)))} className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center active:scale-95 text-gray-600">
-                    <Plus size={16} strokeWidth={3} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Order Total Card */}
-              <div className="bg-[#eefaf3] rounded-[24px] p-5 flex items-center justify-between border border-[#178a49]/10 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-[#178a49] shadow-sm"><FileText size={18} strokeWidth={2.5} /></div>
-                  <div>
-                    <h2 className="font-extrabold text-[16px] text-[#178a49]">Order Total</h2>
-                    <p className="text-[12px] font-semibold text-[#178a49]/70 mt-0.5">{birr(product.price)} × {qty.toLocaleString()}</p>
-                  </div>
-                </div>
-                <p className="text-[22px] font-extrabold text-[#178a49] tabular-nums">{birr(total)}</p>
-              </div>
-
-              {/* Type Dropdown */}
-              <div className="bg-white rounded-[24px] p-5 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Layers size={20} className="text-gray-500" />
-                  <span className="font-bold text-[15px] text-[#1d1d1f]">Type</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-[14px] font-semibold text-gray-600">
-                  {isSmm ? 'Default' : 'Standard'} <ChevronDown size={16} />
-                </div>
-              </div>
-
-              {/* Action Button */}
-              <div className="pt-2">
-                {isSmm ? (
+          <div className="flex items-start gap-3 px-3 pb-6 pt-16">
+            {/* Vertical thumbnail rail (only when there is more than one image) */}
+            {images.length > 1 && (
+              <div className="mt-2 flex w-[54px] shrink-0 flex-col gap-2">
+                {images.slice(0, 4).map((src, i) => (
                   <button
-                    disabled={product.stock <= 0 || buyBusy}
-                    onClick={buyNow}
-                    className="w-full h-[60px] rounded-full bg-[#178a49] hover:bg-[#0f7038] text-white font-bold text-[18px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                    key={src}
+                    onClick={() => setGallery(i)}
+                    aria-label={`Photo ${i + 1}`}
+                    className={cn(
+                      'press h-[54px] w-[54px] overflow-hidden rounded-2xl bg-surface/70 p-0.5 ring-1',
+                      gallery === i ? 'ring-fg/40' : 'ring-transparent'
+                    )}
                   >
-                    <Zap size={20} fill="white" /> {buyBusy ? 'Processing…' : `Buy now · ${birr(total)}`}
-                    <ChevronRight size={20} strokeWidth={3} />
+                    <img src={src} alt="" className="h-full w-full rounded-[14px] object-cover" />
                   </button>
-                ) : (
-                  <button disabled={product.stock <= 0} onClick={buyNow} className="w-full h-[56px] rounded-full bg-[#178a49] hover:bg-[#0f7038] text-white font-bold text-[15px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] active:scale-[0.98] transition-all flex items-center justify-center gap-2">
-                    Buy now · {birr(total)} <ChevronRight size={18} strokeWidth={3} />
-                  </button>
+                ))}
+                {images.length > 4 && (
+                  <span className="grid h-[54px] w-[54px] place-items-center rounded-2xl bg-surface/70 text-[12px] font-semibold text-fg">
+                    +{images.length - 4}
+                  </span>
                 )}
-                <button
-                  onClick={messageSeller}
-                  disabled={msgBusy}
-                  className="w-full h-[52px] mt-3 rounded-full bg-white border border-gray-200 text-[#1d1d1f] font-bold text-[15px] active:bg-gray-50 transition disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {msgBusy ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={18} />}
-                  Message seller
-                </button>
-                <p className="text-[11px] font-medium text-gray-400 text-center mt-2">Agree a price in chat — Shega Deals holds the money in escrow until you confirm delivery.</p>
-                {isSmm && <p className="text-[12px] font-medium text-gray-400 text-center mt-4">Instant delivery after payment.</p>}
+                <span className="grid h-[54px] w-[54px] place-items-center rounded-2xl bg-surface/70 text-[10px] font-semibold text-muted">
+                  360°
+                </span>
               </div>
+            )}
 
-              {/* MOVED: REVIEWS SECTION AT THE VERY BOTTOM */}
-              <div className="pb-8">
-                {reviewsEl}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* DESKTOP VIEW */}
-        <div className="hidden lg:grid grid-cols-1 min-[1000px]:grid-cols-[minmax(0,1fr)_440px] gap-8 items-start mt-2">
-          <div className="space-y-5">
-            <div className="relative bg-white rounded-3xl border border-ink-900/[0.06] p-6">
-              <div className="aspect-square max-w-[300px] mx-auto rounded-2xl overflow-hidden bg-ink-900/[0.04] flex items-center justify-center">
-                {thumbUrl ? (
-                  <img src={thumbUrl} alt={product.name} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="text-ink-300 text-[12px]">No image</div>
-                )}
-              </div>
+            <div className="relative flex min-w-0 flex-1 items-center justify-center">
+              {images[gallery] ? (
+                <img
+                  src={images[gallery]}
+                  alt={product.name}
+                  className="max-h-[46vh] w-full rounded-[26px] object-contain drop-shadow-[0_18px_30px_rgb(0_0_0/0.16)]"
+                />
+              ) : (
+                <div className="grid aspect-square w-full place-items-center rounded-[26px] bg-surface/60 text-[12px] text-faint">
+                  No image
+                </div>
+              )}
               {off > 0 && (
-                <span className="absolute top-5 left-5 bg-red-500 text-white text-[13px] font-bold px-3 py-1 rounded-full shadow-md">−{off}%</span>
+                <span className="absolute left-1 top-1 rounded-full bg-fg/90 px-2.5 py-1 text-[11px] font-semibold text-canvas">
+                  −{off}%
+                </span>
               )}
             </div>
-            <div className="bg-white rounded-3xl border border-ink-900/[0.06] p-8">{descEl}</div>
-            
-            {/* MOVED: DESKTOP REVIEWS AT THE BOTTOM LEFT */}
-            {reviewsEl}
           </div>
 
-          <aside className="min-[1000px]:sticky top-28 bg-white rounded-3xl border border-ink-900/[0.06] p-7 shadow-apple">
-            {infoEl}
-            <div className="mt-6">{optionsEl}</div>
-            <div className="mt-5 grid gap-2.5 text-[12px] text-ink-500">
-              <div className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-green-100 text-green-700 flex items-center justify-center shrink-0"><Wallet size={14} /></span>
-                Paid from your wallet balance
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0"><PackageCheck size={14} /></span>
-                Order details saved in My Products
-              </div>
+          {images.length > 1 && (
+            <div className="flex justify-center gap-1.5 pb-4">
+              {images.map((src, i) => (
+                <span
+                  key={src}
+                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-fg/70' : 'w-1.5 bg-fg/20')}
+                />
+              ))}
             </div>
-          </aside>
+          )}
         </div>
 
+        {/* ---------------- Detail ---------------- */}
+        <div className="px-4 pt-4 lg:px-0">
+          <div className="flex items-center justify-between gap-3">
+            <p className="truncate text-[13px] font-semibold text-fg">
+              {sellerName}
+              <span className="ml-2 text-[12px] font-medium text-accent">Visit store</span>
+            </p>
+            {reviews.length > 0 ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Star size={13} className="fill-warn text-warn" />
+                <span className="tnum text-[13px] font-semibold text-fg">{avgRating.toFixed(1)}</span>
+                <span className="tnum text-[12px] text-faint">({reviews.length})</span>
+              </div>
+            ) : (
+              <span className="text-[12px] text-faint">No reviews yet</span>
+            )}
+          </div>
+
+          <h1 className="mt-2 text-[26px] font-light leading-[1.12] tracking-tighter text-fg">
+            {product.name}
+          </h1>
+          {mutedLine && (
+            <p className="mt-0.5 text-[16px] font-light leading-snug tracking-tight text-faint">{mutedLine}</p>
+          )}
+
+          <p className="mt-2 text-[12.5px] text-muted">
+            {product.stock > 0
+              ? <><span className="font-semibold text-fg">{product.stock.toLocaleString()}</span> in stock · ready to deliver</>
+              : <span className="font-semibold text-danger">Out of stock</span>}
+          </p>
+
+          {/* Info tiles */}
+          <div className="mt-3.5 flex gap-2">
+            <InfoTile icon={<Zap size={12} />} label="Delivery" value={isSmm ? 'Started instantly' : 'Instant access'} />
+            <InfoTile icon={<Truck size={12} />} label="Method" value="In-app" />
+            <InfoTile icon={<RotateCcw size={12} />} label="Support" value="24 hours" />
+          </div>
+
+          {/* Location / account row */}
+          <div className="mt-2.5 flex items-center gap-2 rounded-tile bg-surface px-3.5 py-3 shadow-soft">
+            <MapPin size={15} className="shrink-0 text-muted" />
+            <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
+              Delivering to Ethiopia · <span className="font-medium text-fg">Shega wallet</span>
+            </p>
+            <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
+              Update
+            </button>
+          </div>
+
+          {/* Price + quantity */}
+          <div className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
+                <p className="mt-1.5 text-[12px] text-muted">
+                  {product.stock > 0 ? (
+                    <><span className="font-medium text-ok">In stock</span>{off > 0 && <> · save {off}%</>}</>
+                  ) : 'Out of stock'}
+                </p>
+              </div>
+              <QtyStepper value={qty} onChange={setQty} min={minQty} max={maxQty} step={isSmm ? 100 : 1} />
+            </div>
+
+            {isSmm && product.smm_min && product.smm_max && (
+              <p className="mt-1 text-[11px] text-faint">
+                Min {product.smm_min.toLocaleString()} · Max {product.smm_max.toLocaleString()}
+              </p>
+            )}
+
+            {isSmm && (
+              <label className="mt-3 block">
+                <span className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-fg">
+                  <Link2 size={13} className="text-accent" /> Target link
+                </span>
+                <input
+                  type="text"
+                  value={targetLink}
+                  onChange={(e) => { setTargetLink(e.target.value); setLinkError(null); }}
+                  placeholder="https://t.me/yourchannel"
+                  className="inp h-12 rounded-2xl bg-surface2"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="mt-1.5 block text-[11px] text-faint">Where the service will be delivered.</span>
+                {linkError && <span className="mt-1 block text-[11.5px] font-medium text-danger">{linkError}</span>}
+              </label>
+            )}
+
+            <div className="mt-3 flex items-baseline justify-between border-t border-hairline/10 pt-3">
+              <span className="text-[12.5px] text-muted">Total</span>
+              <span className="tnum text-[17px] font-semibold text-fg">{birr(total)}</span>
+            </div>
+
+            <button
+              onClick={buyNow}
+              disabled={product.stock <= 0 || buyBusy}
+              className="press mt-3 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-onbrand disabled:opacity-40 lg:inline-flex"
+            >
+              {buyBusy ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
+              Buy now
+            </button>
+          </div>
+
+          {/* Segmented detail tabs */}
+          <div className="sticky top-0 z-20 -mx-4 mt-5 bg-canvas/85 px-4 py-2 backdrop-blur-md">
+            <div ref={tabsRef}>
+              <Segmented
+                items={[
+                  { key: 'overview', label: 'Overview' },
+                  { key: 'specs', label: 'Specs' },
+                  { key: 'reviews', label: 'Reviews', count: reviews.length || undefined }
+                ]}
+                value={tab}
+                onChange={(v) => setTab(v as Tab)}
+              />
+            </div>
+          </div>
+
+          {tab === 'overview' && (
+            <div className="mt-3 space-y-3">
+              <section className="rounded-bento bg-surface p-4 shadow-soft">
+                <h2 className="text-[15px] font-semibold tracking-tight text-fg">About this product</h2>
+                <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-muted">
+                  {product.description || 'No description provided.'}
+                </p>
+              </section>
+
+              <section className="rounded-bento bg-surface p-4 shadow-soft">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent">
+                    <ShieldCheck size={15} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-fg">Escrow protected</p>
+                    <p className="text-[12px] text-muted">Money is held until you confirm delivery.</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === 'specs' && (
+            <section className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+              <div className="divide-y divide-hairline/[0.07]">
+                {product.sku && <SpecRow label="SKU" value={product.sku} onCopy={copySku} copied={copied} />}
+                <SpecRow label="Type" value={isSmm ? product.smm_type || 'SMM service' : 'Digital product'} />
+                {product.brand && <SpecRow label="Brand" value={product.brand} />}
+                {product.validity_days ? <SpecRow label="Validity" value={`${product.validity_days} days`} /> : null}
+                <SpecRow label="Stock" value={product.stock > 0 ? `${product.stock.toLocaleString()} available` : 'Sold out'} />
+              </div>
+            </section>
+          )}
+
+          {tab === 'reviews' && (
+            <section className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+              {reviewLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-12 w-full rounded-tile" />
+                  <Skeleton className="h-12 w-full rounded-tile" />
+                </div>
+              ) : reviews.length === 0 ? (
+                <div className="py-6 text-center">
+                  <Star size={22} className="mx-auto text-faint" />
+                  <p className="mt-2 text-[14px] font-medium text-fg">No reviews yet</p>
+                  <p className="mt-0.5 text-[12.5px] text-muted">Buy this product to leave the first one.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {reviews.map((rev) => (
+                    <div key={rev.id} className="border-b border-hairline/[0.07] pb-4 last:border-0 last:pb-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface2 text-[12px] font-semibold text-fg">
+                            {rev.profile?.avatar_url
+                              ? <img src={rev.profile.avatar_url} alt="" className="h-full w-full object-cover" />
+                              : (rev.profile?.full_name?.charAt(0).toUpperCase() || 'U')}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[13.5px] font-semibold text-fg">{rev.profile?.full_name || 'Anonymous'}</p>
+                            <div className="mt-0.5 flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <Star key={star} size={11} className={rev.rating >= star ? 'fill-warn text-warn' : 'text-surface3'} />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-[11px] text-faint">{new Date(rev.created_at).toLocaleDateString()}</span>
+                      </div>
+                      {rev.comment && (
+                        <p className="mt-2 rounded-tile bg-surface2 p-3 text-[13px] leading-relaxed text-muted">{rev.comment}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {!(user && product.seller_id === user.id) && (
+            <button
+              onClick={messageSeller}
+              disabled={msgBusy}
+              className="press mt-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-surface2 text-[14px] font-semibold text-fg disabled:opacity-40"
+            >
+              {msgBusy ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />}
+              Message seller
+            </button>
+          )}
+        </div>
       </div>
-    </>
+
+      {/* Floating CTA — blurs over content, clears the home indicator */}
+      <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+        <div className="pointer-events-none h-8 bg-gradient-to-t from-canvas to-transparent" />
+        <div className="glass-strong flex items-center gap-2.5 px-4 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
+          <button
+            onClick={toggleFav}
+            aria-label="Save"
+            className="press grid h-14 w-14 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
+          >
+            <Heart size={19} className={fav ? 'fill-danger text-danger' : ''} />
+          </button>
+          <button
+            onClick={buyNow}
+            disabled={product.stock <= 0 || buyBusy}
+            className="press flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-accent text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-40"
+          >
+            {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
+            {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
-function SpecRow({ label, value, onCopy, copied }: { label: string; value: string; onCopy?: () => void; copied?: boolean; }) {
+function SpecRow({
+  label, value, onCopy, copied
+}: { label: string; value: string; onCopy?: () => void; copied?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-semibold text-ink-500 uppercase tracking-wide">{label}</span>
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-medium text-ink-900 truncate">{value}</span>
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <span className="text-[12.5px] text-muted">{label}</span>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-[13px] font-medium text-fg">{value}</span>
         {onCopy && (
-          <button onClick={onCopy} className="p-1.5 rounded-lg bg-white shrink-0">
-            {copied ? <Check size={11} className="text-brand-600" /> : <Copy size={11} className="text-ink-500" />}
+          <button onClick={onCopy} className="press grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface2">
+            {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
           </button>
         )}
       </div>

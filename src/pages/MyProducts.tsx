@@ -166,9 +166,9 @@ export default function MyProducts() {
               }
               
               return (
-                <div key={r.id} className="bg-white rounded-2xl shadow-card overflow-hidden lg:flex lg:flex-col lg:border lg:border-ink-900/[0.06] transition">
+                <div key={r.id} className="bg-surface rounded-2xl shadow-card overflow-hidden lg:flex lg:flex-col lg:border lg:border-ink-900/[0.06] transition">
                   <div className="p-4 flex items-start gap-3">
-                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0 border border-gray-100">
+                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0 border border-hairline/[0.07]">
                       {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-ink-300 m-auto mt-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -258,19 +258,19 @@ export default function MyProducts() {
       {/* Rating Modal */}
       {reviewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl text-center">
-            <h3 className="font-extrabold text-lg text-gray-900 mb-1">Rate this product</h3>
-            <p className="text-xs text-gray-500 mb-5">How was <strong>{reviewItem.product_name}</strong>?</p>
+          <div className="bg-surface rounded-3xl p-6 w-full max-w-sm shadow-2xl text-center">
+            <h3 className="font-extrabold text-lg text-fg mb-1">Rate this product</h3>
+            <p className="text-xs text-muted mb-5">How was <strong>{reviewItem.product_name}</strong>?</p>
             <div className="flex justify-center gap-2 mb-6">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button key={star} onClick={() => setRating(star)} className="p-1 transition-transform hover:scale-110">
-                  <Star size={32} className={rating >= star ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+                  <Star size={32} className={rating >= star ? "fill-amber-400 text-amber-400" : "text-faint"} />
                 </button>
               ))}
             </div>
-            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-gray-200 p-3 rounded-xl text-sm mb-4 outline-none focus:border-amber-500 bg-gray-50" placeholder="Leave a comment (optional)..." />
+            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-hairline/10 p-3 rounded-xl text-sm mb-4 outline-none focus:border-amber-500 bg-surface2" placeholder="Leave a comment (optional)..." />
             <div className="flex gap-2">
-              <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-xl bg-gray-100 font-bold text-sm text-gray-700">Cancel</button>
+              <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-xl bg-surface2 font-bold text-sm text-fg">Cancel</button>
               <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm flex items-center justify-center gap-2">
                 {isRating ? <Loader2 className="animate-spin" size={16} /> : 'Submit Review'}
               </button>
@@ -282,7 +282,7 @@ export default function MyProducts() {
       {pinPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-ink-900/60 backdrop-blur-sm" onClick={() => setPinPrompt(null)} />
-          <div className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 text-center">
+          <div className="relative w-full max-w-sm bg-surface rounded-3xl shadow-2xl p-6 text-center">
             <h3 className="text-lg font-bold">Secure View</h3>
             <p className="text-xs text-ink-500 mt-1 mb-4">Enter your account password to reveal credentials.</p>
             <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Account password" className="w-full h-12 px-4 rounded-xl border border-ink-900/10 outline-none text-center" autoFocus />

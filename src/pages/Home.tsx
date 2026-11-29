@@ -1,18 +1,21 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Search, Store } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store, Sparkles } from 'lucide-react';
 import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import HScroll from '@/components/HScroll';
 import CategoryStrip from '@/components/CategoryStrip';
-import MobileHero from '@/components/MobileHero';
-import MobileCategories from '@/components/MobileCategories';
-import PopupNotification from '@/components/PopupNotification';
-import HomeHero from '@/components/home/HomeHero';
-import Marquee from '@/components/home/Marquee';
 import HomeHighlights from '@/components/home/HomeHighlights';
+import PopupNotification from '@/components/PopupNotification';
 import Reveal from '@/components/home/Reveal';
 import useSmoothScroll from '@/hooks/useSmoothScroll';
+import OfflineBanner from '@/components/OfflineBanner';
+import EmptyState from '@/components/ui/EmptyState';
+import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
+import { useScrolled, SectionHead } from '@/components/ui/Screen';
+import { Price } from '@/components/ui/Price';
+import { useAuth } from '@/context/AuthContext';
+import { cn, discountPct } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 
@@ -35,8 +38,44 @@ interface Group {
   products: Product[];
 }
 
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/** Compact search that fades in under the header once the big field scrolls away. */
+function CompactSearch({ show }: { show: boolean }) {
+  const nav = useNavigate();
+  return (
+    <div
+      className={cn(
+        'fixed inset-x-0 z-20 px-4 transition-all duration-300 ease-spring',
+        show ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'
+      )}
+      style={{ top: 'calc(env(safe-area-inset-top) + 56px)' }}
+      aria-hidden={!show}
+    >
+      <button
+        type="button"
+        onClick={() => nav('/search')}
+        tabIndex={show ? 0 : -1}
+        className="glass-strong press mx-auto flex h-11 w-full max-w-md items-center gap-2.5 rounded-full px-4 text-[14px] text-muted shadow-soft"
+      >
+        <Search size={16} className="shrink-0 text-faint" />
+        <span className="flex-1 truncate text-left">Search products</span>
+        <Camera size={16} className="shrink-0 text-faint" />
+      </button>
+    </div>
+  );
+}
+
 export default function Home() {
   useSmoothScroll();
+  const nav = useNavigate();
+  const { profile } = useAuth();
+  const scrolled = useScrolled(140);
 
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
@@ -58,11 +97,9 @@ export default function Home() {
     );
 
     const catMap = new Map<string, CategoryInfo>();
-    for (const c of (cats as CategoryInfo[]) ?? []) {
-      catMap.set(c.id, c);
-    }
+    for (const c of (cats as CategoryInfo[]) ?? []) catMap.set(c.id, c);
 
-    // FIX: Added .eq('is_listed', true) to hide Link-Only products
+    // Only listed products (Link-Only products stay hidden)
     const { data: prods } = await supabase
       .from('products')
       .select('*')
@@ -93,14 +130,12 @@ export default function Home() {
     for (const p of enrichedProds) {
       const catId = p.category_id ?? null;
       const cat = catId ? catMap.get(catId) : null;
-
       if (cat && cat.is_active === false) continue;
 
       const key = catId ?? '__uncat__';
       const name = cat?.name ?? 'Uncategorized';
       const dm: 'grid' | 'carousel' = cat?.display_mode === 'carousel' ? 'carousel' : 'grid';
       const position = cat?.position ?? 9999;
-
       const targetBuckets = (p as any).is_seller_product ? sellBuckets : offBuckets;
 
       if (!targetBuckets.has(key)) {
@@ -120,168 +155,227 @@ export default function Home() {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+
+  const allProducts = [...officialGroups, ...sellerGroups].flatMap((g) => g.products);
+  const newest = allProducts.slice(0, 10);
+  const deal = allProducts
+    .map((p) => ({ p, off: discountPct(Number(p.price), p.compare_at_price ? Number(p.compare_at_price) : null) }))
+    .filter((x) => x.off >= 15)
+    .sort((a, b) => b.off - a.off)[0];
+
+  const firstName = (profile?.full_name || '').trim().split(' ')[0];
+  const empty = officialGroups.length === 0 && sellerGroups.length === 0;
 
   const renderGroup = (g: Group, gi: number) => (
-    <Reveal key={g.key} className="mt-7 lg:mt-6" y={22}>
-      <section className="lg:rounded-[28px] lg:border lg:border-ink-900/[0.05] lg:bg-white lg:p-6">
-        <div className="mb-3.5 flex items-end justify-between gap-3 lg:mb-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/60">
-              {String(gi + 1).padStart(2, '0')} · Collection
-            </p>
-            <h2 className="mt-0.5 truncate text-[19px] font-extrabold tracking-tight text-ink-900 lg:text-[24px]">
-              {g.name}
-            </h2>
-          </div>
-          {g.key !== '__uncat__' && (
-            <Link
-              to={`/search?cat=${g.key}`}
-              className={`${
-                g.displayMode === 'carousel' ? 'inline-flex' : 'hidden lg:inline-flex'
-              } h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink-900/[0.04] px-3.5 text-[12px] font-semibold text-ink-600 transition hover:bg-ink-900/[0.08] hover:text-ink-900`}
-            >
-              See all <ArrowUpRight size={13} />
-            </Link>
-          )}
-        </div>
+    <Reveal key={g.key} className="mt-7" y={18}>
+      <section>
+        <SectionHead
+          caption={`${g.products.length} item${g.products.length === 1 ? '' : 's'}`}
+          title={g.name}
+          action={
+            g.key !== '__uncat__' ? (
+              <Link
+                to={`/search?cat=${g.key}`}
+                className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-surface2 px-3.5 text-[12.5px] font-semibold text-fg"
+              >
+                See all <ArrowUpRight size={13} />
+              </Link>
+            ) : null
+          }
+        />
 
         {g.displayMode === 'carousel' ? (
-          <HScroll>
-            {g.products.map((p) => (
-              <div key={p.id} className="shrink-0 w-[150px] lg:w-[192px]">
-                <ProductCard product={p} />
-              </div>
-            ))}
-          </HScroll>
+          <div className="pr-4">
+            <HScroll>
+              {g.products.map((p) => (
+                <div key={p.id} className="w-[154px] shrink-0 lg:w-[200px]">
+                  <ProductCard product={p} />
+                </div>
+              ))}
+            </HScroll>
+          </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-            {g.products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
+          <div className="grid grid-cols-2 gap-3 px-4 product-grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {g.products.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         )}
       </section>
     </Reveal>
   );
 
-  const empty = officialGroups.length === 0 && sellerGroups.length === 0;
-
   return (
     <>
       <PopupNotification />
-      <Header showSearch />
+      <Header />
+      <CompactSearch show={scrolled} />
+      <OfflineBanner />
 
-      <div className="px-4 pt-3 pb-28 lg:px-6 lg:pt-4">
-        <HomeHero />
-        <Marquee />
-        <HomeHighlights />
+      <div className="nav-space">
+        {/* Greeting + search */}
+        <div className="px-4 pt-1">
+          <h1 className="text-[30px] font-light leading-[1.1] tracking-tighter text-fg">
+            {greeting()}{firstName ? `, ${firstName}` : ''}
+          </h1>
+          <p className="text-[30px] font-light leading-[1.1] tracking-tighter text-faint lg:text-[22px]">
+            Pick up where you left off
+          </p>
 
-        <MobileCategories cats={stripCats} loading={loading} />
-        <CategoryStrip cats={stripCats} />
+          <button
+            type="button"
+            onClick={() => nav('/search')}
+            className="press mt-4 flex h-14 w-full items-center gap-3 rounded-full bg-surface px-4 text-left shadow-soft"
+          >
+            <Search size={19} className="shrink-0 text-faint" />
+            <span className="flex-1 truncate text-[15px] text-faint">Search products, brands…</span>
+            <Camera size={19} className="shrink-0 text-faint" />
+            <Mic size={19} className="shrink-0 text-faint" />
+          </button>
 
-        <section className="mt-8 lg:hidden">
-          <div className="mb-3 flex items-end justify-between">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/70">Spotlight</p>
-              <h2 className="mt-0.5 text-[19px] font-extrabold tracking-tight text-ink-900">Today&apos;s offers</h2>
+          {/* Category chips */}
+          <div className="-mx-4 mt-3 overflow-x-auto px-4 no-scrollbar">
+            <div className="flex items-center gap-2">
+              <Link
+                to="/categories"
+                className="press inline-flex h-9 shrink-0 items-center rounded-full bg-fg px-4 text-[13px] font-semibold text-canvas"
+              >
+                All
+              </Link>
+              {stripCats.map((c) => (
+                <Link
+                  key={c.key}
+                  to={`/search?cat=${c.key}`}
+                  className="press inline-flex h-9 shrink-0 items-center rounded-full bg-surface2 px-4 text-[13px] font-medium text-fg"
+                >
+                  {c.name}
+                </Link>
+              ))}
             </div>
+          </div>
+        </div>
+
+        {/* Featured deal — compact, tinted, one action */}
+        {deal && (
+          <div className="mt-5 px-4">
             <Link
-              to="/categories"
-              className="-mr-1 flex min-h-[40px] items-center gap-1 pl-2 text-[12.5px] font-semibold text-brand-700 active:opacity-70"
+              to={`/product/${deal.p.id}`}
+              className="press flex items-center gap-3 overflow-hidden rounded-bento bg-surface p-2.5 shadow-soft"
             >
-              See all <ArrowRight size={14} strokeWidth={2.6} />
+              <div className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-tile bg-surface2">
+                {deal.p.thumbnail ? (
+                  <img src={deal.p.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
+                ) : (
+                  <div className="grid h-full w-full place-items-center text-faint"><Sparkles size={18} /></div>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">
+                  {deal.off}% off today
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-[14px] font-medium leading-snug text-fg">{deal.p.name}</p>
+                <div className="mt-1"><Price amount={Number(deal.p.price)} size="sm" /></div>
+              </div>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface2 text-fg">
+                <ArrowRight size={16} />
+              </span>
             </Link>
           </div>
-          <MobileHero />
-        </section>
+        )}
+
+        <HomeHighlights />
+        <CategoryStrip cats={stripCats} />
+
+        {/* New arrivals rail */}
+        {!loading && newest.length > 0 && (
+          <section className="mt-7">
+            <SectionHead
+              caption="Fresh in the shop"
+              title="New arrivals"
+              action={
+                <Link
+                  to="/categories"
+                  className="press inline-flex h-9 items-center gap-1 rounded-full bg-surface2 px-3.5 text-[12.5px] font-semibold text-fg"
+                >
+                  Browse <ArrowUpRight size={13} />
+                </Link>
+              }
+            />
+            <div className="pr-4">
+              <HScroll>
+                {newest.map((p) => (
+                  <div key={p.id} className="w-[154px] shrink-0 lg:w-[200px]">
+                    <ProductCard product={p} />
+                  </div>
+                ))}
+              </HScroll>
+            </div>
+          </section>
+        )}
 
         {loading ? (
-          <div className="mt-8 space-y-8">
-            {Array.from({ length: 2 }).map((_, s) => (
+          <div className="mt-7 space-y-8 px-4">
+            {[0, 1].map((s) => (
               <section key={s}>
-                <div className="mb-3 flex items-end justify-between">
-                  <div>
-                    <div className="skeleton h-2.5 w-20 rounded" />
-                    <div className="skeleton mt-2 h-5 w-40 rounded" />
-                  </div>
-                  <div className="skeleton h-9 w-24 rounded-full" />
+                <div className="mb-3 space-y-2">
+                  <Skeleton className="h-2.5 w-20" />
+                  <Skeleton className="h-5 w-36" />
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="overflow-hidden rounded-3xl bg-white shadow-apple lg:rounded-2xl">
-                      <div className="skeleton aspect-square w-full" />
-                      <div className="p-3.5">
-                        <div className="skeleton h-3 w-3/4 rounded" />
-                        <div className="skeleton h-3 w-1/2 rounded mt-2" />
-                        <div className="skeleton h-4 w-1/3 rounded mt-2" />
-                      </div>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                  {[0, 1, 2, 3].map((i) => <SkeletonCard key={i} />)}
                 </div>
               </section>
             ))}
           </div>
         ) : empty ? (
-          <div className="mt-14 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-ink-900/[0.06] bg-white">
-              <Search size={22} className="text-ink-400" />
-            </div>
-            <p className="mt-4 text-sm font-semibold">No products yet</p>
-            <p className="mt-1 text-xs text-ink-500">New drops land soon.</p>
-            <button
-              onClick={load}
-              className="mt-4 h-10 rounded-full bg-ink-900 px-5 text-xs font-semibold text-white transition hover:bg-ink-600"
-            >
-              Refresh
-            </button>
-          </div>
+          <EmptyState
+            icon={<Search size={24} />}
+            title="The shelves are being stocked"
+            body="New products land here every week. Check back in a moment."
+            action={
+              <button
+                onClick={load}
+                className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-white"
+              >
+                Refresh
+              </button>
+            }
+          />
         ) : (
           <>
             {officialGroups.map((g, gi) => renderGroup(g, gi))}
 
             {sellerGroups.length > 0 && (
-              <Reveal className="mt-11 mb-6" y={16}>
-                <div className="flex items-center gap-3">
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-ink-900/10" />
-                  <div className="flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-4 py-2 shadow-sm">
-                    <Store size={15} className="text-brand-600" />
-                    <span className="text-[12.5px] font-extrabold tracking-tight text-brand-700">Seller Marketplace</span>
-                  </div>
-                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-ink-900/10" />
+              <div className="mx-4 mt-9 flex items-center gap-2.5">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent">
+                  <Store size={15} />
+                </span>
+                <div>
+                  <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-faint">Independent</p>
+                  <p className="text-[17px] font-semibold tracking-tight text-fg">Seller marketplace</p>
                 </div>
-              </Reveal>
+              </div>
             )}
 
             {sellerGroups.map((g, gi) => renderGroup(g, gi + officialGroups.length))}
           </>
         )}
 
-        <Reveal className="mt-10" y={22}>
-          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#06251a] px-6 py-8 text-white lg:px-10 lg:py-10">
-            <div aria-hidden className="pointer-events-none absolute inset-0">
-              <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-[#f5b400]/20 blur-[90px]" />
-              <div className="absolute -bottom-20 left-0 h-56 w-56 rounded-full bg-brand-500/25 blur-[90px]" />
-              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_70%_at_30%_30%,#000,transparent)]" />
-            </div>
-            <div className="relative z-10 max-w-[54ch]">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f5b400]">Open a storefront</p>
-              <h2 className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight lg:text-[30px]">
-                Have something to sell?
-              </h2>
-              <p className="mt-2 text-[13px] leading-relaxed text-white/65 lg:text-[15px]">
-                Reach buyers across Ethiopia with a Shega Gebeya storefront — manage products,
-                orders and payouts from one dashboard.
-              </p>
-              <Link
-                to="/become-seller"
-                className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#f5b400] px-5 text-[13px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
-              >
-                Start selling <ArrowRight size={15} />
-              </Link>
-            </div>
+        {/* Start selling */}
+        <Reveal className="mt-9 px-4" y={16}>
+          <section className="overflow-hidden rounded-bento bg-surface p-5 shadow-soft">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">Open a storefront</p>
+            <h2 className="mt-1.5 text-[22px] font-light leading-tight tracking-tighter text-fg">
+              Have something to sell?
+            </h2>
+            <p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-relaxed text-muted">
+              Reach buyers across Ethiopia. Manage products, orders and payouts from one dashboard.
+            </p>
+            <Link
+              to="/become-seller"
+              className="press mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[13.5px] font-semibold text-white"
+            >
+              Start selling <ArrowRight size={15} />
+            </Link>
           </section>
         </Reveal>
       </div>

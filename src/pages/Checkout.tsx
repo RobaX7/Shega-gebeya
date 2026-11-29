@@ -1,15 +1,17 @@
-import Header from '@/components/Header';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft,
+import {
   ShieldCheck, AtSign, Phone, Send, KeyRound, Link2, Lock, Gamepad2, ShieldAlert,
   Wallet, Smartphone, Check
-} from "lucide-react";
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr } from '@/lib/utils';
+import { birr, cn } from '@/lib/utils';
 import type { Product } from '@/lib/types';
+import { TopBar } from '@/components/ui/Screen';
+import { Price } from '@/components/ui/Price';
+import Skeleton from '@/components/ui/Skeleton';
 
 type PayMethod = 'wallet' | 'telebirr';
 
@@ -201,95 +203,99 @@ export default function Checkout() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-canvas">
+        <TopBar title="Checkout" onBack={() => nav(-1)} />
+        <div className="space-y-3 px-4 pt-4">
+          <Skeleton className="h-20 w-full rounded-bento" />
+          <Skeleton className="h-40 w-full rounded-bento" />
+          <Skeleton className="h-24 w-full rounded-bento" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white">
-      <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-white/95 backdrop-blur z-20 safe-top">
-        <div className="px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
-          <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-ink-900/5 flex items-center justify-center">
-            <ArrowLeft size={16} />
-          </button>
-          <h1 className="font-bold">Checkout</h1>
-        </div>
-      </header>
+    <div className="min-h-screen bg-canvas pb-[calc(108px+env(safe-area-inset-bottom))]">
+      <TopBar title="Checkout" onBack={() => nav(-1)} />
 
-      <div className="px-4 pb-16 lg:max-w-3xl lg:mx-auto">
-        <section className="mt-4">
-          <h2 className="text-sm font-bold text-ink-700">Order summary</h2>
-          <div className="mt-3 space-y-2">
-            {items.map((l) => {
-              const link = l.target_link;
-              return (
-                <div key={l.product_id} className="bg-ink-900/5 rounded-2xl p-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-white overflow-hidden shrink-0">
-                      {l.product?.thumbnail && <img src={l.product.thumbnail} alt="" className="w-full h-full object-cover" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold line-clamp-1">{l.product?.name}</p>
-                      <p className="text-xs text-ink-500">×{l.quantity.toLocaleString()}</p>
-                    </div>
-                    <p className="font-semibold text-sm shrink-0">{birr(Number(l.product?.price ?? 0) * l.quantity)}</p>
+      <div className="px-4 lg:mx-auto lg:max-w-2xl">
+        {/* Steps */}
+        <div className="flex items-center gap-2 pt-1">
+          {['Details', 'Payment', 'Delivery'].map((step, i) => (
+            <div key={step} className="flex flex-1 items-center gap-2">
+              <span
+                className={cn(
+                  'flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold',
+                  i === 0 ? 'bg-fg text-canvas' : 'bg-surface2 text-faint'
+                )}
+              >
+                <span className="tnum">{i + 1}</span> {step}
+              </span>
+              {i < 2 && <span className="h-px flex-1 bg-hairline/10" />}
+            </div>
+          ))}
+        </div>
+
+        {/* Order summary */}
+        <section className="card mt-3.5 p-3.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Order summary</p>
+          <div className="mt-3 space-y-2.5">
+            {items.map((l) => (
+              <div key={l.product_id}>
+                <div className="flex items-center gap-3">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-tile bg-surface2">
+                    {l.product?.thumbnail && (
+                      <img src={l.product.thumbnail} alt="" className="h-full w-full object-cover" />
+                    )}
                   </div>
-                  {link && (
-                    <div className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-brand-50 border border-brand-100">
-                      <Link2 size={11} className="text-brand-700 shrink-0" />
-                      <span className="text-[10px] font-mono text-brand-900 truncate">{link}</span>
-                    </div>
-                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-fg">{l.product?.name}</p>
+                    <p className="mt-0.5 text-[11.5px] text-muted">×{l.quantity.toLocaleString()}</p>
+                  </div>
+                  <Price amount={Number(l.product?.price ?? 0) * l.quantity} size="sm" className="shrink-0" />
                 </div>
-              );
-            })}
+                {l.target_link && (
+                  <div className="mt-2 flex items-center gap-1.5 rounded-tile bg-surface2 px-2.5 py-1.5">
+                    <Link2 size={11} className="shrink-0 text-accent" />
+                    <span className="truncate font-mono text-[10.5px] text-muted">{l.target_link}</span>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* Standard Fields */}
-        {(needs.email || needs.phone || needs.telegram || needs.password) && (
-          <section className="mt-6">
-            <h2 className="text-sm font-bold text-ink-700">Delivery details</h2>
+        {/* Delivery details */}
+        {(needs.email || needs.phone || needs.telegram || needs.password || needs.nexusFields.length > 0 || needs.vendoriaFields.length > 0) && (
+          <section className="card mt-3 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Delivery details</p>
             <div className="mt-3 space-y-3">
               {needs.email && (
                 <Field icon={<AtSign size={14} />} label="Email">
-                  <input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} className="inp" />
+                  <input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} className="inp" placeholder="you@example.com" />
                 </Field>
               )}
               {needs.phone && (
                 <Field icon={<Phone size={14} />} label="Phone">
-                  <input type="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} className="inp" />
+                  <input type="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} className="inp" placeholder="09xx xxx xxx" />
                 </Field>
               )}
               {needs.telegram && (
                 <Field icon={<Send size={14} />} label="Telegram username">
-                  <input type="text" value={contact.telegram} onChange={(e) => setContact({ ...contact, telegram: e.target.value })} className="inp" />
+                  <input type="text" value={contact.telegram} onChange={(e) => setContact({ ...contact, telegram: e.target.value })} className="inp" placeholder="@username" />
                 </Field>
               )}
               {needs.password && (
-                <Field icon={<Lock size={14} />} label="Account Password">
+                <Field icon={<Lock size={14} />} label="Account password">
                   <input type="text" value={contact.password} onChange={(e) => setContact({ ...contact, password: e.target.value })} className="inp" />
                 </Field>
               )}
-            </div>
-          </section>
-        )}
 
-        {/* Nexus Dynamic Fields */}
-        {needs.nexusFields.length > 0 && (
-          <section className="mt-6">
-            <h2 className="text-sm font-bold text-ink-700 flex items-center gap-1.5">
-              <Gamepad2 size={14} className="text-brand-600" /> Game Top-Up Details
-            </h2>
-            <div className="mt-3 space-y-3">
               {needs.nexusFields.map((f) => (
                 <Field key={f.id} icon={<KeyRound size={14} />} label={f.label}>
                   {f.type === 'select' ? (
                     <select value={nexusData[f.id] || ''} onChange={(e) => setNexusData({ ...nexusData, [f.id]: e.target.value })} className="inp">
-                      <option value="">Select...</option>
+                      <option value="">Select…</option>
                       {f.options?.map((opt: any) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
                     </select>
                   ) : (
@@ -297,27 +303,12 @@ export default function Checkout() {
                   )}
                 </Field>
               ))}
-            </div>
-          </section>
-        )}
 
-        {/* Vendoria Dynamic Fields */}
-        {needs.vendoriaFields.length > 0 && (
-          <section className="mt-6">
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 mb-3">
-              <p className="text-[11px] text-red-800 font-semibold flex items-center gap-1">
-                <ShieldAlert size={12} /> Sensitive Login Required
-              </p>
-              <p className="text-[10px] text-red-700 mt-1">
-                This game requires us to log into your account. Your password is sent securely to the provider and never stored.
-              </p>
-            </div>
-            <div className="space-y-3">
               {needs.vendoriaFields.map((f) => (
                 <Field key={f.id} icon={<Gamepad2 size={14} />} label={f.label + (f.required ? ' *' : '')}>
                   {f.type === 'select' ? (
                     <select value={vendoriaData[f.id] || ''} onChange={(e) => setVendoriaData({ ...vendoriaData, [f.id]: e.target.value })} className="inp">
-                      <option value="">Select...</option>
+                      <option value="">Select…</option>
                       {f.options?.map((opt: string) => <option key={opt} value={opt}>{opt}</option>)}
                     </select>
                   ) : (
@@ -326,40 +317,103 @@ export default function Checkout() {
                 </Field>
               ))}
             </div>
+
+            {needs.vendoriaFields.length > 0 && (
+              <div className="mt-3 flex items-start gap-2 rounded-tile bg-danger/10 p-3">
+                <ShieldAlert size={14} className="mt-0.5 shrink-0 text-danger" />
+                <p className="text-[11.5px] leading-relaxed text-danger">
+                  This game needs a login. Your password goes straight to the provider and is never stored.
+                </p>
+              </div>
+            )}
           </section>
         )}
 
-        <section className="mt-6">
-          <h2 className="text-sm font-bold text-ink-700">Payment method</h2>
-          <div className="mt-3 space-y-2">
-            <button onClick={() => setPayMethod('wallet')} disabled={!canPayWallet} className={`w-full p-3 rounded-2xl border flex items-center gap-3 text-left transition disabled:opacity-50 ${payMethod === 'wallet' ? 'border-brand-500 bg-brand-50' : 'border-ink-900/10 bg-white'}`}>
-              <div className="w-10 h-10 rounded-xl bg-brand-500 text-white flex items-center justify-center shrink-0"><Wallet size={18} /></div>
-              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Pay with wallet</p><p className="text-[11px] text-ink-500 mt-0.5">Balance: {birr(walletBalance)} {!canPayWallet && ' · not enough'}</p></div>
-              {payMethod === 'wallet' && <div className="w-5 h-5 rounded-full bg-brand-500 flex items-center justify-center shrink-0"><Check size={12} className="text-white" strokeWidth={3} /></div>}
+        {/* Payment */}
+        <section className="mt-3">
+          <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Payment method</p>
+          <div className="mt-2 space-y-2">
+            <button
+              onClick={() => setPayMethod('wallet')}
+              disabled={!canPayWallet}
+              className={cn(
+                'press flex w-full items-center gap-3 rounded-bento bg-surface p-3.5 text-left shadow-soft',
+                payMethod === 'wallet' && 'ring-2 ring-accent',
+                !canPayWallet && 'opacity-50'
+              )}
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+                <Wallet size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-fg">Pay with wallet</span>
+                <span className="block text-[11.5px] text-muted">
+                  Balance {birr(walletBalance)}{!canPayWallet && ' · not enough'}
+                </span>
+              </span>
+              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'wallet' ? 'bg-accent text-onbrand' : 'bg-surface3 text-transparent')}>
+                <Check size={12} strokeWidth={3} />
+              </span>
             </button>
-            <button onClick={() => setPayMethod('telebirr')} className={`w-full p-3 rounded-2xl border flex items-center gap-3 text-left transition ${payMethod === 'telebirr' ? 'border-brand-500 bg-brand-50' : 'border-ink-900/10 bg-white'}`}>
-              <div className="w-10 h-10 rounded-xl bg-ink-900 text-white flex items-center justify-center shrink-0"><Smartphone size={18} /></div>
-              <div className="flex-1 min-w-0"><p className="text-sm font-bold">Telebirr / CBE</p><p className="text-[11px] text-ink-500 mt-0.5">Telebirr or CBE · auto-verified</p></div>
-              {payMethod === 'telebirr' && <div className="w-5 h-5 rounded-full bg-brand-500 flex items-center justify-center shrink-0"><Check size={12} className="text-white" strokeWidth={3} /></div>}
+
+            <button
+              onClick={() => setPayMethod('telebirr')}
+              className={cn(
+                'press flex w-full items-center gap-3 rounded-bento bg-surface p-3.5 text-left shadow-soft',
+                payMethod === 'telebirr' && 'ring-2 ring-accent'
+              )}
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-fg">
+                <Smartphone size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-fg">Telebirr / CBE</span>
+                <span className="block text-[11.5px] text-muted">Transfer, then we verify the receipt</span>
+              </span>
+              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'telebirr' ? 'bg-accent text-onbrand' : 'bg-surface3 text-transparent')}>
+                <Check size={12} strokeWidth={3} />
+              </span>
             </button>
           </div>
         </section>
 
-        <section className="mt-6">
-          <div className="bg-ink-900/5 rounded-2xl p-4">
-            <div className="flex justify-between text-sm"><span className="text-ink-500">Subtotal</span><span className="font-semibold">{birr(subtotal)}</span></div>
-            <div className="border-t border-ink-900/10 mt-3 pt-3 flex justify-between"><span className="font-bold">{payMethod === 'wallet' ? 'From wallet' : 'Pay externally'}</span><span className="font-bold">{birr(subtotal)}</span></div>
-            {payMethod === 'wallet' && <div className="flex justify-between text-xs mt-2 text-ink-500"><span>New balance after</span><span className="tabular-nums">{birr(walletBalance - subtotal)}</span></div>}
+        {/* Totals */}
+        <section className="card mt-3 p-4">
+          <div className="flex items-baseline justify-between text-[13px]">
+            <span className="text-muted">Subtotal</span>
+            <span className="tnum font-medium text-fg">{birr(subtotal)}</span>
           </div>
+          <div className="mt-2 flex items-baseline justify-between border-t border-hairline/10 pt-2.5">
+            <span className="text-[14px] font-semibold text-fg">
+              {payMethod === 'wallet' ? 'From wallet' : 'Pay externally'}
+            </span>
+            <span className="tnum text-[17px] font-semibold text-fg">{birr(subtotal)}</span>
+          </div>
+          {payMethod === 'wallet' && (
+            <div className="mt-1.5 flex items-baseline justify-between text-[11.5px] text-muted">
+              <span>Balance after</span>
+              <span className="tnum">{birr(walletBalance - subtotal)}</span>
+            </div>
+          )}
         </section>
 
-        <button disabled={busy || !product} onClick={placeOrder} className="mt-6 w-full h-14 rounded-2xl bg-brand-600 text-white font-semibold active:scale-[0.98] transition disabled:opacity-60 shadow-float">
-          {busy ? 'Processing…' : payMethod === 'wallet' ? `Pay ${birr(subtotal)} from wallet` : `Continue to payment · ${birr(subtotal)}`}
-        </button>
+        <div className="mt-3 flex items-start gap-2 rounded-tile bg-surface2 p-3 text-[11.5px] leading-relaxed text-muted">
+          <ShieldCheck size={14} className="mt-0.5 shrink-0 text-accent" />
+          <p>Every payment is checked against the transfer reference before your order is released.</p>
+        </div>
+      </div>
 
-        <div className="mt-4 flex items-start gap-2 p-3 rounded-2xl bg-ink-900/5 text-ink-700 text-[11px]">
-          <ShieldCheck size={14} className="shrink-0 mt-0.5" />
-          <p>Every payment is verified against the transfer reference before your order is released.</p>
+      {/* Floating pay bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40">
+        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
+        <div className="glass-strong px-4 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
+          <button
+            disabled={busy || !product}
+            onClick={placeOrder}
+            className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
+          >
+            {busy ? 'Processing…' : payMethod === 'wallet' ? `Pay ${birr(subtotal)} from wallet` : `Continue · ${birr(subtotal)}`}
+          </button>
         </div>
       </div>
     </div>
@@ -369,7 +423,7 @@ export default function Checkout() {
 function Field({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-700 mb-1">{icon}{label}</span>
+      <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-muted">{icon}{label}</span>
       {children}
     </label>
   );

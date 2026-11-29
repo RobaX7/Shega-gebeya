@@ -319,7 +319,7 @@ export default function ChatRoom() {
       />
 
       {/* HEADER */}
-      <header className="relative shrink-0 bg-white/80 backdrop-blur-2xl border-b border-black/[0.06] shadow-[0_1px_18px_rgba(15,60,36,0.05)] safe-top">
+      <header className="relative shrink-0 bg-surface/80 backdrop-blur-2xl border-b border-black/[0.06] shadow-[0_1px_18px_rgba(15,60,36,0.05)] safe-top">
         <div className="flex items-center gap-1 px-1.5 py-2">
           <button
             onClick={() => nav('/deals')}
@@ -344,8 +344,8 @@ export default function ChatRoom() {
                 )}
               </div>
               {isChannel && (
-                <span className="absolute -right-0.5 -bottom-0.5 w-4 h-4 rounded-full bg-white flex items-center justify-center shadow-sm">
-                  <Lock size={8} className="text-gray-500" strokeWidth={2.6} />
+                <span className="absolute -right-0.5 -bottom-0.5 w-4 h-4 rounded-full bg-surface flex items-center justify-center shadow-sm">
+                  <Lock size={8} className="text-muted" strokeWidth={2.6} />
                 </span>
               )}
             </div>
@@ -357,9 +357,9 @@ export default function ChatRoom() {
                   <BadgeCheck size={16} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
                 )}
               </div>
-              <p className="text-[11.5px] font-semibold text-gray-400 truncate">
+              <p className="text-[11.5px] font-semibold text-faint truncate">
                 {subtitle}
-                {isChannel && canPost && <span className="text-gray-300"> · you can post</span>}
+                {isChannel && canPost && <span className="text-faint"> · you can post</span>}
               </p>
             </div>
           </button>
@@ -387,13 +387,13 @@ export default function ChatRoom() {
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-8">
-            <div className="w-20 h-20 rounded-[26px] bg-white/80 backdrop-blur shadow-[0_10px_30px_rgba(15,60,36,0.10)] flex items-center justify-center mb-5 ring-1 ring-black/5">
+            <div className="w-20 h-20 rounded-bento bg-surface/80 backdrop-blur shadow-[0_10px_30px_rgba(15,60,36,0.10)] flex items-center justify-center mb-5 ring-1 ring-black/5">
               {isRoom ? <Users size={26} className="text-brand-600" /> : <Sparkles size={26} className="text-brand-600" />}
             </div>
             <p className="text-[16px] font-extrabold tracking-tight text-[#0f172a]">
               {isRoom ? `Welcome to ${title}` : 'No messages yet'}
             </p>
-            <p className="text-[13px] text-gray-500 mt-1.5 leading-relaxed max-w-[260px]">
+            <p className="text-[13px] text-muted mt-1.5 leading-relaxed max-w-[260px]">
               {canPost ? 'Send the first message to get things started.' : 'Only admins can post in this channel.'}
             </p>
           </div>
@@ -413,7 +413,7 @@ export default function ChatRoom() {
                 <div key={msg.id} className={firstInRun ? 'mt-2.5' : 'mt-[3px]'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
-                      <span className="px-3 py-1 rounded-full bg-white/70 backdrop-blur-md text-[11px] font-bold text-gray-500 ring-1 ring-black/[0.04] shadow-sm">
+                      <span className="px-3 py-1 rounded-full bg-surface/70 backdrop-blur-md text-[11px] font-bold text-muted ring-1 ring-black/[0.04] shadow-sm">
                         {day}
                       </span>
                     </div>
@@ -423,7 +423,7 @@ export default function ChatRoom() {
                     {isRoom && !isMe && (
                       <div className="w-6 shrink-0">
                         {lastInRun ? (
-                          <div className="w-6 h-6 rounded-full bg-white/80 text-[9px] font-bold text-brand-700 flex items-center justify-center ring-1 ring-black/5">
+                          <div className="w-6 h-6 rounded-full bg-surface/80 text-[9px] font-bold text-brand-700 flex items-center justify-center ring-1 ring-black/5">
                             {initials(senderNames[msg.sender_id] || 'M')}
                           </div>
                         ) : null}
@@ -434,7 +434,7 @@ export default function ChatRoom() {
                       className={`max-w-[80%] px-3.5 py-2 text-[14.5px] leading-[1.45] transition shadow-[0_1px_2px_rgba(15,60,36,0.06),0_6px_18px_-12px_rgba(15,60,36,0.35)] ${
                         isMe
                           ? 'bg-gradient-to-br from-[#23a95f] to-[#127a41] text-white'
-                          : 'bg-white/95 text-[#0f172a] ring-1 ring-black/[0.03]'
+                          : 'bg-surface/95 text-[#0f172a] ring-1 ring-black/[0.03]'
                       } ${
                         isMe
                           ? `rounded-[19px] rounded-br-[7px] ${firstInRun ? '' : 'rounded-tr-[7px]'}`
@@ -449,7 +449,7 @@ export default function ChatRoom() {
                       <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                       <div
                         className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] font-medium tabular-nums ${
-                          isMe ? 'text-white/65' : 'text-gray-400'
+                          isMe ? 'text-white/65' : 'text-faint'
                         }`}
                       >
                         {chatTime(msg.created_at)}
@@ -478,9 +478,9 @@ export default function ChatRoom() {
       <div className="relative shrink-0">{activeDealPanel}</div>
 
       {/* COMPOSER */}
-      <div className="relative shrink-0 bg-white/85 backdrop-blur-2xl border-t border-black/[0.06] px-2.5 pt-2 pb-2 safe-bottom">
+      <div className="relative shrink-0 bg-surface/85 backdrop-blur-2xl border-t border-black/[0.06] px-2.5 pt-2 pb-2 safe-bottom">
         {!canPost ? (
-          <p className="text-center text-[12px] font-semibold text-gray-400 py-2.5 flex items-center justify-center gap-1.5">
+          <p className="text-center text-[12px] font-semibold text-faint py-2.5 flex items-center justify-center gap-1.5">
             <Lock size={12} /> Only admins can post in this channel
           </p>
         ) : (
@@ -489,7 +489,7 @@ export default function ChatRoom() {
               onClick={() => { setAttachOpen((v) => !v); setEmojiOpen(false); setMenuOpen(false); }}
               aria-label="Attach"
               className={`w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95 shrink-0 ${
-                attachOpen ? 'bg-brand-50 text-brand-700' : 'text-gray-500 active:bg-black/5'
+                attachOpen ? 'bg-brand-50 text-brand-700' : 'text-muted active:bg-black/5'
               }`}
             >
               <Paperclip size={20} strokeWidth={1.9} />
@@ -504,13 +504,13 @@ export default function ChatRoom() {
                   if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
                 }}
                 placeholder="Message"
-                className="w-full h-11 pl-4 pr-11 rounded-full bg-[#f1f4f2] ring-1 ring-black/[0.04] focus:ring-2 focus:ring-brand-500/35 focus:bg-white outline-none text-[15px] text-[#0f172a] placeholder:text-gray-400 transition"
+                className="w-full h-11 pl-4 pr-11 rounded-full bg-[#f1f4f2] ring-1 ring-black/[0.04] focus:ring-2 focus:ring-brand-500/35 focus:bg-surface outline-none text-[15px] text-[#0f172a] placeholder:text-faint transition"
               />
               <button
                 onClick={() => { setEmojiOpen((v) => !v); setAttachOpen(false); setMenuOpen(false); }}
                 aria-label="Emoji"
                 className={`absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition ${
-                  emojiOpen ? 'text-brand-700 bg-brand-50' : 'text-gray-400 active:bg-black/5'
+                  emojiOpen ? 'text-brand-700 bg-brand-50' : 'text-faint active:bg-black/5'
                 }`}
               >
                 <Smile size={19} strokeWidth={1.9} />
@@ -534,10 +534,10 @@ export default function ChatRoom() {
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setMenuOpen(false)} />
           <div
-            className="absolute right-2 w-[248px] rounded-[22px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
+            className="absolute right-2 w-[248px] rounded-[22px] bg-surface shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
             style={{ top: 'calc(env(safe-area-inset-top) + 58px)' }}
           >
-            <p className="px-3 pt-1.5 pb-2 text-[10.5px] font-bold uppercase tracking-wider text-gray-400 truncate">
+            <p className="px-3 pt-1.5 pb-2 text-[10.5px] font-bold uppercase tracking-wider text-faint truncate">
               {title}
             </p>
             {isRoom && (
@@ -571,7 +571,7 @@ export default function ChatRoom() {
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setAttachOpen(false)} />
           <div
-            className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
+            className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-1.5 sheet-in"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
             {conv?.seller_id === user?.id && (
@@ -600,7 +600,7 @@ export default function ChatRoom() {
               <MenuRow icon={<Users size={16} />} label="Members" onClick={() => { setMembersOpen(true); setAttachOpen(false); }} />
             )}
             {!isRoom && conv?.seller_id !== user?.id && conv?.buyer_id !== user?.id && (
-              <p className="px-3 py-2.5 text-[12px] text-gray-400">No actions available</p>
+              <p className="px-3 py-2.5 text-[12px] text-faint">No actions available</p>
             )}
           </div>
         </div>,
@@ -611,7 +611,7 @@ export default function ChatRoom() {
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setEmojiOpen(false)} />
           <div
-            className="absolute left-2 right-2 sm:left-auto sm:w-[340px] rounded-[24px] bg-white shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-2.5 sheet-in"
+            className="absolute left-2 right-2 sm:left-auto sm:w-[340px] rounded-bento bg-surface shadow-[0_20px_50px_-12px_rgba(15,60,36,0.28),0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.05] p-2.5 sheet-in"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
             <div className="grid grid-cols-8 gap-0.5">
@@ -619,7 +619,7 @@ export default function ChatRoom() {
                 <button
                   key={e}
                   onClick={() => setText((t) => t + e)}
-                  className="h-10 rounded-xl text-[21px] active:bg-gray-100 transition"
+                  className="h-10 rounded-xl text-[21px] active:bg-surface2 transition"
                 >
                   {e}
                 </button>
@@ -642,13 +642,13 @@ export default function ChatRoom() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[16px] font-extrabold tracking-tight truncate">{conv?.title || 'Members'}</p>
-                <p className="text-[11.5px] text-gray-400 font-semibold">
+                <p className="text-[11.5px] text-faint font-semibold">
                   {members.length} {members.length === 1 ? 'member' : 'members'}
                 </p>
               </div>
               <button
                 onClick={() => setMembersOpen(false)}
-                className="w-9 h-9 rounded-full bg-white ring-1 ring-black/5 flex items-center justify-center text-gray-500 active:scale-95"
+                className="w-9 h-9 rounded-full bg-surface ring-1 ring-black/5 flex items-center justify-center text-muted active:scale-95"
                 aria-label="Close"
               >
                 <X size={16} />
@@ -657,30 +657,30 @@ export default function ChatRoom() {
 
             <div className="px-4 pb-2">
               <div className="relative">
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
                 <input
                   value={memberQuery}
                   onChange={(e) => setMemberQuery(e.target.value)}
                   placeholder="Search members"
-                  className="w-full h-10 pl-10 pr-4 rounded-full bg-white ring-1 ring-black/[0.05] outline-none focus:ring-2 focus:ring-brand-500/30 text-[14px]"
+                  className="w-full h-10 pl-10 pr-4 rounded-full bg-surface ring-1 ring-black/[0.05] outline-none focus:ring-2 focus:ring-brand-500/30 text-[14px]"
                 />
               </div>
             </div>
 
             <div className="overflow-y-auto px-3 pb-6 safe-bottom">
               {filteredMembers.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 px-2 py-2.5 rounded-2xl active:bg-white">
-                  <div className="w-10 h-10 rounded-full bg-white ring-1 ring-black/5 text-brand-700 flex items-center justify-center font-bold text-[13px] overflow-hidden shrink-0">
+                <div key={m.id} className="flex items-center gap-3 px-2 py-2.5 rounded-2xl active:bg-surface">
+                  <div className="w-10 h-10 rounded-full bg-surface ring-1 ring-black/5 text-brand-700 flex items-center justify-center font-bold text-[13px] overflow-hidden shrink-0">
                     {m.avatar_url ? <img src={m.avatar_url} alt="" className="w-full h-full object-cover" /> : initials(m.full_name)}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
-                      <p className="text-[14px] font-bold text-gray-900 truncate">{m.full_name || 'Member'}</p>
+                      <p className="text-[14px] font-bold text-fg truncate">{m.full_name || 'Member'}</p>
                       {isVerifiedUser(m.username) && (
                         <BadgeCheck size={14} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
                       )}
                     </div>
-                    <p className="text-[11.5px] text-gray-400 truncate">
+                    <p className="text-[11.5px] text-faint truncate">
                       {m.username ? `@${m.username}` : 'Shega user'}
                     </p>
                   </div>
@@ -688,12 +688,12 @@ export default function ChatRoom() {
                     <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold">Owner</span>
                   )}
                   {m.id === user?.id && (
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">You</span>
+                    <span className="px-2 py-0.5 rounded-full bg-surface2 text-muted text-[10px] font-bold">You</span>
                   )}
                 </div>
               ))}
               {filteredMembers.length === 0 && (
-                <p className="text-center text-[12.5px] text-gray-400 py-8">No member matches that search.</p>
+                <p className="text-center text-[12.5px] text-faint py-8">No member matches that search.</p>
               )}
             </div>
           </div>
@@ -729,8 +729,8 @@ function MenuRow({
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13.5px] font-semibold text-gray-800 truncate">{label}</span>
-        {hint && <span className="block text-[10.5px] text-gray-400 font-medium">{hint}</span>}
+        <span className="block text-[13.5px] font-semibold text-fg truncate">{label}</span>
+        {hint && <span className="block text-[10.5px] text-faint font-medium">{hint}</span>}
       </span>
     </button>
   );

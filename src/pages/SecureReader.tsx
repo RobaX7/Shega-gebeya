@@ -80,19 +80,19 @@ export default function SecureReader() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="animate-spin text-[#178a49]" size={32} />
+      <div className="min-h-screen flex items-center justify-center bg-surface2">
+        <Loader2 className="animate-spin text-accent" size={32} />
       </div>
     );
   }
 
   if (error || !fileUrl) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-4 text-center">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-surface2 px-4 text-center">
         <ShieldAlert className="text-red-500 mb-4" size={48} />
         <h2 className="text-xl font-bold mb-2">Access Denied</h2>
-        <p className="text-gray-500">{error || 'You do not have access to this file.'}</p>
-        <button onClick={() => nav(-1)} className="mt-6 text-[#178a49] font-bold">Go Back</button>
+        <p className="text-muted">{error || 'You do not have access to this file.'}</p>
+        <button onClick={() => nav(-1)} className="mt-6 text-accent font-bold">Go Back</button>
       </div>
     );
   }

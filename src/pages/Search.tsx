@@ -1,19 +1,25 @@
-import Header from '@/components/Header';
-import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search as SearchIcon, X, ChevronLeft, Folder, Package, Store } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search as SearchIcon, X, ChevronLeft, Folder, Package, SlidersHorizontal, LayoutGrid, Rows3, ArrowUpDown, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product, Category } from '@/lib/types';
-import HScroll from '@/components/HScroll';
 import ProductCard from '@/components/ProductCard';
+import { Price } from '@/components/ui/Price';
+import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
+import EmptyState from '@/components/ui/EmptyState';
+import Sheet from '@/components/ui/Sheet';
+import OfflineBanner from '@/components/OfflineBanner';
+import { Screen } from '@/components/ui/Screen';
+import { cn, discountPct } from '@/lib/utils';
 
-const CHIPS = [
-  'bg-green-50 border-green-200 text-green-800',
-  'bg-blue-50 border-blue-200 text-blue-800',
-  'bg-purple-50 border-purple-200 text-purple-800',
-  'bg-amber-50 border-amber-200 text-amber-800',
-  'bg-rose-50 border-rose-200 text-rose-800',
-  'bg-teal-50 border-teal-200 text-teal-800'
+type SortKey = 'new' | 'price-asc' | 'price-desc' | 'discount';
+type View = 'grid' | 'list';
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'new', label: 'Newest' },
+  { key: 'price-asc', label: 'Price: low to high' },
+  { key: 'price-desc', label: 'Price: high to low' },
+  { key: 'discount', label: 'Biggest discount' }
 ];
 
 export default function Search() {
@@ -25,17 +31,21 @@ export default function Search() {
   const [subCats, setSubCats] = useState<Category[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const [catResults, setCatResults] = useState<Product[]>([]);
   const [catIds, setCatIds] = useState<string[]>([]);
   const [found, setFound] = useState<Product[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [topCats, setTopCats] = useState<Category[]>([]);
+  const [sort, setSort] = useState<SortKey>('new');
+  const [view, setView] = useState<View>('grid');
+  const [sortOpen, setSortOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // SEQUENTIAL FETCH TO AVOID RATE LIMITS
   const enrichThumbnails = async (prods: Product[]) => {
-    const result = [];
+    const result: Product[] = [];
     for (const p of prods) {
       if (p.thumbnail && !p.thumbnail.startsWith('http')) {
         try {
@@ -54,7 +64,8 @@ export default function Search() {
   };
 
   useEffect(() => {
-    supabase.from('categories').select('*').eq('is_active', true).is('parent_id', null).order('position').then(({ data }) => setTopCats((data as Category[]) ?? []));
+    supabase.from('categories').select('*').eq('is_active', true).is('parent_id', null).order('position')
+      .then(({ data }) => setTopCats((data as Category[]) ?? []));
   }, []);
 
   useEffect(() => {
@@ -67,32 +78,37 @@ export default function Search() {
     }
     setCatIds([]);
     setLoading(true);
+    setError(false);
 
     (async () => {
-      const { data: cat } = await supabase.from('categories').select('*').eq('id', catId).maybeSingle();
-      setCategory(cat);
+      try {
+        const { data: cat } = await supabase.from('categories').select('*').eq('id', catId).maybeSingle();
+        setCategory(cat);
 
-      const { data: children } = await supabase.from('categories').select('*').eq('parent_id', catId).eq('is_active', true).order('name');
+        const { data: children } = await supabase.from('categories').select('*').eq('parent_id', catId).eq('is_active', true).order('name');
 
-      if (children && children.length > 0) {
-        setSubCats(children);
-        setCatResults([]);
-      } else {
-        setSubCats([]);
-        const { data: prods } = await supabase.from('products').select('*').eq('category_id', catId).eq('is_active', true).order('created_at', { ascending: false });
-        const enriched = await enrichThumbnails(prods || []);
-        setCatResults(enriched);
+        if (children && children.length > 0) {
+          setSubCats(children);
+          setCatResults([]);
+        } else {
+          setSubCats([]);
+          const { data: prods } = await supabase.from('products').select('*').eq('category_id', catId).eq('is_active', true).order('created_at', { ascending: false });
+          setCatResults(await enrichThumbnails(prods || []));
+        }
+
+        const ids = new Set<string>([catId]);
+        let frontier = [catId];
+        for (let depth = 0; depth < 4 && frontier.length; depth++) {
+          const { data: kids } = await supabase.from('categories').select('id').in('parent_id', frontier).eq('is_active', true);
+          frontier = (kids ?? []).map((k: { id: string }) => k.id).filter((id: string) => !ids.has(id));
+          frontier.forEach((id) => ids.add(id));
+        }
+        setCatIds(Array.from(ids));
+      } catch {
+        setError(true);
+      } finally {
+        setLoading(false);
       }
-
-      const ids = new Set<string>([catId]);
-      let frontier = [catId];
-      for (let depth = 0; depth < 4 && frontier.length; depth++) {
-        const { data: kids } = await supabase.from('categories').select('id').in('parent_id', frontier).eq('is_active', true);
-        frontier = (kids ?? []).map((k: { id: string }) => k.id).filter((id: string) => !ids.has(id));
-        frontier.forEach((id) => ids.add(id));
-      }
-      setCatIds(Array.from(ids));
-      setLoading(false);
     })();
   }, [catId]);
 
@@ -107,10 +123,10 @@ export default function Search() {
       let query = supabase.from('products').select('*').eq('is_active', true)
         .or(`name.ilike.%${term}%,description.ilike.%${term}%,brand.ilike.%${term}%`);
       if (catId) query = query.in('category_id', catIds);
-      const { data } = await query.limit(60);
-      
-      const enriched = await enrichThumbnails(data || []);
-      setFound(enriched);
+      const { data, error: err } = await query.limit(60);
+      if (err) setError(true);
+
+      setFound(await enrichThumbnails(data || []));
       setSearchBusy(false);
     }, 280);
     return () => clearTimeout(t);
@@ -122,184 +138,293 @@ export default function Search() {
     setQ('');
   };
 
-  const isCarousel = false;
+  const sortList = (list: Product[]) => {
+    const copy = [...list];
+    if (sort === 'price-asc') copy.sort((a, b) => Number(a.price) - Number(b.price));
+    if (sort === 'price-desc') copy.sort((a, b) => Number(b.price) - Number(a.price));
+    if (sort === 'discount') copy.sort((a, b) => {
+      const da = discountPct(Number(a.price), a.compare_at_price ? Number(a.compare_at_price) : null);
+      const db = discountPct(Number(b.price), b.compare_at_price ? Number(b.compare_at_price) : null);
+      return db - da;
+    });
+    return copy;
+  };
 
-  const offFound = found.filter(p => !(p as any).is_seller_product);
-  const sellFound = found.filter(p => (p as any).is_seller_product);
-  const offCat = catResults.filter(p => !(p as any).is_seller_product);
-  const sellCat = catResults.filter(p => (p as any).is_seller_product);
+  const offFound = sortList(found.filter((p) => !(p as any).is_seller_product));
+  const sellFound = sortList(found.filter((p) => (p as any).is_seller_product));
+  const offCat = sortList(catResults.filter((p) => !(p as any).is_seller_product));
+  const sellCat = sortList(catResults.filter((p) => (p as any).is_seller_product));
 
-  const RenderGrid = ({ official, sellers }: { official: Product[], sellers: Product[] }) => (
-    <div className="space-y-6">
+  const resultCount = found.length || catResults.length;
+  const showResults = q.trim() ? found.length > 0 : catResults.length > 0;
+
+  const Grid = ({ official, sellers }: { official: Product[]; sellers: Product[] }) => (
+    <div className="space-y-5">
       {official.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 product-grid">
           {official.map((p) => <ProductCard key={p.id} product={p} />)}
         </div>
       )}
 
       {official.length > 0 && sellers.length > 0 && (
-        <div className="py-4 flex items-center gap-4">
-          <div className="h-px bg-ink-900/10 flex-1"></div>
-          <div className="flex items-center gap-2 px-4 py-2 bg-brand-50 rounded-full border border-brand-100 shadow-sm">
-            <Store size={16} className="text-brand-600" />
-            <span className="text-[13px] font-extrabold text-brand-700 tracking-tight">Seller Marketplace</span>
-          </div>
-          <div className="h-px bg-ink-900/10 flex-1"></div>
+        <div className="flex items-center gap-2 pt-1">
+          <span className="h-px flex-1 bg-hairline/10" />
+          <span className="rounded-full bg-surface2 px-3 py-1 text-[11px] font-semibold text-muted">Seller listings</span>
+          <span className="h-px flex-1 bg-hairline/10" />
         </div>
       )}
 
       {sellers.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 product-grid">
           {sellers.map((p) => <ProductCard key={p.id} product={p} />)}
         </div>
       )}
     </div>
   );
 
+  const List = ({ official, sellers }: { official: Product[]; sellers: Product[] }) => (
+    <div className="space-y-2">
+      {[...official, ...sellers].map((p) => (
+        <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-tile bg-surface2">
+            {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-fg">{p.name}</p>
+            <p className="mt-0.5 truncate text-[11.5px] text-muted">{p.brand || 'Digital product'}</p>
+            <div className="mt-1"><Price amount={Number(p.price)} size="sm" /></div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-white lg:bg-transparent pb-28">
-      <Header desktopOnly />
-      <div className="sticky top-0 z-30 bg-ink-50 safe-top rounded-b-[32px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] lg:static lg:bg-transparent lg:shadow-none lg:rounded-none lg:pt-4">
-        <div className="px-3 pt-3 pb-2">
-          <div className="bg-brand-500 rounded-[28px] shadow-apple-lg overflow-hidden lg:bg-transparent lg:shadow-none lg:max-w-3xl lg:mx-auto">
-            <div className="px-4 py-3 flex items-center gap-2 min-w-0">
-              <div className="flex-1 min-w-0 h-11 flex items-center gap-2 px-4 rounded-full bg-white shadow-sm lg:h-14 lg:px-6 lg:shadow-apple lg:border lg:border-ink-900/10">
-                <SearchIcon size={16} className="text-ink-400 shrink-0" />
-                <input
-                  ref={searchInputRef}
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder={category ? `Search in ${category.name}…` : 'Search products…'}
-                  className="flex-1 min-w-0 w-full bg-transparent outline-none text-sm lg:text-[16px] text-ink-900 placeholder:text-ink-400"
-                />
-                {q && <button onClick={() => setQ('')} className="w-6 h-6 rounded-full bg-ink-900/10 flex items-center justify-center shrink-0"><X size={12} className="text-ink-700" /></button>}
-              </div>
-              {catId ? (
-                <button onClick={exitCategory} className="h-11 px-3 text-white lg:text-ink-900 text-[13px] font-semibold active:opacity-70 transition shrink-0 flex items-center gap-1">
-                  <ChevronLeft size={14} /> Back
+    <Screen>
+      {/* Sticky search chrome */}
+      <div className="pt-safe glass-strong sticky top-0 z-30 shadow-[0_1px_0_rgb(var(--line)/0.06)]">
+        <div className="flex items-center gap-2 px-3 py-2">
+          <button
+            onClick={() => (catId ? exitCategory() : nav(-1))}
+            aria-label="Back"
+            className="press grid h-10 w-10 shrink-0 place-items-center rounded-full text-fg"
+          >
+            <ChevronLeft size={22} />
+          </button>
+
+          <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-surface2 px-3.5">
+            <SearchIcon size={16} className="shrink-0 text-faint" />
+            <input
+              ref={searchInputRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={category ? `Search in ${category.name}` : 'Search products, brands'}
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-faint"
+            />
+            {q && (
+              <button onClick={() => setQ('')} aria-label="Clear" className="press grid h-5 w-5 place-items-center rounded-full bg-surface3">
+                <X size={12} className="text-muted" />
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => setSortOpen(true)}
+            aria-label="Sort and filters"
+            className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
+          >
+            <SlidersHorizontal size={17} />
+          </button>
+        </div>
+
+        {/* Category shortcut chips */}
+        {!catId && topCats.length > 0 && (
+          <div className="overflow-x-auto px-3 pb-2.5 no-scrollbar">
+            <div className="flex items-center gap-2">
+              {topCats.slice(0, 14).map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setParams({ cat: c.id })}
+                  className="press h-8 shrink-0 rounded-full bg-surface2 px-3.5 text-[12.5px] font-medium text-fg"
+                >
+                  {c.name}
                 </button>
-              ) : (
-                <button onClick={() => nav(-1)} className="h-11 w-[68px] shrink-0 text-white lg:text-ink-900 text-[13px] font-semibold active:opacity-70 transition">Cancel</button>
-              )}
+              ))}
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="px-4 pt-5">
-        {catId && (
-          <>
-            <div className="flex items-center gap-2 mb-4">
-              {subCats.length > 0 ? <Folder size={16} className="text-brand-600" /> : <Package size={16} className="text-brand-600" />}
-              <h1 className="text-[18px] font-bold tracking-tight">{category?.name ?? 'Category'}</h1>
+      <OfflineBanner />
+
+      <div className="px-4 pt-3">
+        {catId && !q && (
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {subCats.length > 0 ? <Folder size={15} className="text-accent" /> : <Package size={15} className="text-accent" />}
+              <h1 className="truncate text-[17px] font-semibold tracking-tight text-fg">{category?.name ?? 'Category'}</h1>
             </div>
-
-            {q.trim() ? (
-              searchBusy ? (
-                <p className="text-sm text-ink-500">Searching…</p>
-              ) : found.length === 0 ? (
-                <p className="text-sm text-ink-500">No results for “{q.trim()}” in {category?.name ?? 'this category'}</p>
-              ) : (
-                <RenderGrid official={offFound} sellers={sellFound} />
-              )
-            ) : loading ? (
-              <p className="text-sm text-ink-500">Loading...</p>
-            ) : subCats.length > 0 ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-                {subCats.map(c => (
-                  <button key={c.id} onClick={() => setParams({ cat: c.id })} className="bg-white rounded-2xl shadow-card p-4 flex flex-col items-center justify-center gap-2 border border-ink-900/[0.06] active:scale-95 transition">
-                    <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
-                      {c.image_url ? <img src={c.image_url} className="w-full h-full object-cover rounded-xl" /> : <Folder size={20} />}
-                    </div>
-                    <span className="text-sm font-bold text-ink-900">{c.name}</span>
-                  </button>
-                ))}
-              </div>
-            ) : catResults.length === 0 ? (
-              <div className="mt-16 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-white border border-ink-900/[0.06] flex items-center justify-center mx-auto"><Package size={22} className="text-ink-400" /></div>
-                <p className="mt-4 font-semibold text-sm">Nothing here yet</p>
-              </div>
-            ) : isCarousel ? (
-              <HScroll>
-                {catResults.map((p) => (
-                  <div key={p.id} className="shrink-0 w-[150px] lg:w-[192px]">
-                    <ProductCard product={p} />
-                  </div>
-                ))}
-              </HScroll>
-            ) : (
-              <RenderGrid official={offCat} sellers={sellCat} />
-            )}
-          </>
-        )}
-
-        {!catId && (
-          <>
-            {searchBusy ? (
-              <p className="text-sm text-ink-500">Searching...</p>
-            ) : q && found.length === 0 ? (
-              <p className="text-sm text-ink-500">No results for "{q}"</p>
-            ) : (
-              <>
-                {q && found.length > 0 && (
-                  <>
-                    <p className="hidden lg:block text-[13px] text-ink-400 mb-4">
-                      {found.length} result{found.length === 1 ? '' : 's'} for “{q}”
-                    </p>
-                    <RenderGrid official={offFound} sellers={sellFound} />
-                  </>
-                )}
-              </>
-            )}
-
-            {!q && !searchBusy && (
-              <div className="lg:hidden flex flex-col items-center justify-center pt-12 pb-10 px-4 text-center">
-                <div className="relative w-[260px] h-[260px] mb-6">
-                  <svg viewBox="0 0 200 200" className="w-full h-full drop-shadow-sm">
-                    <path d="M 35 100 C 20 50, 60 20, 110 25 C 160 30, 185 70, 175 125 C 165 180, 100 190, 65 170 C 30 150, 50 150, 35 100 Z" fill="#eef8f3" />
-                    <ellipse cx="105" cy="165" rx="65" ry="8" fill="#e5e5ea" opacity="0.6" />
-                    <path d="M 40 60 L 50 50 M 35 80 L 45 75 M 160 60 L 170 50 M 175 80 L 185 75" stroke="#178a49" strokeWidth="4" strokeLinecap="round" />
-                    <path d="M 150 45 L 165 30 M 160 100 L 175 95" stroke="#178a49" strokeWidth="4" strokeLinecap="round" />
-                    <path d="M 30 100 C 50 100, 55 120, 65 145" stroke="#0a4a26" strokeWidth="10" strokeLinecap="round" fill="none" />
-                    <path d="M 65 100 L 65 75 C 65 65, 95 65, 95 75 L 95 100 Z" fill="#178a49" />
-                    <path d="M 80 65 C 80 50, 95 50, 95 65" stroke="#0a4a26" strokeWidth="5" strokeLinecap="round" fill="none" />
-                    <path d="M 85 100 L 85 80 C 85 70, 115 70, 115 80 L 115 100 Z" fill="#F59E0B" />
-                    <path d="M 100 70 C 100 55, 115 55, 115 70" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round" fill="none" />
-                    <path d="M 55 105 L 145 105 L 130 155 L 70 155 Z" fill="#0a4a26" strokeLinejoin="round" />
-                    <circle cx="80" cy="165" r="10" fill="#0a4a26" />
-                    <circle cx="80" cy="165" r="3.5" fill="white" />
-                    <circle cx="130" cy="165" r="10" fill="#0a4a26" />
-                    <circle cx="130" cy="165" r="3.5" fill="white" />
-                  </svg>
-                </div>
-                <h2 className="text-[26px] font-extrabold text-[#0a4a26] tracking-tight mb-2">Search for products</h2>
-                <p className="text-[15px] text-ink-400 font-medium leading-relaxed max-w-[280px] mb-8">Find amazing products from Shega Gebeya marketplace</p>
-                <button onClick={() => searchInputRef.current?.focus()} className="bg-[#eef8f3] text-[#0a4a26] px-6 py-4 rounded-full font-bold text-[15px] flex items-center gap-2 hover:bg-[#d6efe2] transition-colors">
-                  <SearchIcon size={18} strokeWidth={3} /> Start searching now
+            {(showResults || loading) && (
+              <div className="flex shrink-0 items-center gap-1 rounded-full bg-surface2 p-1">
+                <button
+                  onClick={() => setView('grid')}
+                  aria-label="Grid view"
+                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'grid' ? 'bg-surface text-fg shadow-soft' : 'text-muted')}
+                >
+                  <LayoutGrid size={13} />
+                </button>
+                <button
+                  onClick={() => setView('list')}
+                  aria-label="List view"
+                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'list' ? 'bg-surface text-fg shadow-soft' : 'text-muted')}
+                >
+                  <Rows3 size={13} />
                 </button>
               </div>
             )}
+          </div>
+        )}
 
-            {!q && !searchBusy && (
-              <div className="hidden lg:block max-w-3xl mx-auto text-center mt-6">
-                <div className="w-16 h-16 rounded-2xl bg-green-100 text-green-700 flex items-center justify-center mx-auto"><SearchIcon size={26} /></div>
-                <h2 className="mt-5 text-[26px] font-bold tracking-tight">What are you looking for?</h2>
-                <p className="mt-1.5 text-[14px] text-ink-400">Type a product name or brand, or jump into a category.</p>
-                {topCats.length > 0 && (
-                  <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-                    {topCats.slice(0, 18).map((c, i) => (
-                      <button key={c.id} onClick={() => setParams({ cat: c.id })} className={`h-10 px-4 rounded-full border text-[14px] font-semibold transition hover:-translate-y-0.5 hover:shadow-md ${CHIPS[i % CHIPS.length]}`}>
-                        {c.name}
+        {q.trim() && !searchBusy && found.length > 0 && (
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-[12.5px] text-muted">
+              <span className="tnum font-semibold text-fg">{found.length}</span> result{found.length === 1 ? '' : 's'} for “{q.trim()}”
+            </p>
+            <button
+              onClick={() => setSortOpen(true)}
+              className="press inline-flex items-center gap-1 rounded-full bg-surface2 px-3 py-1.5 text-[12px] font-medium text-fg"
+            >
+              <ArrowUpDown size={12} /> {SORTS.find((s) => s.key === sort)?.label}
+            </button>
+          </div>
+        )}
+
+        {/* States */}
+        {(searchBusy || (loading && !q)) && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
+          </div>
+        )}
+
+        {error && !searchBusy && (
+          <EmptyState
+            tone="danger"
+            icon={<Package size={24} />}
+            title="Something went wrong"
+            body="We could not reach the shop. Check your connection and search again."
+            action={
+              <button onClick={() => setQ(q)} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+                Retry
+              </button>
+            }
+          />
+        )}
+
+        {!error && !searchBusy && !loading && (
+          <>
+            {catId ? (
+              q.trim() ? (
+                found.length === 0 ? (
+                  <EmptyState
+                    icon={<SearchIcon size={24} />}
+                    title={`No matches in ${category?.name ?? 'this category'}`}
+                    body="Try a shorter word, or remove the category filter."
+                    action={
+                      <button onClick={exitCategory} className="press h-12 rounded-full bg-surface2 px-6 text-[14px] font-semibold text-fg">
+                        Search everything
+                      </button>
+                    }
+                  />
+                ) : view === 'grid' ? (
+                  <Grid official={offFound} sellers={sellFound} />
+                ) : (
+                  <List official={offFound} sellers={sellFound} />
+                )
+              ) : subCats.length > 0 ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {subCats.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => setParams({ cat: c.id })}
+                      className="press card flex items-center gap-3 p-3 text-left"
+                    >
+                      <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-accent/10 text-accent">
+                        {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <Folder size={17} />}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-fg">{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : catResults.length === 0 ? (
+                <EmptyState
+                  icon={<Package size={24} />}
+                  title="Nothing here yet"
+                  body="This category has no active products right now."
+                  action={
+                    <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-surface2 px-6 text-[14px] font-semibold text-fg">
+                      Browse categories
+                    </Link>
+                  }
+                />
+              ) : view === 'grid' ? (
+                <Grid official={offCat} sellers={sellCat} />
+              ) : (
+                <List official={offCat} sellers={sellCat} />
+              )
+            ) : (
+              q.trim() ? (
+                found.length === 0 ? (
+                  <EmptyState
+                    icon={<SearchIcon size={24} />}
+                    title={`No results for “${q.trim()}”`}
+                    body="Check the spelling or try a more general word."
+                  />
+                ) : view === 'grid' ? (
+                  <Grid official={offFound} sellers={sellFound} />
+                ) : (
+                  <List official={offFound} sellers={sellFound} />
+                )
+              ) : (
+                <div className="pt-6">
+                  <p className="text-[13px] text-muted">Popular right now</p>
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {topCats.slice(0, 8).map((c, i) => (
+                      <button
+                        key={c.id}
+                        onClick={() => setParams({ cat: c.id })}
+                        className="press card flex items-center gap-3 p-3 text-left"
+                      >
+                        <span
+                          className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full text-accent"
+                          style={{ background: `rgb(var(--brand) / ${0.08 + (i % 4) * 0.03})` }}
+                        >
+                          {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <Folder size={17} />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-fg">{c.name}</span>
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )
             )}
           </>
         )}
       </div>
-    </div>
+
+      <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title="Sort results">
+        <div className="space-y-1">
+          {SORTS.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => { setSort(s.key); setSortOpen(false); }}
+              className="press flex w-full items-center justify-between rounded-tile px-3 py-3 text-left"
+            >
+              <span className={cn('text-[14px]', sort === s.key ? 'font-semibold text-fg' : 'text-muted')}>{s.label}</span>
+              {sort === s.key && <Check size={16} className="text-accent" />}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </Screen>
   );
 }

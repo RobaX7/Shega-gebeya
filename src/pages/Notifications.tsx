@@ -1,10 +1,12 @@
-import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, X, CheckCheck } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { TopBar, Screen, PageTitle } from '@/components/ui/Screen';
+import EmptyState from '@/components/ui/EmptyState';
+import { SkeletonRow } from '@/components/ui/Skeleton';
 
 interface Notification {
   id: string;
@@ -40,9 +42,7 @@ export default function Notifications() {
     });
   };
 
-  useEffect(() => {
-    load();
-  }, [user]);
+  useEffect(() => { load(); }, [user]);
 
   const dismiss = async (id: string) => {
     const prev = rows;
@@ -67,89 +67,76 @@ export default function Notifications() {
   };
 
   return (
-    <div className="min-h-screen bg-white pb-24">
-      <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-white/95 backdrop-blur z-20 safe-top border-b border-ink-900/[0.06]">
-        <div className="px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
-          <button
-            onClick={() => nav(-1)}
-            className="w-9 h-9 rounded-full bg-ink-900/5 flex items-center justify-center"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <h1 className="font-bold flex-1">Notifications</h1>
-          {rows.length > 0 && (
-            <button
-              onClick={clearAll}
-              className="h-8 px-3 rounded-full bg-ink-900/5 text-[11px] font-semibold text-ink-700 active:bg-ink-900/10 transition"
-            >
-              Clear all
+    <Screen>
+      <TopBar
+        title="Notifications"
+        onBack={() => nav(-1)}
+        right={
+          rows.length > 0 ? (
+            <button onClick={clearAll} className="press h-9 rounded-full bg-surface2 px-3.5 text-[12px] font-semibold text-fg">
+              Clear
             </button>
-          )}
-        </div>
-      </header>
+          ) : null
+        }
+      />
 
-      <div className="px-4 pt-4 lg:max-w-3xl lg:mx-auto">
+      <PageTitle title="Updates" muted="and announcements" className="pt-1" />
+
+      <div className="px-4 pt-4 lg:mx-auto lg:max-w-2xl">
         {loading ? (
-          <p className="text-sm text-ink-500 py-8 text-center">Loading…</p>
-        ) : rows.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="w-20 h-20 rounded-3xl bg-ink-900/5 flex items-center justify-center mx-auto">
-              <Bell size={26} className="text-ink-400" />
-            </div>
-            <p className="mt-4 font-semibold text-sm">You're all caught up</p>
-            <p className="text-xs text-ink-500 mt-1">
-              New updates will show up here.
-            </p>
-          </div>
-        ) : (
           <div className="space-y-2">
-            {rows.map((n) => (
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+          </div>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={<Bell size={24} />}
+            title="You are all caught up"
+            body="Order updates and announcements will appear here."
+          />
+        ) : (
+          <div className="card overflow-hidden p-0">
+            {rows.map((n, i) => (
               <div
                 key={n.id}
-                className={`rounded-2xl p-3 flex gap-3 border ${
-                  n.read
-                    ? 'bg-white border-ink-900/[0.06]'
-                    : 'bg-brand-50/60 border-brand-200'
-                }`}
+                className={`flex gap-3 p-3.5 ${i !== rows.length - 1 ? 'border-b border-hairline/[0.07]' : ''}`}
               >
-                {n.image_url && (
-                  <img
-                    src={n.image_url}
-                    alt=""
-                    className="w-16 h-16 rounded-xl object-cover shrink-0"
-                  />
+                {n.image_url ? (
+                  <img src={n.image_url} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-tile object-cover" />
+                ) : (
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-tile bg-accent/10 text-accent">
+                    <Bell size={18} />
+                  </span>
                 )}
-                <div className="flex-1 min-w-0">
+
+                <div className="min-w-0 flex-1">
                   <div className="flex items-start gap-2">
-                    <p className="text-sm font-bold flex-1 leading-snug">
-                      {n.title}
-                    </p>
-                    {!n.read && (
-                      <span className="w-2 h-2 rounded-full bg-brand-500 shrink-0 mt-1.5" />
-                    )}
+                    <p className="flex-1 text-[14px] font-semibold leading-snug text-fg">{n.title}</p>
+                    {!n.read && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
                   </div>
                   {n.body && (
-                    <p className="text-[12px] text-ink-600 mt-1 leading-relaxed whitespace-pre-wrap">
-                      {n.body}
-                    </p>
+                    <p className="mt-0.5 whitespace-pre-wrap text-[12.5px] leading-relaxed text-muted">{n.body}</p>
                   )}
-                  <p className="text-[10px] text-ink-400 mt-1.5">
-                    {new Date(n.created_at).toLocaleString()}
+                  <p className="mt-1 text-[11px] text-faint">
+                    {new Date(n.created_at).toLocaleString(undefined, {
+                      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+                    })}
                   </p>
                 </div>
+
                 <button
                   onClick={() => dismiss(n.id)}
-                  className="w-7 h-7 rounded-full bg-ink-900/5 flex items-center justify-center shrink-0 self-start active:scale-90 transition"
                   aria-label="Dismiss"
+                  className="press grid h-7 w-7 shrink-0 place-items-center self-start rounded-full bg-surface2 text-muted"
                 >
-                  <X size={12} className="text-ink-600" />
+                  <X size={12} />
                 </button>
               </div>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </Screen>
   );
 }

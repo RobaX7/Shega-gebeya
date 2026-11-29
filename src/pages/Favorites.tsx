@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import type { Product } from '@/lib/types';
+import { Screen, PageTitle } from '@/components/ui/Screen';
+import EmptyState from '@/components/ui/EmptyState';
+import { SkeletonCard } from '@/components/ui/Skeleton';
 
 export default function Favorites() {
   const { user } = useAuth();
@@ -22,35 +26,37 @@ export default function Favorites() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    load();
-  }, [user]);
+  useEffect(() => { load(); }, [user]);
 
   return (
-    <>
+    <Screen>
       <Header />
-      <div className="px-4 pb-24">
-        <h1 className="text-xl font-bold pt-2 lg:text-[28px]">Favorites</h1>
+      <PageTitle eyebrow="Saved" title="Your favourites" muted={`${items.length || 0} saved`} className="lg:pt-6" />
+
+      <div className="px-4 pt-4">
         {loading ? (
-          <p className="mt-6 text-sm text-ink-500">Loading…</p>
-        ) : items.length === 0 ? (
-          <div className="mt-16 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-ink-900/5 flex items-center justify-center mx-auto">
-              <Heart size={24} className="text-ink-500" />
-            </div>
-            <p className="mt-4 font-semibold">No favorites yet</p>
-            <p className="text-xs text-ink-500 mt-1">
-              Tap the heart on any product to save it here.
-            </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
           </div>
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<Heart size={24} />}
+            title="Nothing saved yet"
+            body="Tap the heart on any product and it waits for you here."
+            action={
+              <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+                Find something
+              </Link>
+            }
+          />
         ) : (
-          <div className="grid grid-cols-2 gap-3 mt-4 product-grid">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {items.map((p) => (
               <ProductCard key={p.id} product={p} initialFav onFavChange={load} />
             ))}
           </div>
         )}
       </div>
-    </>
+    </Screen>
   );
 }

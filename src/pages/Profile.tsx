@@ -1,11 +1,18 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon, Eye, EyeOff, Settings, Store, Camera, AtSign, Loader2, Check, X } from 'lucide-react';
+import {
+  Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon,
+  Eye, EyeOff, Store, Camera, AtSign, Loader2, Sun, Moon, Smartphone
+} from 'lucide-react';
 import Header from '@/components/Header';
+import Segmented from '@/components/ui/Segmented';
+import Sheet from '@/components/ui/Sheet';
+import { Screen, PageTitle } from '@/components/ui/Screen';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr, initials } from '@/lib/utils';
+import { useTheme, type ThemeChoice } from '@/lib/theme';
+import { birr, initials, cn } from '@/lib/utils';
 
 const HIDE_KEY = 'shega_balance_hidden';
 
@@ -13,20 +20,21 @@ export default function Profile() {
   const { profile, signOut, isAdmin, user, refreshProfile } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
-  
+  const { choice, setTheme } = useTheme();
+
   const [stats, setStats] = useState<{ orders: number | null; favs: number | null }>({ orders: null, favs: null });
   const [hidden, setHidden] = useState(false);
-  
+
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [savingUsername, setSavingUsername] = useState(false);
 
   useEffect(() => {
-    try { setHidden(localStorage.getItem(HIDE_KEY) === '1'); } catch {}
+    try { setHidden(localStorage.getItem(HIDE_KEY) === '1'); } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
@@ -43,9 +51,7 @@ export default function Profile() {
   useEffect(() => {
     if (profile?.avatar_url && !profile.avatar_url.startsWith('http')) {
       supabase.functions.invoke('r2-download', { body: { fileKey: profile.avatar_url } })
-        .then(({ data }) => {
-          if (data?.downloadUrl) setAvatarUrl(data.downloadUrl);
-        });
+        .then(({ data }) => { if (data?.downloadUrl) setAvatarUrl(data.downloadUrl); });
     } else if (profile?.avatar_url) {
       setAvatarUrl(profile.avatar_url);
     }
@@ -94,7 +100,7 @@ export default function Profile() {
     setShowUsernameModal(false);
   };
 
-  const memberSince = profile?.created_at 
+  const memberSince = profile?.created_at
     ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : '—';
 
@@ -111,184 +117,215 @@ export default function Profile() {
     try {
       localStorage.setItem(HIDE_KEY, next ? '1' : '0');
       window.dispatchEvent(new Event('balance-visibility-change'));
-    } catch {}
+    } catch { /* ignore */ }
   };
 
   const rows = [
-    { to: '/wallet', label: 'Wallet', icon: WalletIcon, color: 'text-green-600 lg:bg-green-50' },
-    { to: '/my-products', label: 'My Products', icon: Package, color: 'text-blue-600 lg:bg-blue-50' },
-    { to: '/orders', label: 'Orders', icon: Receipt, color: 'text-purple-600 lg:bg-purple-50' },
-    { to: '/favorites', label: 'Favorites', icon: Heart, color: 'text-red-500 lg:bg-red-50' },
-    { to: '/become-seller', label: 'Become a Seller', icon: Store, color: 'text-brand-600 lg:bg-brand-50' },
-    { to: '/about', label: 'About Shega', icon: Info, color: 'text-gray-600 lg:bg-gray-100' }
+    { to: '/wallet', label: 'Wallet', icon: WalletIcon },
+    { to: '/my-products', label: 'My products', icon: Package },
+    { to: '/orders', label: 'Orders', icon: Receipt },
+    { to: '/favorites', label: 'Favourites', icon: Heart },
+    { to: '/become-seller', label: 'Become a seller', icon: Store },
+    { to: '/about', label: 'About Shega', icon: Info }
   ];
 
   return (
-    <>
+    <Screen>
       <Header />
-      <div className="px-4 pt-4 pb-28 lg:max-w-5xl lg:mx-auto min-[1000px]:grid min-[1000px]:grid-cols-[340px_1fr] lg:gap-6 lg:items-start">
-        <div className="lg:sticky lg:top-28">
-          
-          <div className="flex items-center gap-4 mb-6 lg:bg-white lg:rounded-3xl lg:border lg:border-ink-900/[0.06] lg:p-5">
-            <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-              <div className="w-16 h-16 rounded-full bg-brand-500 lg:bg-ink-900 text-white flex items-center justify-center text-xl font-bold overflow-hidden shadow-apple border-2 border-white">
-                {avatarUrl ? <img src={avatarUrl} className="w-full h-full object-cover" alt="" /> : initials(profile?.full_name, profile?.email)}
-              </div>
-              <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                {uploadingAvatar ? <Loader2 className="animate-spin text-white" size={20} /> : <Camera className="text-white" size={20} />}
-              </div>
-              {uploadingAvatar && <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center"><Loader2 className="animate-spin text-white" size={20} /></div>}
-              <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleAvatarUpload} />
-            </div>
-            
-            <div className="min-w-0">
-              <p className="font-bold text-lg tracking-tight truncate">{profile?.full_name || 'Shega user'}</p>
-              <p className="text-[13px] text-ink-400 truncate">{profile?.email}</p>
-              
-              {profile?.username ? (
-                <div className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-[#178a49] bg-[#eef8f3] w-fit px-2 py-0.5 rounded-md">
-                  <AtSign size={12} /> {profile.username}
-                </div>
+      <PageTitle eyebrow="Account" title="Your space" muted={profile?.username ? `@${profile.username}` : 'Profile & settings'} className="lg:pt-6" />
+
+      <div className="px-4 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
+        <div>
+          {/* Identity */}
+          <div className="card flex items-center gap-3.5 p-4">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="press relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-surface2"
+              aria-label="Change profile photo"
+            >
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
               ) : (
-                <button onClick={() => setShowUsernameModal(true)} className="mt-1 flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-md hover:bg-blue-100 transition">
-                  <AtSign size={12} /> Claim Username
+                <span className="grid h-full w-full place-items-center text-[20px] font-semibold text-fg">
+                  {initials(profile?.full_name, profile?.email)}
+                </span>
+              )}
+              <span className="absolute inset-0 grid place-items-center bg-black/35 text-white">
+                {uploadingAvatar ? <Loader2 size={18} className="animate-spin" /> : <Camera size={16} />}
+              </span>
+            </button>
+            <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleAvatarUpload} />
+
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[17px] font-semibold tracking-tight text-fg">
+                {profile?.full_name || 'Shega user'}
+              </p>
+              <p className="truncate text-[12.5px] text-muted">{profile?.email}</p>
+              {profile?.username ? (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[11.5px] font-semibold text-accent">
+                  <AtSign size={11} /> {profile.username}
+                </span>
+              ) : (
+                <button
+                  onClick={() => setShowUsernameModal(true)}
+                  className="press mt-1 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-[11.5px] font-semibold text-fg"
+                >
+                  <AtSign size={11} /> Claim username
                 </button>
               )}
             </div>
+
+            <button
+              onClick={() => { setNewUsername(profile?.username || ''); setShowUsernameModal(true); }}
+              className="press grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface2 text-muted"
+              aria-label="Edit username"
+            >
+              <ChevronRight size={16} />
+            </button>
           </div>
 
-          <div className="relative overflow-hidden rounded-[28px] p-6 shadow-apple-lg bg-gradient-to-br from-[#064e3b] via-[#0b5e35] to-[#1a8f4f]">
-            <svg className="absolute bottom-0 right-0 w-full h-[120px] pointer-events-none" viewBox="0 0 400 120" preserveAspectRatio="none">
-              <path d="M 0 120 C 120 50, 250 140, 400 30 L 400 120 Z" fill="#0f743a" opacity="0.4" />
-              <path d="M 0 120 C 150 80, 300 150, 400 80 L 400 120 Z" fill="#0b4a26" opacity="0.5" />
-            </svg>
-            <div className="relative z-10">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-white">
-                  <WalletIcon size={20} strokeWidth={2.5} />
-                  <p className="text-[15px] font-semibold tracking-wide">Wallet Balance</p>
-                </div>
-                <button onClick={toggleHidden} className="text-white/80 active:scale-90 transition">
-                  {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <p className="text-[34px] font-extrabold tracking-tight mt-1 text-white">
-                {hidden ? '••••••' : `ETB ${(profile?.balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              </p>
-              <button onClick={() => nav('/wallet')} className="mt-6 h-[42px] px-5 rounded-full border border-white/60 text-[14px] font-semibold text-white hover:bg-white/10 transition flex items-center gap-2">
-                <Settings size={16} /> Manage Wallet <ChevronRight size={16} />
+          {/* Wallet */}
+          <div className="card mt-2.5 p-4">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
+                <WalletIcon size={15} className="text-accent" /> Wallet balance
+              </span>
+              <button onClick={toggleHidden} className="press grid h-8 w-8 place-items-center rounded-full bg-surface2 text-muted" aria-label="Toggle balance">
+                {hidden ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
-            <svg viewBox="0 0 160 160" className="absolute right-[-10px] bottom-[-5px] w-[150px] h-[150px] pointer-events-none drop-shadow-md">
-              <line x1="80" y1="50" x2="95" y2="30" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round"/>
-              <line x1="110" y1="55" x2="130" y2="45" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round"/>
-              <line x1="70" y1="75" x2="85" y2="60" stroke="#F59E0B" strokeWidth="5" strokeLinecap="round"/>
-              <path d="M 40 85 L 105 65 L 115 85 L 50 105 Z" fill="#F59E0B" />
-              <rect x="30" y="80" width="100" height="60" rx="12" fill="white" />
-              <rect x="105" y="95" width="30" height="30" rx="10" fill="#064e3b" />
-              <circle cx="120" cy="110" r="4" fill="white" />
-            </svg>
-            <div className="hidden lg:grid grid-cols-2 gap-4 mt-6 pt-5 border-t border-white/20 relative z-10">
-              <div>
-                <p className="text-[11px] text-white/70 uppercase tracking-wider">Spendable</p>
-                <p className="text-[15px] font-bold mt-1 tabular-nums text-white">{hidden ? '••••' : birr(profile?.balance ?? 0)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-white/70 uppercase tracking-wider">Withdrawable</p>
-                <p className="text-[15px] font-bold mt-1 tabular-nums text-white">{hidden ? '••••' : birr(Number(profile?.withdrawable_balance ?? 0))}</p>
-              </div>
+            <p className="tnum mt-1 text-[30px] font-light tracking-tighter text-fg">
+              {hidden ? '••••••' : birr(profile?.balance ?? 0)}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Link to="/wallet" className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-accent text-[13px] font-semibold text-onbrand">
+                Top up
+              </Link>
+              <Link to="/wallet" className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-surface2 text-[13px] font-semibold text-fg">
+                History
+              </Link>
             </div>
           </div>
-        </div>
-        <div>
-          <div className="hidden lg:grid grid-cols-3 gap-4">
+
+          {/* Stats */}
+          <div className="mt-2.5 grid grid-cols-3 gap-2.5">
             {[
-              { label: 'Orders', value: stats.orders, to: '/orders', tint: 'bg-blue-50 border-blue-100 text-blue-700' },
-              { label: 'Favorites', value: stats.favs, to: '/favorites', tint: 'bg-rose-50 border-rose-100 text-rose-700' },
-              { label: 'Balance', value: null, to: '/wallet', tint: 'bg-green-50 border-green-100 text-green-700' }
-            ].map((t) => (
-              <Link key={t.label} to={t.to} className={`rounded-2xl border p-5 hover:shadow-apple-lg transition ${t.tint}`}>
-                <p className="text-[12px] font-semibold opacity-80">{t.label}</p>
-                <p className="text-[26px] font-bold tracking-tight mt-1 tabular-nums">
-                  {t.value === null ? (t.label === 'Balance' ? (hidden ? '••••' : birr(profile?.balance ?? 0)) : '…') : t.value}
+              { label: 'Orders', value: stats.orders, to: '/orders' },
+              { label: 'Saved', value: stats.favs, to: '/favorites' },
+              { label: 'Wallet', value: null, to: '/wallet' }
+            ].map((s) => (
+              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3 shadow-soft">
+                <p className="text-[11px] font-medium text-muted">{s.label}</p>
+                <p className="tnum mt-1 text-[17px] font-semibold tracking-tight text-fg">
+                  {s.value === null ? (hidden ? '••' : (profile?.balance ?? 0).toFixed(0)) : s.value ?? '—'}
                 </p>
               </Link>
             ))}
           </div>
-          <div className="hidden lg:block mt-4 bg-white rounded-3xl border border-ink-900/[0.06] p-6">
-            <h2 className="text-[16px] font-bold flex items-center gap-2"><span className="w-1 h-4 rounded-full bg-purple-500" /> Account details</h2>
-            <dl className="mt-4 divide-y divide-ink-100">
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-[13px] text-ink-400">Username</dt>
-                <dd className="text-[14px] font-medium text-ink-900 truncate ml-4 flex items-center gap-2">
-                  {profile?.username ? `@${profile.username}` : 'Not set'}
-                  <button onClick={() => { setNewUsername(profile?.username || ''); setShowUsernameModal(true); }} className="text-blue-500 text-xs font-bold hover:underline">
-                    {profile?.username ? 'Edit' : 'Add'}
-                  </button>
-                </dd>
+
+          {/* Appearance */}
+          <div className="card mt-2.5 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[14px] font-semibold text-fg">Appearance</p>
+                <p className="text-[12px] text-muted">Follows your phone unless you pick one.</p>
               </div>
+            </div>
+            <div className="mt-3">
+              <Segmented<ThemeChoice>
+                items={[
+                  { key: 'light', label: 'Light' },
+                  { key: 'dark', label: 'Dark' },
+                  { key: 'system', label: 'System' }
+                ]}
+                value={choice}
+                onChange={setTheme}
+                className="-mx-0 px-0"
+              />
+            </div>
+            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-faint">
+              {choice === 'dark' ? <Moon size={11} /> : choice === 'light' ? <Sun size={11} /> : <Smartphone size={11} />}
+              {choice === 'system' ? 'Matching your device setting' : `${choice} theme`}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          {/* Menu */}
+          <div className="card mt-2.5 overflow-hidden p-0">
+            {rows.map((r, i) => (
+              <Link
+                key={r.to}
+                to={r.to}
+                className={cn(
+                  'press flex items-center gap-3 px-4 py-3.5',
+                  i !== rows.length - 1 && 'border-b border-hairline/[0.07]'
+                )}
+              >
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg">
+                  <r.icon size={16} />
+                </span>
+                <span className="flex-1 text-[14.5px] font-medium tracking-tight text-fg">{r.label}</span>
+                <ChevronRight size={16} className="text-faint" />
+              </Link>
+            ))}
+          </div>
+
+          {/* Account details */}
+          <div className="card mt-2.5 p-4">
+            <p className="text-[14px] font-semibold text-fg">Account details</p>
+            <dl className="mt-2 divide-y divide-hairline/[0.07]">
               {detailRows.map((d) => (
-                <div key={d.label} className="flex items-center justify-between py-3">
-                  <dt className="text-[13px] text-ink-400">{d.label}</dt>
-                  <dd className="text-[14px] font-medium text-ink-900 truncate ml-4">{d.value}</dd>
+                <div key={d.label} className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="text-[12.5px] text-muted">{d.label}</dt>
+                  <dd className="truncate text-[13px] font-medium text-fg">{d.value}</dd>
                 </div>
               ))}
             </dl>
           </div>
-          <div className="mt-6 lg:mt-4 bg-white rounded-3xl shadow-apple overflow-hidden lg:border lg:border-ink-900/[0.06]">
-            {rows.map((r, i) => (
-              <Link key={r.to} to={r.to} className={`flex items-center gap-4 px-5 py-4 active:bg-ink-50 transition ${i !== rows.length - 1 ? 'border-b border-ink-100' : ''}`}>
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center bg-ink-50 ${r.color}`}>
-                  <r.icon size={16} />
-                </div>
-                <span className="flex-1 text-[15px] font-medium tracking-tight text-ink-900">{r.label}</span>
-                <ChevronRight size={16} className="text-ink-300" />
-              </Link>
-            ))}
-          </div>
-          <div className="mt-6 bg-white rounded-3xl shadow-apple overflow-hidden">
+
+          <div className="card mt-2.5 overflow-hidden p-0">
             {isAdmin && (
-              <Link to="/admin" className="flex items-center gap-4 px-5 py-4 border-b border-ink-100 active:bg-ink-50 transition">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-ink-50 text-brand-600">
-                  <Shield size={16} />
-                </div>
-                <span className="flex-1 text-[15px] font-medium tracking-tight text-ink-900">Admin Dashboard</span>
-                <ChevronRight size={16} className="text-ink-300" />
+              <Link to="/admin" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-accent"><Shield size={16} /></span>
+                <span className="flex-1 text-[14.5px] font-medium text-fg">Admin dashboard</span>
+                <ChevronRight size={16} className="text-faint" />
               </Link>
             )}
-            <button onClick={async () => { await signOut(); nav('/login', { replace: true }); }} className="w-full flex items-center gap-4 px-5 py-4 active:bg-red-50 transition text-red-500">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50">
-                <LogOut size={16} />
-              </div>
-              <span className="flex-1 text-[15px] font-medium tracking-tight text-left">Log Out</span>
+            <button
+              onClick={async () => { await signOut(); nav('/login', { replace: true }); }}
+              className="press flex w-full items-center gap-3 px-4 py-3.5 text-left text-danger"
+            >
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-danger/10"><LogOut size={16} /></span>
+              <span className="flex-1 text-[14.5px] font-medium">Log out</span>
             </button>
           </div>
         </div>
       </div>
-      {showUsernameModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-[32px] p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-extrabold text-[20px]">Shega ID</h3>
-              <button onClick={() => setShowUsernameModal(false)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center"><X size={16} /></button>
-            </div>
-            <p className="text-[13px] text-gray-500 mb-5">Your unique username allows other users to send you money instantly.</p>
-            <div className="relative mb-5">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-lg">@</span>
-              <input 
-                type="text" 
-                value={newUsername} 
-                onChange={e => setNewUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))} 
-                placeholder="username" 
-                className="w-full h-14 pl-10 pr-4 rounded-xl border border-gray-200 focus:border-[#178a49] outline-none font-bold text-[16px] bg-gray-50" 
-              />
-            </div>
-            <button disabled={savingUsername || !newUsername} onClick={handleSaveUsername} className="w-full h-12 rounded-xl bg-[#178a49] text-white font-bold disabled:opacity-50 flex items-center justify-center gap-2">
-              {savingUsername ? <Loader2 className="animate-spin" size={18} /> : 'Save Username'}
-            </button>
-          </div>
+
+      <Sheet open={showUsernameModal} onClose={() => setShowUsernameModal(false)} title="Shega ID">
+        <p className="text-[13px] leading-relaxed text-muted">
+          Your unique username lets other people send you money instantly.
+        </p>
+        <div className="relative mt-4">
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[16px] font-semibold text-faint">@</span>
+          <input
+            type="text"
+            value={newUsername}
+            onChange={(e) => setNewUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
+            placeholder="username"
+            className="inp pl-9 font-semibold"
+          />
         </div>
-      )}
-    </>
+        <button
+          disabled={savingUsername || !newUsername}
+          onClick={handleSaveUsername}
+          className="press mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[14px] font-semibold text-onbrand disabled:opacity-50"
+        >
+          {savingUsername ? <Loader2 size={16} className="animate-spin" /> : 'Save username'}
+        </button>
+      </Sheet>
+    </Screen>
   );
 }

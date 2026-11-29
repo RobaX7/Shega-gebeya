@@ -1,4 +1,5 @@
 import Header from '@/components/Header';
+import { TopBar } from '@/components/ui/Screen';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, CheckCircle2, Copy, AtSign, Phone, Send, KeyRound, Loader2, Mail, Download, RotateCcw, Package, Hash, Wallet, ShieldCheck } from 'lucide-react';
@@ -94,31 +95,28 @@ export default function OrderDetails() {
   const isDigitalOrder = items.length > 0 && items.every(it => !!productsData[it.product_id]?.file_url);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] font-outfit pb-24">
+    <div className="min-h-screen bg-canvas pb-[calc(100px+env(safe-area-inset-bottom))]">
       <Header desktopOnly />
-      
-      {/* Header */}
-      <div className="bg-white px-4 py-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
-        <div className="flex items-center gap-3">
-          <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 active:scale-95 transition">
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className="text-[18px] font-bold text-[#1d1d1f]">Order Details</h1>
-            <p className="text-[11px] text-gray-500 font-medium">#{order?.id.slice(0, 8) || 'Loading...'}</p>
-          </div>
-        </div>
-        {order && <StatusBadge status={order.status} isDigital={isDigitalOrder} />}
-      </div>
 
-      <div className="px-4 pt-6 max-w-lg mx-auto space-y-5">
+      <TopBar
+        title="Order details"
+        onBack={() => nav(-1)}
+        right={order ? <StatusBadge status={order.status} isDigital={isDigitalOrder} /> : null}
+      />
+
+      <div className="px-4 pt-4 max-w-lg mx-auto space-y-3">
+        {order && (
+          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-faint">
+            Order #{order.id.slice(0, 8).toUpperCase()}
+          </p>
+        )}
         {!order ? (
-          <div className="flex justify-center py-10"><Loader2 className="animate-spin text-[#178a49]" size={32} /></div>
+          <div className="flex justify-center py-10"><Loader2 className="animate-spin text-accent" size={32} /></div>
         ) : (
           <>
             {/* Status Banner */}
             {order.status === 'paid' && !isDigitalOrder && (
-              <div className="bg-blue-50 border border-blue-200 p-4 rounded-[20px] flex items-start gap-3">
+              <div className="bg-blue-50 border border-blue-200 p-4 rounded-tile flex items-start gap-3">
                 <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
                   <Loader2 size={16} className="text-blue-700 animate-spin" />
                 </div>
@@ -130,33 +128,33 @@ export default function OrderDetails() {
             )}
 
             {order.status === 'paid' && isDigitalOrder && (
-              <div className="bg-[#eef8f3] border border-[#178a49]/20 p-4 rounded-[20px] flex items-start gap-3">
+              <div className="bg-accent/10 border border-[#178a49]/20 p-4 rounded-tile flex items-start gap-3">
                 <div className="w-8 h-8 rounded-full bg-[#178a49] flex items-center justify-center shrink-0 shadow-sm">
                   <CheckCircle2 size={16} className="text-white" />
                 </div>
                 <div>
-                  <p className="text-[14px] font-bold text-[#0a4a26]">Order Completed</p>
-                  <p className="text-[12px] text-[#178a49] mt-0.5">Your digital files are ready to download below.</p>
+                  <p className="text-[14px] font-bold text-fg">Order Completed</p>
+                  <p className="text-[12px] text-accent mt-0.5">Your digital files are ready to download below.</p>
                 </div>
               </div>
             )}
 
             {order.status === 'completed' && (
-              <div className="bg-[#eef8f3] border border-[#178a49]/20 p-4 rounded-[20px] flex items-start gap-3">
+              <div className="bg-accent/10 border border-[#178a49]/20 p-4 rounded-tile flex items-start gap-3">
                 <div className="w-8 h-8 rounded-full bg-[#178a49] flex items-center justify-center shrink-0 shadow-sm">
                   <CheckCircle2 size={16} className="text-white" />
                 </div>
                 <div>
-                  <p className="text-[14px] font-bold text-[#0a4a26]">Order Completed</p>
-                  <p className="text-[12px] text-[#178a49] mt-0.5">{order.contact_email ? `Check ${order.contact_email} for access details.` : 'Your order has been delivered successfully.'}</p>
+                  <p className="text-[14px] font-bold text-fg">Order Completed</p>
+                  <p className="text-[12px] text-accent mt-0.5">{order.contact_email ? `Check ${order.contact_email} for access details.` : 'Your order has been delivered successfully.'}</p>
                 </div>
               </div>
             )}
 
             {/* Items Card */}
-            <div className="bg-white rounded-[24px] p-5 shadow-sm border border-gray-100">
-              <h3 className="text-[14px] font-extrabold text-[#1d1d1f] mb-4 flex items-center gap-2">
-                <Package size={16} className="text-[#178a49]" /> Items Purchased
+            <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+              <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
+                <Package size={16} className="text-accent" /> Items Purchased
               </h3>
               
               <div className="space-y-4">
@@ -167,13 +165,13 @@ export default function OrderDetails() {
                   const isArchived = product?.approval_status === 'archived';
 
                   return (
-                    <div key={it.id} className="flex flex-col gap-3 pb-4 border-b border-gray-100 last:border-0 last:pb-0">
+                    <div key={it.id} className="flex flex-col gap-3 pb-4 border-b border-hairline/[0.07] last:border-0 last:pb-0">
                       <div className="flex items-start justify-between">
                         <div>
-                          <p className="text-[14px] font-bold text-[#1d1d1f]">{it.product_name}</p>
-                          <p className="text-[12px] text-gray-500 mt-0.5">Qty: {it.quantity}</p>
+                          <p className="text-[14px] font-bold text-fg">{it.product_name}</p>
+                          <p className="text-[12px] text-muted mt-0.5">Qty: {it.quantity}</p>
                         </div>
-                        <p className="text-[15px] font-extrabold text-[#178a49]">{birr(Number(it.unit_price) * it.quantity)}</p>
+                        <p className="text-[15px] font-extrabold text-accent">{birr(Number(it.unit_price) * it.quantity)}</p>
                       </div>
 
                       {isArchived && (
@@ -186,7 +184,7 @@ export default function OrderDetails() {
                         <button
                           onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing)}
                           disabled={downloading === it.product_id}
-                          className="w-full h-11 rounded-xl bg-[#178a49] text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-[0_4px_12px_-4px_rgba(23,138,73,0.4)] active:scale-95 transition"
+                          className="w-full h-11 rounded-xl bg-accent text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 shadow-[0_4px_12px_-4px_rgba(23,138,73,0.4)] active:scale-95 transition"
                         >
                           {downloading === it.product_id ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                           {product?.disable_sharing && product.file_url.toLowerCase().endsWith('.pdf') ? 'Read Securely' : 'Download File'}
@@ -196,7 +194,7 @@ export default function OrderDetails() {
                       {isPaid && (
                         <button
                           onClick={() => setRefundItem(it)}
-                          className="w-full h-10 rounded-xl bg-red-50 text-red-600 text-[13px] font-bold flex items-center justify-center gap-2 hover:bg-red-100 transition"
+                          className="w-full h-10 rounded-xl bg-danger/10 text-danger text-[13px] font-bold flex items-center justify-center gap-2 hover:bg-red-100 transition"
                         >
                           <RotateCcw size={14} /> Request Refund
                         </button>
@@ -209,9 +207,9 @@ export default function OrderDetails() {
 
             {/* Delivery Info Card */}
             {(order.contact_email || order.contact_phone || order.contact_telegram || order.contact_account_id) && (
-              <div className="bg-white rounded-[24px] p-5 shadow-sm border border-gray-100">
-                <h3 className="text-[14px] font-extrabold text-[#1d1d1f] mb-4 flex items-center gap-2">
-                  <Mail size={16} className="text-[#178a49]" /> Delivery Information
+              <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+                <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
+                  <Mail size={16} className="text-accent" /> Delivery Information
                 </h3>
                 <div className="space-y-3">
                   {order.contact_email && <InfoRow icon={<AtSign size={14} />} label="Email" value={order.contact_email} onCopy={() => copy(order.contact_email)} />}
@@ -224,16 +222,16 @@ export default function OrderDetails() {
 
             {/* Payment Info Card */}
             {order.payment_txn_id && (
-              <div className="bg-white rounded-[24px] p-5 shadow-sm border border-gray-100">
-                <h3 className="text-[14px] font-extrabold text-[#1d1d1f] mb-4 flex items-center gap-2">
-                  <Wallet size={16} className="text-[#178a49]" /> Payment Details
+              <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+                <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
+                  <Wallet size={16} className="text-accent" /> Payment Details
                 </h3>
-                <div className="bg-gray-50 rounded-xl p-3 flex items-center justify-between">
+                <div className="bg-surface2 rounded-xl p-3 flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Transaction ID</p>
+                    <p className="text-[10px] font-bold text-muted uppercase tracking-wide">Transaction ID</p>
                     <code className="text-[12px] font-mono text-gray-800 mt-1 block break-all">{order.payment_txn_id}</code>
                   </div>
-                  <button onClick={() => copy(order.payment_txn_id)} className="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-gray-600 shrink-0 active:scale-95 transition">
+                  <button onClick={() => copy(order.payment_txn_id)} className="w-8 h-8 rounded-lg bg-surface shadow-sm flex items-center justify-center text-muted shrink-0 active:scale-95 transition">
                     <Copy size={14} />
                   </button>
                 </div>
@@ -241,12 +239,12 @@ export default function OrderDetails() {
             )}
 
             {/* Total Summary */}
-            <div className="bg-[#0a4a26] rounded-[24px] p-5 flex items-center justify-between shadow-lg">
+            <div className="bg-fg rounded-bento p-5 flex items-center justify-between shadow-lg">
               <div>
-                <p className="text-[12px] font-semibold text-white/70 uppercase tracking-wide">Total Paid</p>
-                <p className="text-[11px] text-white/50 mt-0.5">Includes all taxes</p>
+                <p className="text-[12px] font-semibold text-canvas/70 uppercase tracking-wide">Total Paid</p>
+                <p className="text-[11px] text-canvas/50 mt-0.5">Includes all taxes</p>
               </div>
-              <p className="text-[24px] font-extrabold text-white">{birr(order.total)}</p>
+              <p className="text-[24px] font-light tracking-tight text-canvas">{birr(order.total)}</p>
             </div>
           </>
         )}
@@ -255,21 +253,21 @@ export default function OrderDetails() {
       {/* Refund Modal */}
       {refundItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-[24px] p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="font-extrabold text-[18px] text-[#1d1d1f] mb-1">Request Refund</h3>
-            <p className="text-[12px] text-gray-500 mb-4">Why are you requesting a refund for <strong>{refundItem.product_name}</strong>?</p>
+          <div className="bg-surface rounded-bento p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="font-extrabold text-[18px] text-fg mb-1">Request Refund</h3>
+            <p className="text-[12px] text-muted mb-4">Why are you requesting a refund for <strong>{refundItem.product_name}</strong>?</p>
             
             <textarea 
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
               rows={3} 
-              className="w-full border border-gray-200 p-3 rounded-xl text-sm mb-4 outline-none focus:border-red-500 bg-gray-50" 
+              className="w-full border border-hairline/10 p-3 rounded-xl text-sm mb-4 outline-none focus:border-red-500 bg-surface2" 
               placeholder="File corrupted, not as described, etc..." 
             />
             
             <div className="flex gap-2">
               <button onClick={() => { setRefundItem(null); setRefundReason(''); }} className="flex-1 py-3 rounded-xl bg-gray-100 font-bold text-[14px] text-gray-700">Cancel</button>
-              <button onClick={submitRefund} disabled={isRefunding} className="flex-1 py-3 rounded-xl bg-red-600 text-white font-bold text-[14px] flex items-center justify-center gap-2 shadow-sm">
+              <button onClick={submitRefund} disabled={isRefunding} className="flex-1 py-3 rounded-xl bg-danger text-white font-bold text-[14px] flex items-center justify-center gap-2 shadow-sm">
                 {isRefunding ? <Loader2 className="animate-spin" size={16} /> : 'Submit Refund'}
               </button>
             </div>
@@ -281,7 +279,7 @@ export default function OrderDetails() {
 }
 
 function StatusBadge({ status, isDigital }: { status: string, isDigital: boolean }) {
-  const map: Record<string, string> = { pending: 'bg-ink-900/10 text-ink-700', payment_pending: 'bg-amber-100 text-amber-800', paid: 'bg-blue-100 text-blue-800', processing: 'bg-blue-100 text-blue-800', completed: 'bg-[#178a49] text-white', cancelled: 'bg-red-100 text-red-700', refunded: 'bg-blue-100 text-blue-700' };
+  const map: Record<string, string> = { pending: 'bg-ink-900/10 text-ink-700', payment_pending: 'bg-amber-100 text-amber-800', paid: 'bg-blue-100 text-blue-800', processing: 'bg-blue-100 text-blue-800', completed: 'bg-accent text-onbrand', cancelled: 'bg-red-100 text-red-700', refunded: 'bg-blue-100 text-blue-700' };
   const labels: Record<string, string> = { paid: 'ACTIVATION PENDING', processing: 'ACTIVATING' };
 
   let displayStatus = status;
@@ -301,15 +299,15 @@ function StatusBadge({ status, isDigital }: { status: string, isDigital: boolean
 
 function InfoRow({ icon, label, value, onCopy }: { icon: React.ReactNode; label: string; value: string; onCopy: () => void; }) {
   return (
-    <div className="flex items-center justify-between bg-gray-50 p-3 rounded-xl">
+    <div className="flex items-center justify-between bg-surface2 p-3 rounded-xl">
       <div className="flex items-center gap-3 min-w-0">
-        <span className="text-gray-400 shrink-0">{icon}</span>
+        <span className="text-faint shrink-0">{icon}</span>
         <div className="min-w-0">
-          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{label}</p>
+          <p className="text-[10px] font-bold text-muted uppercase tracking-wide">{label}</p>
           <p className="text-[13px] font-semibold text-gray-900 truncate mt-0.5">{value}</p>
         </div>
       </div>
-      <button onClick={onCopy} className="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-gray-600 shrink-0 active:scale-95 transition">
+      <button onClick={onCopy} className="w-8 h-8 rounded-lg bg-surface shadow-sm flex items-center justify-center text-muted shrink-0 active:scale-95 transition">
         <Copy size={14} />
       </button>
     </div>

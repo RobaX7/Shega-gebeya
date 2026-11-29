@@ -5,35 +5,35 @@ export default function About() {
   const nav = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] pb-28 font-outfit">
+    <div className="min-h-screen bg-canvas pb-28 font-outfit">
       
       {/* Header */}
-      <div className="bg-white px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
-        <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition">
+      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
+        <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition">
           <ArrowLeft size={20} />
         </button>
-        <h1 className="text-[18px] font-bold text-[#1d1d1f]">About Shega</h1>
+        <h1 className="text-[18px] font-bold text-fg">About Shega</h1>
       </div>
 
       <div className="px-5 pt-8 flex flex-col items-center max-w-md mx-auto">
         
         {/* Logo & Branding */}
         <div className="relative mb-6">
-          <div className="absolute inset-0 bg-[#178a49] blur-2xl opacity-20 rounded-full" />
-          <img src="/logo.png" alt="Shega Gebeya" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-white bg-white" />
+          <div className="absolute inset-0 bg-accent blur-2xl opacity-20 rounded-full" />
+          <img src="/logo.png" alt="Shega Gebeya" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-white bg-surface" />
         </div>
         
-        <h2 className="text-2xl font-extrabold text-[#0a4a26] tracking-tight mb-1">Shega Gebeya</h2>
-        <p className="text-[13px] font-bold text-[#178a49] bg-[#eef8f3] px-3 py-1 rounded-full mb-6">Version 1.0.0</p>
+        <h2 className="text-2xl font-extrabold text-fg tracking-tight mb-1">Shega Gebeya</h2>
+        <p className="text-[13px] font-bold text-accent bg-accent/10 px-3 py-1 rounded-full mb-6">Version 1.0.0</p>
 
         {/* Tagline */}
-        <div className="w-full bg-[#eef8f3] border border-[#178a49]/20 rounded-2xl p-5 mb-8 text-center shadow-sm">
-          <h3 className="text-xl font-extrabold text-[#178a49] mb-1">The World Is Yours.</h3>
-          <p className="text-[15px] font-bold text-[#0a4a26]">Pay in Birr.</p>
+        <div className="w-full bg-accent/10 border border-accent/20 rounded-2xl p-5 mb-8 text-center shadow-sm">
+          <h3 className="text-xl font-extrabold text-accent mb-1">The World Is Yours.</h3>
+          <p className="text-[15px] font-bold text-fg">Pay in Birr.</p>
         </div>
 
         {/* Main Text */}
-        <div className="w-full space-y-4 text-[14.5px] text-gray-600 leading-relaxed mb-8">
+        <div className="w-full space-y-4 text-[14.5px] text-muted leading-relaxed mb-8">
           <p>
             Shega Gebeya is an online marketplace designed to make international shopping easier and more accessible for Ethiopians.
           </p>
@@ -46,39 +46,39 @@ export default function About() {
         </div>
 
         {/* What Makes Us Different */}
-        <div className="w-full bg-white rounded-[24px] p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 mb-6">
-          <h3 className="font-extrabold text-[17px] text-[#1d1d1f] mb-4">What Makes Us Different?</h3>
+        <div className="w-full bg-surface rounded-bento p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-hairline/[0.07] mb-6">
+          <h3 className="font-extrabold text-[17px] text-fg mb-4">What Makes Us Different?</h3>
           
           <div className="space-y-4">
             <div className="flex gap-3">
               <span className="text-2xl shrink-0">🇪🇹</span>
               <div>
-                <h4 className="font-bold text-[14.5px] text-[#1d1d1f]">Pay in Ethiopian Birr</h4>
-                <p className="text-[13px] text-gray-500 mt-0.5">Purchase international products and subscriptions conveniently using ETB. No need to worry about accessing international payment cards.</p>
+                <h4 className="font-bold text-[14.5px] text-fg">Pay in Ethiopian Birr</h4>
+                <p className="text-[13px] text-muted mt-0.5">Purchase international products and subscriptions conveniently using ETB. No need to worry about accessing international payment cards.</p>
               </div>
             </div>
             
             <div className="flex gap-3">
               <span className="text-2xl shrink-0">🌍</span>
               <div>
-                <h4 className="font-bold text-[14.5px] text-[#1d1d1f]">Global Products, One Marketplace</h4>
-                <p className="text-[13px] text-gray-500 mt-0.5">Discover international digital products, subscriptions, and more in one convenient place.</p>
+                <h4 className="font-bold text-[14.5px] text-fg">Global Products, One Marketplace</h4>
+                <p className="text-[13px] text-muted mt-0.5">Discover international digital products, subscriptions, and more in one convenient place.</p>
               </div>
             </div>
             
             <div className="flex gap-3">
               <span className="text-2xl shrink-0">🔒</span>
               <div>
-                <h4 className="font-bold text-[14.5px] text-[#1d1d1f]">Secure & Reliable</h4>
-                <p className="text-[13px] text-gray-500 mt-0.5">We prioritize transparent transactions, reliable service, and a smooth purchasing experience.</p>
+                <h4 className="font-bold text-[14.5px] text-fg">Secure & Reliable</h4>
+                <p className="text-[13px] text-muted mt-0.5">We prioritize transparent transactions, reliable service, and a smooth purchasing experience.</p>
               </div>
             </div>
             
             <div className="flex gap-3">
               <span className="text-2xl shrink-0">⚡</span>
               <div>
-                <h4 className="font-bold text-[14.5px] text-[#1d1d1f]">Simple & Convenient</h4>
-                <p className="text-[13px] text-gray-500 mt-0.5">Browse, order, pay, and track your purchases — all from one platform.</p>
+                <h4 className="font-bold text-[14.5px] text-fg">Simple & Convenient</h4>
+                <p className="text-[13px] text-muted mt-0.5">Browse, order, pay, and track your purchases — all from one platform.</p>
               </div>
             </div>
           </div>
@@ -86,28 +86,28 @@ export default function About() {
 
         {/* Mission & Vision */}
         <div className="w-full space-y-4 mb-8">
-          <div className="bg-white rounded-[24px] p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
-            <h3 className="font-extrabold text-[17px] text-[#1d1d1f] mb-2">Our Mission</h3>
-            <p className="text-[14px] text-gray-600 leading-relaxed">
+          <div className="bg-surface rounded-bento p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-hairline/[0.07]">
+            <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Mission</h3>
+            <p className="text-[14px] text-muted leading-relaxed">
               To break down international payment barriers and make global products accessible to everyone in Ethiopia.
             </p>
           </div>
           
-          <div className="bg-white rounded-[24px] p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100">
-            <h3 className="font-extrabold text-[17px] text-[#1d1d1f] mb-2">Our Vision</h3>
-            <p className="text-[14px] text-gray-600 leading-relaxed">
+          <div className="bg-surface rounded-bento p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-hairline/[0.07]">
+            <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Vision</h3>
+            <p className="text-[14px] text-muted leading-relaxed">
               To become Ethiopia's trusted gateway to the global digital marketplace.
             </p>
           </div>
         </div>
 
         {/* Developer Card */}
-        <div className="w-full bg-white rounded-[24px] p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 mb-6 text-center">
-          <div className="w-14 h-14 bg-[#eef8f3] rounded-full flex items-center justify-center mx-auto mb-3">
-            <Code2 size={24} className="text-[#178a49]" />
+        <div className="w-full bg-surface rounded-bento p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-hairline/[0.07] mb-6 text-center">
+          <div className="w-14 h-14 bg-accent/10 rounded-full flex items-center justify-center mx-auto mb-3">
+            <Code2 size={24} className="text-accent" />
           </div>
-          <p className="text-[13px] text-gray-500 font-medium mb-1">Designed & Developed by</p>
-          <h3 className="text-xl font-extrabold text-[#1d1d1f] mb-4">Robel</h3>
+          <p className="text-[13px] text-muted font-medium mb-1">Designed & Developed by</p>
+          <h3 className="text-xl font-extrabold text-fg mb-4">Robel</h3>
           
           <a 
             href="https://t.me/Robax7" 
@@ -119,7 +119,7 @@ export default function About() {
           </a>
         </div>
 
-        <div className="mt-2 flex items-center gap-1.5 text-[12px] text-gray-400 font-medium">
+        <div className="mt-2 flex items-center gap-1.5 text-[12px] text-faint font-medium">
           Made with <Heart size={14} className="text-red-500 fill-red-500" /> in Ethiopia
         </div>
 

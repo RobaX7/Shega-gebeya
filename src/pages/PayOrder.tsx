@@ -125,7 +125,7 @@ export default function PayOrder() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen bg-surface flex items-center justify-center">
         <div className="w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -143,7 +143,7 @@ export default function PayOrder() {
 
   if (paid) {
     return (
-      <div className="min-h-screen bg-white px-4 pt-16">
+      <div className="min-h-screen bg-surface px-4 pt-16">
         <div className="max-w-sm mx-auto text-center">
           <div className="w-20 h-20 rounded-3xl bg-brand-50 text-brand-700 flex items-center justify-center mx-auto">
             <CheckCircle2 size={40} />
@@ -170,9 +170,9 @@ export default function PayOrder() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-surface">
       <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-white/95 backdrop-blur z-20 safe-top">
+      <header className="sticky lg:static top-0 bg-surface/95 backdrop-blur z-20 safe-top">
         <div className="px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
           <button
             onClick={() => nav(-1)}
@@ -485,7 +485,7 @@ function CopyRow({
       </div>
       <button
         onClick={onCopy}
-        className="shrink-0 w-9 h-9 rounded-xl bg-white flex items-center justify-center active:scale-95 transition"
+        className="shrink-0 w-9 h-9 rounded-xl bg-surface flex items-center justify-center active:scale-95 transition"
       >
         {copied ? <Check size={14} className="text-brand-600" /> : <Copy size={14} />}
       </button>
