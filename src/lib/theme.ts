@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+const KEY = 'sg_theme';
+const MQ = '(prefers-color-scheme: dark)';
+
+export function readThemeChoice(): ThemeChoice {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch { /* storage blocked */ }
+  return 'system';
+}
+
+export function systemTheme(): 'light' | 'dark' {
+  return typeof window !== 'undefined' && window.matchMedia?.(MQ).matches ? 'dark' : 'light';
+}
+
+export function resolvedTheme(choice: ThemeChoice): 'light' | 'dark' {
+  return choice === 'system' ? systemTheme() : choice;
+}
+
+/** Writes the theme onto <html data-theme> plus the native chrome colour. */
+export function applyTheme(choice: ThemeChoice) {
+  const resolved = resolvedTheme(choice);
+  const root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.style.colorScheme = resolved;
+
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0b0b0c' : '#f6f5f2');
+
+  window.dispatchEvent(new CustomEvent('sg-theme-change', { detail: resolved }));
+}
+
+export function initTheme() {
+  applyTheme(readThemeChoice());
+}
+
+/** Theme state + setter, synced with the system setting while on "system". */
+export function useTheme() {
+  const [choice, setChoice] = useState<ThemeChoice>(readThemeChoice);
+  const [resolved, setResolved] = useState<'light' | 'dark'>(() => resolvedTheme(readThemeChoice()));
+
+  useEffect(() => {
+    applyTheme(choice);
+    setResolved(resolvedTheme(choice));
+    try { localStorage.setItem(KEY, choice); } catch { /* ignore */ }
+  }, [choice]);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.(MQ);
+    if (!mq) return;
+    const onChange = () => {
+      if (readThemeChoice() !== 'system') return;
+      applyTheme('system');
+      setResolved(systemTheme());
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return { choice, resolved, setTheme: setChoice };
+}

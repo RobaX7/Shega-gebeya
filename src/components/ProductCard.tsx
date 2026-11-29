@@ -1,12 +1,18 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Heart } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Product } from '@/lib/types';
-import { birr, discountPct } from '@/lib/utils';
+import { birr, discountPct, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
-import { useEffect, useState } from 'react';
+import { Price } from '@/components/ui/Price';
+import Skeleton from '@/components/ui/Skeleton';
 
+/**
+ * Product tile: soft card, immersive image, two-line title, price, one action.
+ * All favourite / buy / SMM logic is unchanged.
+ */
 export default function ProductCard({
   product,
   onFavChange,
@@ -19,19 +25,13 @@ export default function ProductCard({
   const { user } = useAuth();
   const nav = useNavigate();
   const [fav, setFav] = useState(!!initialFav);
+  const [loaded, setLoaded] = useState(false);
+  const [popping, setPopping] = useState(false);
 
   const isSmm = !!product.smm_service_id;
-  // Desktop only: titles without emoji (they render as empty boxes on Windows)
   const cleanName = product.name.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
-  const tags: { t: string; c: string }[] = [];
-  if (product.validity_days) tags.push({ t: `${product.validity_days} days`, c: 'bg-blue-50 text-blue-700' });
-  if (product.brand) tags.push({ t: product.brand, c: 'bg-purple-50 text-purple-700' });
-  if (isSmm) tags.push({ t: 'Boost', c: 'bg-amber-50 text-amber-700' });
-  if (product.stock > 0 && product.stock <= 5) tags.push({ t: `${product.stock} left`, c: 'bg-rose-50 text-rose-700' });
-  const off = discountPct(
-    Number(product.price),
-    product.compare_at_price ? Number(product.compare_at_price) : null
-  );
+  const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
+  const lowStock = product.stock > 0 && product.stock <= 5;
 
   useEffect(() => {
     if (initialFav !== undefined) return;
@@ -49,6 +49,8 @@ export default function ProductCard({
     e.preventDefault();
     e.stopPropagation();
     if (!user) { requireLogin(); return; }
+    setPopping(true);
+    setTimeout(() => setPopping(false), 340);
     if (fav) {
       await supabase.from('favorites').delete().eq('user_id', user.id).eq('product_id', product.id);
       setFav(false);
@@ -62,96 +64,81 @@ export default function ProductCard({
   const handleAction = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-
     if (product.stock <= 0) return;
-    // SMM needs a target link first, so those open the product page.
-    if (isSmm) {
-      nav(`/product/${product.id}`);
-      return;
-    }
+    if (isSmm) { nav(`/product/${product.id}`); return; }
     if (!user) { requireLogin(); return; }
     nav(`/checkout?product=${product.id}`);
   };
 
   return (
-    // Added h-full and flex flex-col for uniform heights
-    <div className="h-full flex flex-col bg-white rounded-3xl overflow-hidden shadow-apple transition-all duration-300 lg:rounded-2xl lg:border lg:border-ink-900/[0.06] lg:hover:-translate-y-1 lg:hover:shadow-apple-lg">
-      <Link to={`/product/${product.id}`} className="block active:opacity-90 shrink-0">
-        <div className="relative aspect-square lg:aspect-[5/4] bg-ink-50">
+    <div className="press relative flex h-full flex-col overflow-hidden rounded-bento bg-surface shadow-soft">
+      <Link to={`/product/${product.id}`} className="block shrink-0" aria-label={cleanName}>
+        <div className="relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile bg-surface2">
+          {!loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
           {product.thumbnail ? (
             <img
               src={product.thumbnail}
-              alt={product.name}
+              alt={cleanName}
               loading="lazy"
-              className="w-full h-full object-cover"
+              decoding="async"
+              onLoad={() => setLoaded(true)}
+              onError={() => setLoaded(true)}
+              className={cn(
+                'h-full w-full object-cover transition-opacity duration-500',
+                loaded ? 'opacity-100' : 'opacity-0'
+              )}
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-ink-300 text-xs">
-              No image
-            </div>
+            <div className="grid h-full w-full place-items-center text-[11px] text-faint">No image</div>
           )}
 
           {off > 0 && (
-            <span className="absolute top-3 left-3 bg-ink-900 lg:bg-red-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
-              {off}% OFF
+            <span className="absolute left-2 top-2 rounded-full bg-fg/90 px-2 py-0.5 text-[10px] font-semibold text-canvas">
+              −{off}%
             </span>
           )}
 
           <button
             onClick={toggleFav}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/80 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-90 transition"
-            aria-label="Favorite"
+            aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-surface/85 text-fg backdrop-blur-md"
           >
             <Heart
-              size={15}
-              className={fav ? 'fill-red-500 text-red-500' : 'text-ink-400'}
+              size={16}
+              className={cn(fav ? 'fill-danger text-danger' : 'text-muted', popping && 'heart-pop')}
             />
           </button>
 
           {product.stock <= 0 && (
-            <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center">
-              <span className="text-ink-900 bg-white px-3 py-1.5 rounded-full text-[11px] font-bold shadow-sm">
-                Sold Out
+            <div className="absolute inset-0 grid place-items-center bg-canvas/60 backdrop-blur-[2px]">
+              <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-fg shadow-soft">
+                Sold out
               </span>
             </div>
           )}
         </div>
       </Link>
 
-      {/* flex-1 pushes the button to the bottom */}
-      <div className="p-3.5 flex flex-col flex-1">
+      <div className="flex flex-1 flex-col p-3 pt-2.5">
         <Link to={`/product/${product.id}`} className="flex-1">
-          <h3 className="text-[13px] font-semibold text-ink-900 line-clamp-2 leading-tight tracking-tight h-9 lg:text-[14px] lg:h-10 lg:leading-snug">
-            <span className="lg:hidden">{product.name}</span>
-            <span className="hidden lg:inline">{cleanName}</span>
+          <h3 className="line-clamp-2 min-h-[34px] text-[13.5px] font-medium leading-[1.25] tracking-tight text-fg">
+            {cleanName}
           </h3>
-
-          <div className="hidden lg:flex mt-2 gap-1.5 h-5 overflow-hidden">
-            {tags.slice(0, 2).map((t) => (
-              <span key={t.t} className={`px-2 h-5 rounded-md ${t.c} text-[11px] font-semibold flex items-center whitespace-nowrap`}>
-                {t.t}
-              </span>
-            ))}
-          </div>
-          
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-[16px] lg:text-[19px] font-bold text-brand-600 tracking-tight">
-              {birr(product.price)}
-            </span>
-            {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
-              <span className="text-[11px] text-ink-300 line-through font-medium">
-                {birr(product.compare_at_price)}
-              </span>
-            )}
+          <p className="mt-1 truncate text-[11px] text-muted">
+            {lowStock ? <span className="font-medium text-warn">Only {product.stock} left</span>
+              : product.brand || (isSmm ? 'Instant delivery' : 'Digital delivery')}
+          </p>
+          <div className="mt-1.5">
+            <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="sm" />
           </div>
         </Link>
 
         <button
           disabled={product.stock <= 0}
           onClick={handleAction}
-          className="mt-3 w-full h-9 lg:h-10 rounded-full bg-ink-900 lg:hover:bg-ink-500 text-white text-[12px] lg:text-[13px] font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition disabled:opacity-40"
+          className="press mt-2.5 h-9 w-full rounded-full bg-surface2 text-[12px] font-semibold text-fg disabled:opacity-40"
         >
-          Buy Now
+          {product.stock <= 0 ? 'Sold out' : `Buy · ${birr(product.price)}`}
         </button>
       </div>
     </div>

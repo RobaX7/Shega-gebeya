@@ -8,33 +8,65 @@ export default {
         lg: { raw: '(min-width: 1024px), (hover: hover) and (pointer: fine) and (min-width: 800px)' }
       },
       colors: {
+        // ---- Design tokens (see src/index.css for the light/dark values) ----
+        canvas: 'rgb(var(--canvas) / <alpha-value>)',
+        surface: 'rgb(var(--surface) / <alpha-value>)',
+        surface2: 'rgb(var(--surface-2) / <alpha-value>)',
+        surface3: 'rgb(var(--surface-3) / <alpha-value>)',
+        fg: 'rgb(var(--fg) / <alpha-value>)',
+        muted: 'rgb(var(--muted) / <alpha-value>)',
+        faint: 'rgb(var(--faint) / <alpha-value>)',
+        hairline: 'rgb(var(--line) / <alpha-value>)',
+        accent: 'rgb(var(--brand) / <alpha-value>)',
+        onbrand: 'rgb(var(--on-brand) / <alpha-value>)',
+        tint: 'rgb(var(--brand) / <alpha-value>)',
+        ok: 'rgb(var(--success) / <alpha-value>)',
+        warn: 'rgb(var(--warning) / <alpha-value>)',
+        danger: 'rgb(var(--danger) / <alpha-value>)',
+
+        // ---- Legacy scales (kept so untouched admin screens still compile) ----
         brand: {
           50:  '#eef8f3', 100: '#d6efe2', 200: '#b3e5c6', 300: '#7fd0a1',
           400: '#47b57a', 500: '#1f9d55', 600: '#178a49', 700: '#0f7038',
           800: '#0b5828', 900: '#0a4a26'
         },
         ink: {
-          50:  '#f5f5f7', /* Apple's off-white background */
-          100: '#e8e8ed',
-          200: '#d2d2d7',
-          300: '#86868b',
-          400: '#6e6e73',
-          500: '#424245',
-          600: '#1d1d1f', /* Apple's main text color */
-          900: '#000000'
+          50:  '#f6f5f2',
+          100: '#ecebe6',
+          200: '#dedcd5',
+          300: '#9a9aa1',
+          400: '#6b6b72',
+          500: '#4a4a50',
+          600: '#2a2a2e',
+          700: '#1b1b1e',
+          900: '#111113'
         }
       },
+      borderRadius: {
+        tile: '20px',
+        bento: '28px',
+        hero: '34px'
+      },
       fontFamily: {
-        sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'system-ui', 'sans-serif']
+        sans: [
+          '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Inter',
+          'Noto Sans Ethiopic', 'system-ui', 'sans-serif'
+        ]
       },
       boxShadow: {
+        soft: '0 1px 2px rgba(17,17,19,0.04), 0 10px 30px -18px rgba(17,17,19,0.25)',
+        lift: '0 2px 6px rgba(17,17,19,0.05), 0 24px 48px -28px rgba(17,17,19,0.35)',
+        float: '0 16px 44px -18px rgba(17,17,19,0.35)',
         'apple': '0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02)',
-        'apple-lg': '0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)',
-        'float': '0 8px 24px rgba(0, 0, 0, 0.06)'
+        'apple-lg': '0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)'
       },
       letterSpacing: {
         'tight': '-0.02em',
-        'tighter': '-0.04em'
+        'tighter': '-0.035em'
+      },
+      transitionTimingFunction: {
+        spring: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        ios: 'cubic-bezier(0.32, 0.72, 0, 1)'
       }
     }
   },

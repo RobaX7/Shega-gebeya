@@ -103,8 +103,8 @@ export default function App() {
       {user && <NotificationBridge />}
       <LoginRequiredBridge />
       <BackButtonHandler />
-      <div className="min-h-screen w-full bg-ink-50 lg:bg-[#eef5f0] relative">
-        <div className={isAdminRoute ? '' : 'lg:max-w-[1280px] lg:mx-auto lg:px-4'}>
+      <div className="relative min-h-screen w-full bg-canvas text-fg">
+        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px]'}>
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />

@@ -2,69 +2,189 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   Gebeya design tokens — the single source of colour truth.
+   Components only use these tokens (canvas/surface/fg/muted/...),
+   never hardcoded hexes. Light and dark share the same class names.
+   ============================================================ */
 @layer base {
-  html, body, #root { height: 100%; }
-  body {
-    -webkit-tap-highlight-color: transparent;
-    font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
-    background: #f5f5f7; /* Apple off-white */
-    color: #1d1d1f;
+  :root {
+    --canvas: 246 245 242;      /* warm off-white, not pure white */
+    --surface: 255 255 255;     /* cards */
+    --surface-2: 240 239 234;   /* inset rows, chips */
+    --surface-3: 231 230 224;   /* pressed / tracks */
+    --fg: 17 17 19;             /* ink */
+    --muted: 107 107 114;       /* secondary text */
+    --faint: 154 154 161;       /* tertiary text, icons */
+    --line: 17 17 19;           /* used with /[0.06] alpha */
+    --brand: 20 122 68;         /* Gebeya green, slightly desaturated */
+    --on-brand: 255 255 255;    /* text/icon colour on the brand fill */
+    --success: 22 128 82;
+    --warning: 176 118 20;
+    --danger: 190 60 60;
+    --tint: var(--brand);
+    color-scheme: light;
   }
+
+  [data-theme='dark'] {
+    --canvas: 11 11 12;
+    --surface: 20 20 22;
+    --surface-2: 28 28 31;
+    --surface-3: 38 38 42;
+    --fg: 245 245 247;
+    --muted: 160 160 168;
+    --faint: 110 110 118;
+    --line: 255 255 255;
+    --brand: 62 190 122;
+    --on-brand: 6 20 13;
+    --success: 76 196 132;
+    --warning: 226 170 74;
+    --danger: 236 116 116;
+    color-scheme: dark;
+  }
+
+  html, body, #root { height: 100%; }
+
+  body {
+    margin: 0;
+    background: rgb(var(--canvas));
+    color: rgb(var(--fg));
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Noto Sans Ethiopic', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior-y: none;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
   * { -webkit-font-smoothing: antialiased; }
+
+  /* Chrome should not be selectable like content */
+  button, a, input, label, select { -webkit-user-select: none; user-select: none; }
+  input, textarea { -webkit-user-select: auto; user-select: auto; }
+
+  h1, h2, h3 { letter-spacing: -0.025em; }
+
+  ::selection { background: rgb(var(--brand) / 0.2); }
 }
 
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  /* Safe areas (notch / Dynamic Island / home indicator / Android gesture bar) */
   .safe-top { padding-top: env(safe-area-inset-top); }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .pt-safe { padding-top: max(env(safe-area-inset-top), 0.5rem); }
+  .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+  .mb-safe { margin-bottom: env(safe-area-inset-bottom); }
+  .nav-space { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 }
 
-@keyframes sheet-in { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-.sheet-in { animation: sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
-.fade-in { animation: fade-in 0.16s ease-out; }
+/* ---------- Surfaces ---------- */
+.card {
+  background: rgb(var(--surface));
+  border-radius: 24px;
+  box-shadow: 0 1px 2px rgb(var(--line) / 0.04), 0 10px 30px -20px rgb(var(--line) / 0.28);
+}
+[data-theme='dark'] .card {
+  border: 1px solid rgb(var(--line) / 0.06);
+  box-shadow: none;
+}
+.card-flat {
+  background: rgb(var(--surface-2));
+  border-radius: 20px;
+}
+.hairline { background: rgb(var(--line) / 0.07); }
 
-/* ---------- Landing page motion ---------- */
-@keyframes marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
-.animate-marquee { animation: marquee 34s linear infinite; }
+/* Press feedback: transform only, never layout */
+.press {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, background-color 180ms ease;
+  touch-action: manipulation;
+}
+.press:active { transform: scale(0.97); }
+
+/* Frosted chrome with a solid fallback for low-end Android webviews */
+.glass {
+  background: rgb(var(--surface) / 0.82);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+.glass-strong {
+  background: rgb(var(--surface) / 0.94);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+}
+.glass-ink {
+  background: rgb(20 20 22 / 0.42);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+@supports not ((-webkit-backdrop-filter: blur(8px)) or (backdrop-filter: blur(8px))) {
+  .glass { background: rgb(var(--surface) / 0.97); }
+  .glass-strong { background: rgb(var(--surface)); }
+  .glass-ink { background: rgb(20 20 22 / 0.75); }
+}
+
+/* ---------- Motion ---------- */
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes heart-pop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.sheet-in { animation: sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.fade-in { animation: fade-in 200ms ease-out; }
+.pop-in { animation: pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.heart-pop { animation: heart-pop 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+
 @media (prefers-reduced-motion: reduce) {
+  .press, .sheet-in, .fade-in, .pop-in, .heart-pop { animation: none !important; transition: none !important; }
   .animate-marquee { animation: none; }
 }
 
-/* Lenis smooth scroll (only active while the landing page is mounted) */
+/* ---------- Legacy landing motion (still referenced by Marquee) ---------- */
+@keyframes marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.animate-marquee { animation: marquee 34s linear infinite; }
+
+/* Lenis smooth scroll (desktop pointer devices only) */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 .lenis.lenis-stopped { overflow: hidden; }
 
+/* ---------- Loading ---------- */
 .skeleton {
-  background: linear-gradient(90deg, #f5f5f7 0%, #ffffff 50%, #f5f5f7 100%);
+  background: linear-gradient(90deg, rgb(var(--surface-2)) 0%, rgb(var(--surface-3)) 45%, rgb(var(--surface-2)) 100%);
   background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  animation: shimmer 1.4s ease-in-out infinite;
 }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
+/* ---------- Form controls ---------- */
 .inp {
   width: 100%;
-  padding: 0.85rem 1rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(0,0,0,0.05);
-  background: #ffffff;
-  font-size: 0.9375rem;
+  height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid rgb(var(--line) / 0.08);
+  background: rgb(var(--surface));
+  color: rgb(var(--fg));
+  font-size: 15px;
   outline: none;
-  box-shadow: inset 0 1px 2px rgba(0,0,0,0.02);
-  transition: all 0.2s;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
+.inp::placeholder { color: rgb(var(--faint)); }
 .inp:focus {
-  border-color: #1f9d55;
-  box-shadow: 0 0 0 4px rgba(31, 157, 85, 0.15);
+  border-color: rgb(var(--brand) / 0.55);
+  box-shadow: 0 0 0 4px rgb(var(--brand) / 0.12);
 }
 
-/* ---------- Desktop only (>=1024px). Phones are untouched. ---------- */
+/* ---------- Desktop only niceties (phones untouched) ---------- */
 @media (min-width: 1024px) {
   .product-grid.grid {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 18px;
   }
 }

@@ -1,0 +1,80 @@
+import { Minus, Plus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { birr } from '@/lib/utils';
+
+/** Big price with small superscript cents: 1,299⁰⁰ ETB */
+export function Price({
+  amount, compareAt, size = 'md', className
+}: {
+  amount: number;
+  compareAt?: number | null;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
+  const fixed = Number(amount || 0).toFixed(2);
+  const [whole, cents] = fixed.split('.');
+  const grouped = Number(whole).toLocaleString('en-US');
+  const text = size === 'lg' ? 'text-[34px]' : size === 'sm' ? 'text-[17px]' : 'text-[26px]';
+
+  return (
+    <span className={cn('inline-flex items-baseline gap-1.5', className)}>
+      <span className={cn('tnum font-light leading-none tracking-tighter text-fg', text)}>
+        <span className="mr-1 align-super text-[0.42em] font-medium tracking-normal text-muted">ETB</span>
+        {grouped}
+        <sup className="ml-[1px] align-super text-[0.42em] font-medium text-muted">{cents}</sup>
+      </span>
+      {compareAt && compareAt > amount ? (
+        <span className="text-[12px] font-medium text-faint line-through">{birr(compareAt)}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Rounded − 1 + pill. */
+export function QtyStepper({
+  value, onChange, min = 1, max = 9999, step = 1, className
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  className?: string;
+}) {
+  const clamp = (v: number) => Math.min(max, Math.max(min, v));
+  return (
+    <div className={cn('inline-flex items-center gap-1 rounded-full bg-surface2 p-1', className)}>
+      <button
+        type="button"
+        aria-label="Decrease quantity"
+        onClick={() => onChange(clamp(value - step))}
+        className="press grid h-9 w-9 place-items-center rounded-full bg-surface text-fg shadow-soft disabled:opacity-40"
+        disabled={value <= min}
+      >
+        <Minus size={15} strokeWidth={2.4} />
+      </button>
+      <input
+        type="number"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          const v = parseInt(e.target.value, 10);
+          if (!Number.isNaN(v)) onChange(clamp(v));
+        }}
+        className="tnum w-12 bg-transparent text-center text-[15px] font-semibold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+      />
+      <button
+        type="button"
+        aria-label="Increase quantity"
+        onClick={() => onChange(clamp(value + step))}
+        className="press grid h-9 w-9 place-items-center rounded-full bg-surface text-fg shadow-soft disabled:opacity-40"
+        disabled={value >= max}
+      >
+        <Plus size={15} strokeWidth={2.4} />
+      </button>
+    </div>
+  );
+}
+
+export default Price;

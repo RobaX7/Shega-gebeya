@@ -8,13 +8,24 @@ import './index.css';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
+import { initTheme } from './lib/theme';
+
+// Paint the saved/system theme before the first render.
+initTheme();
 
 // Configure native status bar
 if (Capacitor.isNativePlatform()) {
   // Draw the webview behind the status bar and nav bar
   StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
-  // Make the icons dark (since our header background is light/cream)
-  StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+
+  // Status bar icons follow the theme: dark icons on the light canvas, light icons on the dark one.
+  const syncStatusBar = (theme: 'light' | 'dark') => {
+    StatusBar.setStyle({ style: theme === 'dark' ? Style.Light : Style.Dark }).catch(() => {});
+  };
+  syncStatusBar((document.documentElement.dataset.theme as 'light' | 'dark') || 'light');
+  window.addEventListener('sg-theme-change', (e) => {
+    syncStatusBar(((e as CustomEvent).detail as 'light' | 'dark') || 'light');
+  });
 }
 
 if ('serviceWorker' in navigator) {

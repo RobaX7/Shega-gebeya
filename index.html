@@ -34,7 +34,20 @@
     <meta property="og:url" content="https://shegagebeya.com/" />
 
     <!-- Theme -->
-    <meta name="theme-color" content="#faf4e8" />
+    <meta name="theme-color" content="#f6f5f2" />
+    <script>
+      // Applied before first paint so there is no light/dark flash.
+      (function () {
+        try {
+          var choice = localStorage.getItem('sg_theme') || 'system';
+          var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#0b0b0c' : '#f6f5f2');
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- PWA -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -81,7 +94,7 @@
 
   </head>
 
-  <body class="bg-white text-ink-900 antialiased overscroll-none">
+  <body class="bg-canvas text-fg antialiased overscroll-none">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as UserIcon } from 'lucide-react';
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { initials } from '@/lib/utils';
+import { initials, cn } from '@/lib/utils';
+import { useScrolled } from '@/components/ui/Screen';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
-  { to: '/categories', label: 'Categories', icon: LayoutGrid },
-  { to: '/my-products', label: 'My Products', icon: Package },
-  { to: '/profile', label: 'Profile', icon: UserIcon }
+  { to: '/categories', label: 'Browse', icon: LayoutGrid },
+  { to: '/my-products', label: 'Library', icon: Package },
+  { to: '/profile', label: 'You', icon: UserIcon }
 ];
 
 const HIDE_KEY = 'shega_balance_hidden';
@@ -18,15 +19,20 @@ function readHidden(): boolean {
   try { return localStorage.getItem(HIDE_KEY) === '1'; } catch { return false; }
 }
 
-export default function Header({ showSearch = false, desktopOnly = false }: { showSearch?: boolean; desktopOnly?: boolean }) {
+/**
+ * Frosted app header. At the top of a screen it is transparent and shows the
+ * brand; once you scroll it turns into a blurred bar with a compact search.
+ * No expand/collapse of its own height, so scrolling never reflows the page.
+ */
+export default function Header({
+  showSearch = false, desktopOnly = false
+}: { showSearch?: boolean; desktopOnly?: boolean }) {
   const { profile, user } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
   const [hidden, setHidden] = useState<boolean>(readHidden);
   const [unread, setUnread] = useState(0);
-  const [isScrolled, setIsScrolled] = useState(false);
-  
-  const isLocked = useRef(false);
+  const scrolled = useScrolled(20);
 
   // Apple-style sliding indicator for the desktop nav
   const navRef = useRef<HTMLElement>(null);
@@ -34,18 +40,19 @@ export default function Header({ showSearch = false, desktopOnly = false }: { sh
   const activeTo = DESKTOP_LINKS.find((l) =>
     l.to === '/' ? location.pathname === '/' : location.pathname.startsWith(l.to)
   )?.to;
+
   const measure = useCallback(() => {
-    const nav = navRef.current;
-    const el = activeTo ? nav?.querySelector<HTMLElement>(`[data-to="${activeTo}"]`) : null;
+    const el = activeTo ? navRef.current?.querySelector<HTMLElement>(`[data-to="${activeTo}"]`) : null;
     if (!el || el.offsetWidth === 0) { setInd(null); return; }
     setInd({ left: el.offsetLeft, width: el.offsetWidth });
   }, [activeTo]);
+
   useLayoutEffect(() => { measure(); }, [measure]);
   useEffect(() => {
-    const nav = navRef.current;
-    if (!nav || typeof ResizeObserver === 'undefined') return;
+    const el = navRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => measure());
-    ro.observe(nav);
+    ro.observe(el);
     return () => ro.disconnect();
   }, [measure]);
 
@@ -58,7 +65,11 @@ export default function Header({ showSearch = false, desktopOnly = false }: { sh
   useEffect(() => {
     if (!user) return;
     const load = async () => {
-      const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('read', false);
+      const { count } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('read', false);
       setUnread(count ?? 0);
     };
     load();
@@ -66,171 +77,116 @@ export default function Header({ showSearch = false, desktopOnly = false }: { sh
     return () => window.removeEventListener('notifications-change', load);
   }, [user]);
 
-  useEffect(() => {
-    let lastScrollY = window.scrollY;
-    let ticking = false;
-
-    const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = window.scrollY;
-
-          if (currentScrollY < 50) {
-            if (isScrolled) setIsScrolled(false);
-            lastScrollY = currentScrollY;
-            ticking = false;
-            return;
-          }
-
-          if (isLocked.current) {
-            lastScrollY = currentScrollY;
-            ticking = false;
-            return;
-          }
-
-          const diff = currentScrollY - lastScrollY;
-
-          if (Math.abs(diff) > 30) {
-            if (diff > 0 && !isScrolled) {
-              setIsScrolled(true);
-              isLocked.current = true;
-              setTimeout(() => { isLocked.current = false; }, 350); 
-            } else if (diff < 0 && isScrolled) {
-              setIsScrolled(false);
-              isLocked.current = true;
-              setTimeout(() => { isLocked.current = false; }, 350); 
-            }
-            lastScrollY = currentScrollY;
-          }
-          
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [isScrolled]);
-
   return (
-    // 1. REMOVED backdrop-blur. Replaced with solid #f5f5f7 (ink-50)
-    <div className={`sticky top-0 z-30 bg-ink-50 lg:bg-[#eef5f0] safe-top rounded-b-[32px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] ${desktopOnly ? 'hidden lg:block' : ''}`}>
-      
-      <div className="px-3 pt-3 pb-2">
-        <div className="bg-[radial-gradient(circle_at_88%_22%,rgba(255,255,255,0.16),transparent_42%),linear-gradient(135deg,#3f9b63_0%,#1c854a_48%,#2e8f56_100%)] lg:bg-none lg:bg-brand-500 rounded-[28px] shadow-apple-lg overflow-hidden">
-          
-          <div className="px-4 py-3 flex items-center justify-between gap-2 lg:gap-5 lg:px-6">
-            <Link to="/" className="flex items-center gap-2.5 active:scale-[0.98] transition min-w-0">
-              <img src="/logo-v2.png" alt="Shega" className="w-11 h-11 rounded-[14px] bg-white p-1 object-contain shadow-sm lg:w-9 lg:h-9 lg:rounded-xl lg:bg-transparent lg:p-0 lg:object-cover lg:shadow-none lg:ring-2 lg:ring-white/20 shrink-0" />
-              <span className="font-semibold text-[20px] lg:font-bold lg:text-[16px] tracking-tight text-white truncate lg:hidden xl:inline">Shega Gebeya</span>
-            </Link>
+    <header
+      className={cn(
+        'pt-safe sticky top-0 z-30 transition-colors duration-300',
+        scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
+        desktopOnly && 'hidden lg:block'
+      )}
+    >
+      <div className="flex h-14 items-center gap-2.5 px-4 lg:h-16 lg:px-6">
+        <Link to="/" className="press flex min-w-0 items-center gap-2" aria-label="Shega Gebeya home">
+          <img
+            src="/logo-v2.png"
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-[10px] object-contain lg:h-9 lg:w-9 lg:rounded-xl"
+          />
+          <span className="truncate text-[17px] font-semibold tracking-tight text-fg">Gebeya</span>
+        </Link>
 
-            {/* Desktop only: search */}
-            <button onClick={() => nav('/search')} className="hidden lg:flex flex-1 min-w-0 max-w-sm h-10 items-center gap-2.5 px-4 rounded-full bg-white text-ink-400 text-[13px] hover:bg-ink-50 transition shadow-sm">
-              <Search size={16} className="shrink-0" />
-              <span className="truncate">Search products…</span>
-            </button>
+        {/* Desktop search + nav */}
+        <button
+          onClick={() => nav('/search')}
+          className="press ml-4 hidden h-10 max-w-[280px] flex-1 items-center gap-2 rounded-full bg-surface2 px-4 text-[13px] text-faint lg:flex"
+        >
+          <Search size={15} />
+          Search products
+        </button>
 
-            {/* Desktop only: navigation (segmented control, sliding indicator) */}
-            <nav
-              ref={navRef}
-              className="hidden lg:flex relative items-center ml-auto p-1 rounded-full bg-black/15 ring-1 ring-inset ring-white/10 backdrop-blur"
-            >
-              {ind && (
-                <span
-                  aria-hidden
-                  className="absolute top-1 bottom-1 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-                  style={{ left: ind.left, width: ind.width }}
-                />
+        <nav ref={navRef} className="relative ml-auto hidden items-center gap-0.5 rounded-full bg-surface2/70 p-1 lg:flex">
+          {ind && (
+            <span
+              aria-hidden
+              className="absolute bottom-1 top-1 rounded-full bg-surface shadow-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+              style={{ left: ind.left, width: ind.width }}
+            />
+          )}
+          {DESKTOP_LINKS.map((l) => (
+            <NavLink
+              key={l.to}
+              to={l.to}
+              data-to={l.to}
+              className={cn(
+                'relative z-10 flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+                l.to === activeTo ? 'text-fg' : 'text-muted hover:text-fg'
               )}
-              {DESKTOP_LINKS.map((l) => {
-                const active = l.to === activeTo;
-                return (
-                  <NavLink
-                    key={l.to}
-                    to={l.to}
-                    data-to={l.to}
-                    className={`relative z-10 px-3 min-[1000px]:px-3.5 h-9 flex items-center gap-1.5 rounded-full text-[14px] font-semibold whitespace-nowrap transition-colors duration-200 ${active ? 'text-ink-900' : 'text-white/90 hover:text-white'}`}
-                  >
-                    <l.icon size={16} strokeWidth={2.3} className="hidden xl:block" />
-                    {l.label}
-                  </NavLink>
-                );
-              })}
-            </nav>
+            >
+              {l.label}
+            </NavLink>
+          ))}
+        </nav>
 
-            {!user ? (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => requireLogin()}
-                  className="h-10 px-4 lg:h-9 lg:px-5 rounded-full bg-white text-brand-700 text-[15px] lg:text-[13px] font-semibold lg:font-bold inline-flex items-center gap-2 active:scale-95 hover:shadow-md transition shadow-sm"
-                >
-                  <UserIcon size={20} strokeWidth={2} className="lg:hidden" />
-                  Sign in
-                </button>
-              </div>
-            ) : (
-            <div className="flex items-center gap-2 shrink-0">
-              <button onClick={() => nav('/wallet')} className="h-8 pl-1 pr-3 rounded-full bg-white text-brand-700 text-[12px] font-bold flex items-center gap-1.5 active:scale-95 transition shadow-sm">
-                <span className="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center">
-                  <Wallet size={12} strokeWidth={2.5} />
+        {showSearch && (
+          <button
+            onClick={() => nav('/search')}
+            aria-label="Search"
+            className="press ml-auto grid h-10 w-10 place-items-center rounded-full bg-surface2 text-fg lg:hidden"
+          >
+            <Search size={18} />
+          </button>
+        )}
+
+        <div className={cn('flex shrink-0 items-center gap-2', !showSearch && 'ml-auto lg:ml-0')}>
+          {!user ? (
+            <button
+              onClick={() => requireLogin()}
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-[13px] font-semibold text-canvas"
+            >
+              <UserIcon size={16} />
+              Sign in
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => nav('/wallet')}
+                className="press inline-flex h-10 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3.5 text-[12px] font-semibold text-fg"
+              >
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-accent text-white">
+                  <Wallet size={13} strokeWidth={2.4} />
                 </span>
-                <span className="tabular-nums">
-                  {hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)} birr`}
-                </span>
+                <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
+                <span className="text-[10px] font-medium text-muted">ETB</span>
               </button>
 
-              <button onClick={() => nav('/notifications')} className="hidden lg:flex relative w-9 h-9 rounded-full bg-white/20 items-center justify-center hover:bg-white/30 transition" aria-label="Notifications">
-                <Bell size={16} className="text-white" strokeWidth={2.4} />
+              <button
+                onClick={() => nav('/notifications')}
+                className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface2 text-fg"
+                aria-label="Notifications"
+              >
+                <Bell size={17} />
                 {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-brand-500">
-                    {unread > 99 ? '99+' : unread}
+                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-canvas" />
+                )}
+              </button>
+
+              <button
+                onClick={() => nav('/profile')}
+                aria-label="Profile"
+                className="press h-10 w-10 overflow-hidden rounded-full bg-surface2 ring-1 ring-inset ring-hairline/10"
+              >
+                {profile?.avatar_url ? (
+                  <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-[13px] font-semibold text-fg">
+                    {initials(profile?.full_name, profile?.email)}
                   </span>
                 )}
               </button>
-
-              <button onClick={() => nav('/profile')} className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-white/40 bg-white active:scale-95 transition shadow-sm">
-                {profile?.avatar_url ? (
-                  <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-white text-brand-600 flex items-center justify-center font-bold text-[12px]">
-                    {initials(profile?.full_name, profile?.email)}
-                  </div>
-                )}
-              </button>
-            </div>
-            )}
-          </div>
-
-          {showSearch && (
-            <div 
-              // 2. Using grid trick but keeping it fast by avoiding heavy blur
-              className={`lg:hidden grid transition-all duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                isScrolled ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div className="px-3 pb-3 flex items-center gap-2">
-                  <button onClick={() => nav('/search')} className="flex-1 min-w-0 h-12 flex items-center gap-3 px-5 rounded-full bg-white text-ink-400 text-[16px] active:bg-ink-50 transition shadow-sm" aria-label="Search products">
-                    <Search size={22} className="shrink-0 text-ink-400" />
-                    <span className="truncate">Search products…</span>
-                  </button>
-
-                  <button onClick={() => nav('/notifications')} className="relative w-12 h-12 shrink-0 rounded-full bg-white/20 flex items-center justify-center active:scale-95 transition" aria-label="Notifications">
-                    <Bell size={22} className="text-white fill-white" strokeWidth={2} />
-                    {unread > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-brand-500">
-                        {unread > 99 ? '99+' : unread}
-                      </span>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
+            </>
           )}
         </div>
       </div>
-    </div>
+    </header>
   );
 }
