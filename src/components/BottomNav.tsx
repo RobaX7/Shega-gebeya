@@ -59,7 +59,7 @@ export default function BottomNav() {
                   aria-label={t.label}
                   className={cn(
                     'press flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1',
-                    isActive ? 'bg-surface2 text-accent' : 'text-muted'
+                    isActive ? 'bg-accent/12 text-accent' : 'text-muted'
                   )}
                 >
                   <t.icon size={21} strokeWidth={isActive ? 2.5 : 2} />

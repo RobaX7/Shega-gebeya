@@ -26,6 +26,23 @@
     --tint: var(--brand);
     --nav-h: 76px;
 
+    /* Brand depth + deal orange (secondary accent), used by the banner CTA,
+       the wallet card and the discount badges only. */
+    --brand-2: 12 84 48;
+    --brand-ink: 9 78 44;
+    --deal: 201 106 18;
+    --on-deal: 255 255 255;
+
+    /* Pastel category tints, low saturation, one per category. */
+    --tint-green: 22 128 74;
+    --tint-amber: 173 118 18;
+    --tint-blue: 46 96 170;
+    --tint-rose: 179 62 96;
+    --tint-violet: 108 76 168;
+    --tint-teal: 20 118 116;
+    --tint-orange: 190 92 26;
+    --tint-indigo: 74 84 168;
+
     /* Semantic aliases. Screens may read either name; both resolve to the
        same themed value, so no page can hardcode a light-only colour. */
     --bg: var(--canvas);
@@ -55,6 +72,20 @@
     --warning: 232 178 84;
     --danger: 240 128 128;
     --info: 128 174 255;
+
+    --brand-2: 34 150 96;
+    --brand-ink: 9 78 44;
+    --deal: 255 168 94;
+    --on-deal: 24 12 2;
+
+    --tint-green: 110 214 160;
+    --tint-amber: 240 190 110;
+    --tint-blue: 140 180 255;
+    --tint-rose: 245 150 185;
+    --tint-violet: 185 165 250;
+    --tint-teal: 120 215 210;
+    --tint-orange: 250 170 110;
+    --tint-indigo: 160 170 250;
     color-scheme: dark;
   }
 
@@ -98,6 +129,23 @@
   .nav-space { padding-bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); }
 
   .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+
+  /* Soft brand wash behind the top of a page. Sits above the page background
+     but under the content, so both themes get a green-tinted top. */
+  .page-glow {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 420px;
+    pointer-events: none;
+    background:
+      radial-gradient(120% 72% at 50% 0%, rgb(var(--brand) / 0.13), transparent 72%),
+      radial-gradient(70% 40% at 100% 0%, rgb(var(--brand) / 0.05), transparent 70%);
+  }
+  [data-theme='dark'] .page-glow {
+    background:
+      radial-gradient(120% 72% at 50% 0%, rgb(var(--brand) / 0.16), transparent 72%),
+      radial-gradient(70% 40% at 100% 0%, rgb(var(--brand) / 0.06), transparent 70%);
+  }
 }
 
 /* ---------- Surfaces ---------- */

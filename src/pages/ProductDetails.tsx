@@ -20,7 +20,13 @@ import EmptyState from '@/components/ui/EmptyState';
 
 type Tab = 'overview' | 'specs' | 'reviews';
 
-/** Pulls a soft tint out of the product photo (canvas). Falls back to the brand tint. */
+/**
+ * Pulls a soft tint out of the product photo.
+ *
+ * The dominant colour is lightened toward white before use, so it reads as a
+ * pastel wash (never muddy brown or grey). Dark or dull photos fall back to
+ * the brand green tint.
+ */
 function useProductTint(src?: string | null) {
   const [tint, setTint] = useState<string | null>(null);
   useEffect(() => {
@@ -46,9 +52,21 @@ function useProductTint(src?: string | null) {
           if (max - min < 14) continue; // skip greys / studio white
           r += data[i]; g += data[i + 1]; b += data[i + 2]; n += 1;
         }
-        if (n > 0 && alive) {
-          setTint(`${Math.round(r / n)} ${Math.round(g / n)} ${Math.round(b / n)}`);
-        }
+        if (n === 0 || !alive) return;
+
+        const R = r / n / 255, G = g / n / 255, B = b / n / 255;
+        const hi = Math.max(R, G, B);
+        const lo = Math.min(R, G, B);
+        const l = (hi + lo) / 2;
+        const s = hi === lo ? 0 : l > 0.5 ? (hi - lo) / (2 - hi - lo) : (hi - lo) / (hi + lo);
+
+        // Too dark or too grey would turn into mud on screen → brand green.
+        if (l < 0.3 || s < 0.22) { setTint(null); return; }
+
+        // Lighten toward white so the wash stays pastel in both themes.
+        const k = Math.min(0.8, Math.max(0, (0.76 - l) / (1 - l)));
+        const mix = (c: number) => Math.round((c + (1 - c) * k) * 255);
+        setTint(`${mix(R)} ${mix(G)} ${mix(B)}`);
       } catch { /* tainted canvas / CORS — keep the neutral tint */ }
     };
     img.src = src;
@@ -261,7 +279,7 @@ export default function ProductDetails() {
   const sellerName = isSmm ? 'Service provider' : 'Shega Gebeya';
 
   return (
-    <div className="min-h-screen bg-canvas pb-[calc(var(--nav-h)+104px+env(safe-area-inset-bottom))] lg:pb-16">
+    <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
       <div className="pt-safe lg:mx-auto lg:max-w-[1120px] lg:px-6">
 
         {/* ---------------- Hero ---------------- */}
@@ -269,8 +287,8 @@ export default function ProductDetails() {
           className="relative overflow-hidden rounded-b-[34px] lg:mt-4 lg:rounded-hero"
           style={{
             background: tint
-              ? `linear-gradient(180deg, rgb(${tint} / 0.42) 0%, rgb(${tint} / 0.12) 62%, rgb(var(--canvas)) 100%)`
-              : 'linear-gradient(180deg, rgb(var(--brand) / 0.12) 0%, rgb(var(--canvas)) 100%)'
+              ? `linear-gradient(180deg, rgb(${tint} / 0.34) 0%, rgb(${tint} / 0.12) 58%, rgb(var(--canvas)) 100%)`
+              : 'linear-gradient(180deg, rgb(var(--brand) / 0.14) 0%, rgb(var(--brand) / 0.05) 58%, rgb(var(--canvas)) 100%)'
           }}
         >
           <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
@@ -287,48 +305,47 @@ export default function ProductDetails() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3 px-3 pb-6 pt-16">
+          <div className="flex gap-2.5 px-3 pb-4 pt-16">
             {/* Vertical thumbnail rail (only when there is more than one image) */}
             {images.length > 1 && (
-              <div className="mt-2 flex w-[54px] shrink-0 flex-col gap-2">
+              <div className="flex w-12 shrink-0 flex-col gap-2 self-center">
                 {images.slice(0, 4).map((src, i) => (
                   <button
                     key={src}
                     onClick={() => setGallery(i)}
                     aria-label={`Photo ${i + 1}`}
                     className={cn(
-                      'press h-[54px] w-[54px] overflow-hidden rounded-2xl bg-surface/70 p-0.5 ring-1',
-                      gallery === i ? 'ring-fg/40' : 'ring-transparent'
+                      'press h-12 w-12 overflow-hidden rounded-2xl bg-surface/70 p-0.5 ring-1',
+                      gallery === i ? 'ring-accent/60' : 'ring-transparent'
                     )}
                   >
                     <img src={src} alt="" className="h-full w-full rounded-[14px] object-cover" />
                   </button>
                 ))}
                 {images.length > 4 && (
-                  <span className="grid h-[54px] w-[54px] place-items-center rounded-2xl bg-surface/70 text-[12px] font-semibold text-fg">
+                  <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface/70 text-[12px] font-semibold text-fg">
                     +{images.length - 4}
                   </span>
                 )}
-                <span className="grid h-[54px] w-[54px] place-items-center rounded-2xl bg-surface/70 text-[10px] font-semibold text-muted">
-                  360°
-                </span>
               </div>
             )}
 
             <div className="relative flex min-w-0 flex-1 items-center justify-center">
-              {images[gallery] ? (
-                <img
-                  src={images[gallery]}
-                  alt={product.name}
-                  className="max-h-[46vh] w-full rounded-[26px] object-contain drop-shadow-xl"
-                />
-              ) : (
-                <div className="grid aspect-square w-full place-items-center rounded-[26px] bg-surface/60 text-[12px] text-faint">
-                  No image
-                </div>
-              )}
+              <div className="flex max-h-[42vh] w-full items-center justify-center overflow-hidden rounded-[28px] bg-surface/40">
+                {images[gallery] ? (
+                  <img
+                    src={images[gallery]}
+                    alt={product.name}
+                    className="max-h-[42vh] w-full rounded-[28px] object-contain drop-shadow-xl"
+                  />
+                ) : (
+                  <div className="grid aspect-square w-full place-items-center rounded-[28px] bg-surface/60 text-[12px] text-faint">
+                    No image
+                  </div>
+                )}
+              </div>
               {off > 0 && (
-                <span className="absolute left-1 top-1 rounded-full bg-fg/90 px-2.5 py-1 text-[11px] font-semibold text-canvas">
+                <span className="absolute left-2 top-2 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal shadow-soft">
                   −{off}%
                 </span>
               )}
@@ -340,7 +357,7 @@ export default function ProductDetails() {
               {images.map((src, i) => (
                 <span
                   key={src}
-                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-fg/70' : 'w-1.5 bg-fg/20')}
+                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-accent' : 'w-1.5 bg-fg/20')}
                 />
               ))}
             </div>
@@ -372,41 +389,17 @@ export default function ProductDetails() {
             <p className="mt-0.5 text-[16px] font-light leading-snug tracking-tight text-faint">{mutedLine}</p>
           )}
 
-          <p className="mt-2 text-[12.5px] text-muted">
-            {product.stock > 0
-              ? <><span className="font-semibold text-fg">{product.stock.toLocaleString()}</span> in stock · ready to deliver</>
-              : <span className="font-semibold text-danger">Out of stock</span>}
-          </p>
-
-          {/* Info tiles */}
-          <div className="mt-3.5 flex gap-2">
-            <InfoTile icon={<Zap size={12} />} label="Delivery" value={isSmm ? 'Started instantly' : 'Instant access'} />
-            <InfoTile icon={<Truck size={12} />} label="Method" value="In-app" />
-            <InfoTile icon={<RotateCcw size={12} />} label="Support" value="24 hours" />
-          </div>
-
-          {/* Location / account row */}
-          <div className="mt-2.5 flex items-center gap-2 rounded-tile bg-surface px-3.5 py-3 shadow-soft">
-            <MapPin size={15} className="shrink-0 text-muted" />
-            <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-              Delivering to Ethiopia · <span className="font-medium text-fg">Shega wallet</span>
-            </p>
-            <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
-              Update
-            </button>
-          </div>
-
           {/* Price + quantity */}
           <div className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
-                <p className="mt-1.5 text-[12px] text-muted">
-                  {product.stock > 0 ? (
-                    <><span className="font-medium text-ok">In stock</span>{off > 0 && <> · save {off}%</>}</>
-                  ) : 'Out of stock'}
-                </p>
-              </div>
+            <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
+            <p className="mt-1.5 text-[12px] text-muted">
+              {product.stock > 0 ? (
+                <><span className="font-medium text-ok">In stock</span>{off > 0 && <> · save {off}%</>}</>
+              ) : 'Out of stock'}
+            </p>
+
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-[12.5px] font-medium text-muted">Quantity</span>
               <QtyStepper value={qty} onChange={setQty} min={minQty} max={maxQty} step={isSmm ? 100 : 1} />
             </div>
 
@@ -447,6 +440,24 @@ export default function ProductDetails() {
             >
               {buyBusy ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
               Buy now
+            </button>
+          </div>
+
+          {/* Info tiles */}
+          <div className="mt-2.5 flex gap-2">
+            <InfoTile icon={<Zap size={12} />} label="Delivery" value={isSmm ? 'Instantly' : 'Instant'} />
+            <InfoTile icon={<Truck size={12} />} label="Method" value="In-app" />
+            <InfoTile icon={<RotateCcw size={12} />} label="Support" value="24 hours" />
+          </div>
+
+          {/* Location / account row */}
+          <div className="mt-2.5 flex items-center gap-2 rounded-tile bg-surface px-3.5 py-3 shadow-soft">
+            <MapPin size={15} className="shrink-0 text-accent" />
+            <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
+              Delivering to Ethiopia · <span className="font-medium text-fg">Shega wallet</span>
+            </p>
+            <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
+              Update
             </button>
           </div>
 
@@ -554,27 +565,32 @@ export default function ProductDetails() {
         </div>
       </div>
 
-      {/* Floating CTA — rides above the nav pill instead of stacking on it */}
-      <div
-        className="fixed inset-x-0 z-40 px-4 pb-2 lg:hidden"
-        style={{ bottom: 'calc(var(--nav-h) + env(safe-area-inset-bottom))' }}
-      >
-        <div className="nav-glass mx-auto flex max-w-md items-center gap-2 rounded-full p-1.5 shadow-lift ring-1 ring-inset ring-hairline/[0.07]">
-          <button
-            onClick={toggleFav}
-            aria-label="Save"
-            className="press grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
-          >
-            <Heart size={19} className={fav ? 'fill-danger text-danger' : ''} />
-          </button>
-          <button
-            onClick={buyNow}
-            disabled={product.stock <= 0 || buyBusy}
-            className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-onbrand disabled:opacity-40"
-          >
-            {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
-            {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
-          </button>
+      {/*
+        Floating CTA. The bottom nav (and its Deals/chat FAB) is hidden on this
+        route, so the two pills sit on the safe area with a soft gradient fade
+        behind them and never overlap anything.
+      */}
+      <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+        <div className="pointer-events-none h-8 bg-gradient-to-t from-canvas via-canvas/80 to-transparent" />
+        <div className="nav-glass px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
+          <div className="mx-auto flex max-w-md items-center gap-2">
+            <button
+              onClick={toggleFav}
+              aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+              className="press inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-[14px] font-semibold text-fg shadow-soft ring-1 ring-inset ring-hairline/15"
+            >
+              <Heart size={18} className={fav ? 'fill-danger text-danger' : 'text-fg'} />
+              Save
+            </button>
+            <button
+              onClick={buyNow}
+              disabled={product.stock <= 0 || buyBusy}
+              className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[15px] font-semibold text-onbrand shadow-float disabled:opacity-40"
+            >
+              {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
+              {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

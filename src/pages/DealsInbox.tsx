@@ -384,7 +384,7 @@ export default function DealsInbox() {
               <ChevronLeft size={23} />
             </button>
             <div className="min-w-0">
-              <h1 className="text-[26px] font-extrabold text-fg tracking-tighter leading-none">Archived</h1>
+              <h1 className="text-[26px] font-light text-fg tracking-tighter leading-none">Archived</h1>
               <p className="text-[12px] text-faint font-semibold mt-1">
                 {archivedCount} {archivedCount === 1 ? 'chat' : 'chats'}
               </p>
@@ -393,7 +393,7 @@ export default function DealsInbox() {
         ) : (
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-[30px] font-extrabold text-fg tracking-tighter leading-none">Deals</h1>
+              <h1 className="text-[30px] font-light text-fg tracking-tighter leading-none">Deals</h1>
               <p className="text-[12.5px] text-muted font-medium mt-1.5">
                 Chats, groups and channels — every deal escrow protected
               </p>

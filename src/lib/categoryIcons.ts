@@ -125,6 +125,35 @@ export function assignCategoryIcons(
   return out;
 }
 
+/* ----------------------------------------------------------------
+   Pastel tints. Each category gets one soft, low-saturation circle.
+   Colours are CSS-variable triplets defined in index.css, so the same
+   tint is legible in light and dark without hardcoding a hex here.
+   ---------------------------------------------------------------- */
+const TINT_NAMES = ['green', 'amber', 'blue', 'rose', 'violet', 'teal', 'orange', 'indigo'] as const;
+
+export interface CategoryTint {
+  /** tinted circle background */
+  bg: string;
+  /** icon / accent colour on that circle */
+  fg: string;
+  /** very soft wash for larger surfaces */
+  wash: string;
+}
+
+/** Stable tint for a category. Pass the list index to guarantee neighbouring variety. */
+export function categoryTint(key: string, index?: number): CategoryTint {
+  const slot = typeof index === 'number'
+    ? ((index % TINT_NAMES.length) + TINT_NAMES.length) % TINT_NAMES.length
+    : hash(key) % TINT_NAMES.length;
+  const v = `var(--tint-${TINT_NAMES[slot]})`;
+  return {
+    bg: `rgb(${v} / 0.16)`,
+    fg: `rgb(${v})`,
+    wash: `rgb(${v} / 0.08)`
+  };
+}
+
 /** The single icon for a category outside of a list context. */
 export function categoryIcon(name: string, id = ''): LucideIcon {
   const matched = matchCategoryIcon(name);

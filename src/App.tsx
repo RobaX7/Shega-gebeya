@@ -80,7 +80,7 @@ function PostLogin() {
   return null;
 }
 
-const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/'];
+const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/', '/product/'];
 
 export default function App() {
   const { user, loading } = useAuth();

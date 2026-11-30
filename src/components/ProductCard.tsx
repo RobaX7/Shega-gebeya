@@ -95,7 +95,7 @@ export default function ProductCard({
           )}
 
           {off > 0 && (
-            <span className="absolute left-2 top-2 rounded-full bg-fg/90 px-2 py-0.5 text-[10px] font-semibold text-canvas">
+            <span className="absolute left-2 top-2 rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-ondeal shadow-soft">
               −{off}%
             </span>
           )}
@@ -103,7 +103,7 @@ export default function ProductCard({
           <button
             onClick={toggleFav}
             aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-surface/85 text-fg backdrop-blur-md"
+            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-surface/60 text-fg shadow-soft ring-1 ring-inset ring-hairline/10 backdrop-blur-md"
           >
             <Heart
               size={16}

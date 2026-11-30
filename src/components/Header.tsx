@@ -141,7 +141,7 @@ export default function Header({
           {!user ? (
             <button
               onClick={() => requireLogin()}
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-[13px] font-semibold text-canvas"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[13px] font-semibold text-onbrand"
             >
               <UserIcon size={16} />
               Sign in
@@ -149,10 +149,18 @@ export default function Header({
           ) : (
             <>
               <button
-                onClick={() => nav('/wallet')}
-                className="press inline-flex h-10 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3.5 text-[12px] font-semibold text-fg"
+                onClick={() => {
+                  const next = !readHidden();
+                  try {
+                    localStorage.setItem(HIDE_KEY, next ? '1' : '0');
+                    window.dispatchEvent(new Event('balance-visibility-change'));
+                  } catch { /* ignore */ }
+                  setHidden(next);
+                }}
+                aria-label={hidden ? 'Show wallet balance' : 'Hide wallet balance'}
+                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3 text-[12px] font-semibold text-fg shadow-soft"
               >
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-accent text-onbrand">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-onbrand">
                   <Wallet size={13} strokeWidth={2.4} />
                 </span>
                 <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
@@ -161,12 +169,12 @@ export default function Header({
 
               <button
                 onClick={() => nav('/notifications')}
-                className="press relative grid h-10 w-10 place-items-center rounded-full bg-surface2 text-fg"
+                className="press relative grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg"
                 aria-label="Notifications"
               >
                 <Bell size={17} />
                 {unread > 0 && (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-canvas" />
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger ring-2 ring-canvas" />
                 )}
               </button>
 
@@ -175,7 +183,7 @@ export default function Header({
                   src={profile?.avatar_url}
                   name={profile?.full_name}
                   email={profile?.email}
-                  size={40}
+                  size={36}
                   ring
                 />
               </button>

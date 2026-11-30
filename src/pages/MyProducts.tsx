@@ -125,14 +125,18 @@ export default function MyProducts() {
   return (
     <>
       <Header />
-      <div className="nav-space px-4 lg:max-w-5xl lg:mx-auto">
-        <h1 className="pt-2 text-[28px] font-light leading-tight tracking-tighter text-fg">My products</h1>
+      <div className="nav-space relative px-4 lg:max-w-5xl lg:mx-auto">
+        <div className="page-glow" aria-hidden />
+        <div className="relative">
+          <p className="pt-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">Library</p>
+          <h1 className="mt-0.5 text-[28px] font-light leading-tight tracking-tighter text-fg">My products</h1>
+          <p className="mt-1 text-[12.5px] text-muted">Everything you own, ready to download.</p>
 
         {loading ? (
           <p className="mt-6 text-sm text-muted">Loading…</p>
         ) : rows.length === 0 ? (
           <div className="mt-16 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-surface2 flex items-center justify-center mx-auto"><Package size={26} className="text-muted" /></div>
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10"><Package size={26} className="text-accent" /></div>
             <p className="mt-4 font-semibold">Nothing here yet</p>
             <p className="text-xs text-muted mt-1">Purchases appear here after payment is confirmed.</p>
           </div>
@@ -168,8 +172,8 @@ export default function MyProducts() {
               return (
                 <div key={r.id} className="card overflow-hidden lg:flex lg:flex-col">
                   <div className="p-4 flex items-start gap-3">
-                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-surface2 overflow-hidden shrink-0">
-                      {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-faint m-auto mt-4" />}
+                    <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile bg-accent/10 lg:h-16 lg:w-16">
+                      {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="h-full w-full object-cover" /> : <Package size={20} className="text-accent" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm font-bold line-clamp-2 ${isFailed ? 'text-muted line-through' : 'text-fg'}`}>{r.product_name}</p>
@@ -253,6 +257,7 @@ export default function MyProducts() {
             })}
           </div>
         )}
+        </div>
       </div>
 
       {/* Rating Modal */}

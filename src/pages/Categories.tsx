@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
-import { assignCategoryIcons } from '@/lib/categoryIcons';
+import { assignCategoryIcons, categoryTint } from '@/lib/categoryIcons';
 import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import type { Category } from '@/lib/types';
@@ -41,9 +41,10 @@ export default function Categories() {
   return (
     <Screen>
       <Header />
-      <PageTitle eyebrow="Browse" title="Everything" muted="in one place" className="lg:pt-6" />
+      <div className="page-glow" aria-hidden />
+      <PageTitle eyebrow="Browse" title="Everything" muted="in one place" className="relative lg:pt-6" />
 
-      <div className="px-4 pt-4">
+      <div className="relative px-4 pt-4">
         {loading ? (
           <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -73,12 +74,16 @@ export default function Categories() {
           />
         ) : (
           <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
-            {cats.map((c) => {
+            {cats.map((c, i) => {
               const Icon = icons[c.id] ?? LayoutGrid;
+              const tint = categoryTint(c.id, i);
               return (
                 <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
-                  <span className="grid h-[68px] w-[68px] place-items-center rounded-full bg-accent/10 text-accent ring-1 ring-inset ring-hairline/[0.05]">
-                    <Icon size={24} strokeWidth={2} />
+                  <span
+                    className="grid h-[68px] w-[68px] place-items-center rounded-full ring-1 ring-inset ring-hairline/[0.05]"
+                    style={{ background: tint.bg, color: tint.fg }}
+                  >
+                    <Icon size={25} strokeWidth={1.8} />
                   </span>
                   <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
                 </Link>

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon,
-  Eye, EyeOff, Store, Camera, AtSign, Loader2, Sun, Moon, Smartphone
+  Eye, EyeOff, Store, Camera, AtSign, Loader2, Sun, Moon, Smartphone, MessageSquare
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Segmented from '@/components/ui/Segmented';
@@ -23,7 +23,9 @@ export default function Profile() {
   const nav = useNavigate();
   const { choice, setTheme } = useTheme();
 
-  const [stats, setStats] = useState<{ orders: number | null; favs: number | null }>({ orders: null, favs: null });
+  const [stats, setStats] = useState<{ orders: number | null; favs: number | null; reviews: number | null }>({
+    orders: null, favs: null, reviews: null
+  });
   const [hidden, setHidden] = useState(false);
 
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -41,11 +43,12 @@ export default function Profile() {
   useEffect(() => {
     if (!user) return;
     (async () => {
-      const [o, f] = await Promise.all([
+      const [o, f, r] = await Promise.all([
         supabase.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
+        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+        supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
       ]);
-      setStats({ orders: o.count ?? 0, favs: f.count ?? 0 });
+      setStats({ orders: o.count ?? 0, favs: f.count ?? 0, reviews: r.count ?? 0 });
     })();
   }, [user]);
 
@@ -55,6 +58,8 @@ export default function Profile() {
         .then(({ data }) => { if (data?.downloadUrl) setAvatarUrl(data.downloadUrl); });
     } else if (profile?.avatar_url) {
       setAvatarUrl(profile.avatar_url);
+    } else {
+      setAvatarUrl(null);
     }
   }, [profile?.avatar_url]);
 
@@ -121,35 +126,37 @@ export default function Profile() {
     } catch { /* ignore */ }
   };
 
+  // Orders → My products → Favourites → Sell, straight after the stats.
   const rows = [
-    { to: '/wallet', label: 'Wallet', icon: WalletIcon },
-    { to: '/my-products', label: 'My products', icon: Package },
     { to: '/orders', label: 'Orders', icon: Receipt },
+    { to: '/my-products', label: 'My products', icon: Package },
     { to: '/favorites', label: 'Favourites', icon: Heart },
-    { to: '/become-seller', label: 'Become a seller', icon: Store },
-    { to: '/about', label: 'About Shega', icon: Info }
+    { to: '/become-seller', label: 'Become a seller', icon: Store }
   ];
 
   return (
     <Screen>
       <Header />
-      <PageTitle eyebrow="Account" title="Your space" muted={profile?.username ? `@${profile.username}` : 'Profile & settings'} className="lg:pt-6" />
+      <div className="page-glow" aria-hidden />
+      <PageTitle eyebrow="Account" title="Your space" muted={profile?.username ? `@${profile.username}` : 'Profile & settings'} className="relative lg:pt-6" />
 
-      <div className="px-4 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
+      <div className="relative px-4 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
         <div>
           {/* Identity */}
           <div className="card flex items-center gap-3.5 p-4">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="press relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-surface2"
-              aria-label="Change profile photo"
-            >
-              <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={64} />
-              <span className="absolute inset-0 grid place-items-center bg-fg/35 text-canvas">
-                {uploadingAvatar ? <Loader2 size={18} className="animate-spin" /> : <Camera size={16} />}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="press block rounded-full"
+                aria-label="Change profile photo"
+              >
+                <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={64} ring />
+              </button>
+              <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-onbrand ring-2 ring-surface">
+                {uploadingAvatar ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
               </span>
-            </button>
+            </div>
             <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleAvatarUpload} />
 
             <div className="min-w-0 flex-1">
@@ -180,70 +187,71 @@ export default function Profile() {
             </button>
           </div>
 
-          {/* Wallet */}
-          <div className="card mt-2.5 p-4">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
-                <WalletIcon size={15} className="text-accent" /> Wallet balance
+          {/* Wallet — the brand moment. Green gradient, white type, two pills. */}
+          <div
+            className="relative mt-2.5 overflow-hidden rounded-bento p-4 text-onbrand shadow-lift"
+            style={{ background: 'linear-gradient(135deg, rgb(var(--brand)) 0%, rgb(var(--brand-2)) 100%)' }}
+          >
+            <WalletIcon
+              className="pointer-events-none absolute -right-4 -top-4 h-32 w-32 opacity-[0.16]"
+              strokeWidth={1.2}
+              aria-hidden
+            />
+            <div className="relative flex items-center justify-between">
+              <span className="flex items-center gap-2 text-[12.5px] font-medium text-onbrand/85">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-onbrand/15">
+                  <WalletIcon size={14} />
+                </span>
+                Wallet balance
               </span>
-              <button onClick={toggleHidden} className="press grid h-8 w-8 place-items-center rounded-full bg-surface2 text-muted" aria-label="Toggle balance">
+              <button
+                onClick={toggleHidden}
+                aria-label={hidden ? 'Show balance' : 'Hide balance'}
+                className="press grid h-8 w-8 place-items-center rounded-full bg-onbrand/15 text-onbrand"
+              >
                 {hidden ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
-            <p className="tnum mt-1 text-[30px] font-light tracking-tighter text-fg">
+
+            <p className="tnum relative mt-2 text-[32px] font-light leading-none tracking-tighter">
               {hidden ? '••••••' : birr(profile?.balance ?? 0)}
             </p>
-            <div className="mt-3 flex gap-2">
-              <Link to="/wallet" className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-accent text-[13px] font-semibold text-onbrand">
+            <p className="relative mt-1 text-[11.5px] font-medium text-onbrand/75">Available · Shega wallet</p>
+
+            <div className="relative mt-4 flex gap-2">
+              <Link
+                to="/wallet"
+                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-white text-[13px] font-semibold"
+                style={{ color: 'rgb(var(--brand-ink))' }}
+              >
                 Top up
               </Link>
-              <Link to="/wallet" className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-surface2 text-[13px] font-semibold text-fg">
+              <Link
+                to="/wallet"
+                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-onbrand/15 text-[13px] font-semibold text-onbrand"
+              >
                 History
               </Link>
             </div>
           </div>
 
-          {/* Stats — wallet lives in the card above, so it is not repeated here. */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          {/* Stats — wallet is not repeated here. */}
+          <div className="mt-2.5 grid grid-cols-3 gap-2.5">
             {[
-              { label: 'Orders', value: stats.orders, to: '/orders' },
-              { label: 'Saved', value: stats.favs, to: '/favorites' }
+              { label: 'Orders', value: stats.orders, to: '/orders', icon: Receipt },
+              { label: 'Saved', value: stats.favs, to: '/favorites', icon: Heart },
+              { label: 'Reviews', value: stats.reviews, to: '/my-products', icon: MessageSquare }
             ].map((s) => (
-              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3.5 shadow-soft">
-                <p className="text-[11px] font-medium text-muted">{s.label}</p>
+              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3 shadow-soft">
+                <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
+                  <s.icon size={11} className="text-accent" />
+                  {s.label}
+                </span>
                 <p className="tnum mt-1 text-[19px] font-semibold tracking-tight text-fg">{s.value ?? '—'}</p>
               </Link>
             ))}
           </div>
 
-          {/* Appearance */}
-          <div className="card mt-2.5 p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[14px] font-semibold text-fg">Appearance</p>
-                <p className="text-[12px] text-muted">Follows your phone unless you pick one.</p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <Segmented<ThemeChoice>
-                items={[
-                  { key: 'light', label: 'Light' },
-                  { key: 'dark', label: 'Dark' },
-                  { key: 'system', label: 'System' }
-                ]}
-                value={choice}
-                onChange={setTheme}
-                className="-mx-0 px-0"
-              />
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-faint">
-              {choice === 'dark' ? <Moon size={11} /> : choice === 'light' ? <Sun size={11} /> : <Smartphone size={11} />}
-              {choice === 'system' ? 'Matching your device setting' : `${choice} theme`}
-            </div>
-          </div>
-        </div>
-
-        <div>
           {/* Menu */}
           <div className="card mt-2.5 overflow-hidden p-0">
             {rows.map((r, i) => (
@@ -255,7 +263,7 @@ export default function Profile() {
                   i !== rows.length - 1 && 'border-b border-hairline/[0.07]'
                 )}
               >
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-accent/10 text-accent">
                   <r.icon size={16} />
                 </span>
                 <span className="flex-1 text-[14.5px] font-medium tracking-tight text-fg">{r.label}</span>
@@ -263,7 +271,9 @@ export default function Profile() {
               </Link>
             ))}
           </div>
+        </div>
 
+        <div>
           {/* Account details */}
           <div className="card mt-2.5 p-4">
             <p className="text-[14px] font-semibold text-fg">Account details</p>
@@ -277,7 +287,39 @@ export default function Profile() {
             </dl>
           </div>
 
+          {/* Settings — appearance lives at the bottom, not above the menus. */}
+          <div className="card mt-2.5 p-4">
+            <p className="text-[14px] font-semibold text-fg">Settings</p>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-medium text-fg">Appearance</p>
+                <p className="text-[11.5px] text-muted">Follows your phone unless you pick one.</p>
+              </div>
+              <span className="flex items-center gap-1 text-[11px] text-faint">
+                {choice === 'dark' ? <Moon size={11} /> : choice === 'light' ? <Sun size={11} /> : <Smartphone size={11} />}
+                {choice}
+              </span>
+            </div>
+            <div className="mt-3">
+              <Segmented<ThemeChoice>
+                items={[
+                  { key: 'light', label: 'Light' },
+                  { key: 'dark', label: 'Dark' },
+                  { key: 'system', label: 'System' }
+                ]}
+                value={choice}
+                onChange={setTheme}
+                className="-mx-0 px-0"
+              />
+            </div>
+          </div>
+
           <div className="card mt-2.5 overflow-hidden p-0">
+            <Link to="/about" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-muted"><Info size={16} /></span>
+              <span className="flex-1 text-[14.5px] font-medium text-fg">About Shega</span>
+              <ChevronRight size={16} className="text-faint" />
+            </Link>
             {isAdmin && (
               <Link to="/admin" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
                 <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-accent"><Shield size={16} /></span>
