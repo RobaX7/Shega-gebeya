@@ -78,9 +78,11 @@ export default function ProductCard({
   return (
     <div className="press relative flex h-full flex-col overflow-hidden rounded-3xl bg-surface shadow-soft">
       <Link to={`/product/${product.id}`} className="block shrink-0" aria-label={cleanName}>
-        {/* Square image bed: artwork is never cropped. Soft tinted backdrop. */}
-        <div className="img-bed relative m-2 mb-0 aspect-square overflow-hidden rounded-tile p-2">
-          {product.thumbnail && !broken && !loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
+        {/* Full-bleed square image, flush to the card's own corners (old card
+            silhouette): the artwork fills the tile instead of sitting in an
+            inset bed. */}
+        <div className="img-bed relative aspect-square overflow-hidden">
+          {product.thumbnail && !broken && !loaded && <Skeleton className="absolute inset-0" />}
           {product.thumbnail && !broken ? (
             <img
               src={product.thumbnail}
@@ -90,7 +92,7 @@ export default function ProductCard({
               onLoad={() => setLoaded(true)}
               onError={() => { setBroken(true); setLoaded(true); }}
               className={cn(
-                'h-full w-full object-contain transition-opacity duration-500',
+                'h-full w-full object-cover transition-opacity duration-500',
                 loaded ? 'opacity-100' : 'opacity-0',
                 product.stock <= 0 && 'opacity-[0.88]'
               )}
@@ -102,11 +104,11 @@ export default function ProductCard({
           )}
 
           {product.stock <= 0 ? (
-            <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2.5 py-1 text-[10px] font-semibold text-fg shadow-soft backdrop-blur-sm">
+            <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[10px] font-semibold text-fg shadow-soft backdrop-blur-sm">
               Sold out
             </span>
           ) : off > 0 ? (
-            <span className="absolute left-2 top-2 rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-ondeal shadow-soft">
+            <span className="absolute left-3 top-3 rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-ondeal shadow-soft">
               −{off}%
             </span>
           ) : null}
@@ -114,7 +116,7 @@ export default function ProductCard({
           <button
             onClick={toggleFav}
             aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-white/80 text-inkcard shadow-soft backdrop-blur-md"
+            className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/80 text-inkcard shadow-soft backdrop-blur-md"
           >
             <Heart
               size={16}
@@ -124,7 +126,7 @@ export default function ProductCard({
         </div>
       </Link>
 
-      <div className="flex flex-1 flex-col p-3 pt-2.5">
+      <div className="flex flex-1 flex-col p-3.5">
         <Link to={`/product/${product.id}`} className="flex-1">
           <h3 className="line-clamp-2 min-h-[2.6em] break-words text-[15px] font-medium leading-[1.3] tracking-tight text-fg">
             {cleanName}

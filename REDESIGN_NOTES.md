@@ -546,14 +546,21 @@ Browse/Search category results, Favorites, Library rows, plus the small product 
 Checkout, Orders and SellerDashboard. Light visuals stay as approved; only the items below
 changed.
 
-### 8.1 Artwork is never cropped
+### 8.1 Card silhouette + artwork
 
-* Image area is `aspect-square` (1:1) instead of the old 4:5, so square product artwork is
-  shown whole. `object-fit: contain` (never `cover`) everywhere a product image renders.
-* The image sits on the `.img-bed` token backdrop (soft brand wash in light, elevated
-  `--surface-2` in dark) with 8px of breathing room inside it.
-* Radii: image 20px (`rounded-tile`), card 24px (`rounded-3xl`), no ring/border on the bed
-  and only `shadow-soft` on the card — the "card inside a card" look is gone.
+The card now uses the **old card's silhouette** (mobile card from
+`backup/src-pre-redesign-…tar.gz`, geometry only — none of its copy, colours or logic):
+
+* Square image **flush to the card's own corners**: full width, `aspect-square`, no inset
+  bed, no margin, no inner radius — the card's `rounded-3xl` + `overflow-hidden` clips it.
+* Card radius 24px, `bg-surface`, `shadow-soft`, no ring/border.
+* Content padding `p-3.5`; badges sit 12px in from the image corners, full-width pill
+  Buy button (`h-9`, `rounded-full`).
+* Because the image is flush, the card image fills the tile (`object-fit: cover`) exactly as
+  the old card did. This is a deliberate reversal of the earlier "never crop" rule **for
+  this tile only**: with a flush square, `contain` letterboxed non-square photos on a
+  tinted band, which is what looked broken. Small thumbnails (Search list rows, Library,
+  Checkout, Orders, SellerDashboard) keep their padded `contain` treatment.
 * Missing/broken thumbnails keep the tinted bed + category icon instead of a grey box.
 
 ### 8.2 Price block (`ui/Price.tsx`)
@@ -609,6 +616,7 @@ contained artwork and tinted bed.
 * Browser QA at **360** and **430** px, light **and** dark: card radius 24px, bed 1:1,
   bed radius 20px, `object-fit: contain`, price 20px/700, no horizontal overflow and no
   clipped price on any card. Screenshots: `artifacts/card-{light,dark}-{360,430}.png`,
+  `artifacts/card-v3-{light,dark}-{360,430}.png` (final silhouette), plus
   `artifacts/home-*`, `artifacts/search-*`, `artifacts/favorites-*`.
 * The card was exercised on a temporary `/qa-visual` route (real `ProductCard`: image /
   no image / sold out / long emoji title); that file and its route were removed before the

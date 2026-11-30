@@ -6,9 +6,9 @@ export default function Skeleton({ className }: { className?: string }) {
 
 export function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn('rounded-3xl bg-surface p-2 shadow-soft', className)}>
-      <Skeleton className="aspect-square w-full rounded-tile" />
-      <div className="space-y-2 px-1 pb-1 pt-3">
+    <div className={cn('overflow-hidden rounded-3xl bg-surface shadow-soft', className)}>
+      <Skeleton className="aspect-square w-full rounded-none" />
+      <div className="space-y-2 p-3.5">
         <Skeleton className="h-3 w-4/5" />
         <Skeleton className="h-3 w-1/2" />
         <Skeleton className="h-4 w-2/5" />
