@@ -536,3 +536,83 @@ screens/components: `Header`, `BottomNav`, `ProductCard`, `DealPanel`, `VersionG
   readable in dark.
 * Modal scrims are now `rgb(0 0 0 / 0.55)` instead of `rgb(17 17 19 / 0.55)` — a hair
   darker in light, because a scrim must not follow the ink token into dark mode.
+
+---
+
+## 8. Product card pass (square artwork, price block, sold-out, heart, header offset)
+
+Scope: every product tile — Home carousels and grids, Search (grid **and** list rows),
+Browse/Search category results, Favorites, Library rows, plus the small product thumbs in
+Checkout, Orders and SellerDashboard. Light visuals stay as approved; only the items below
+changed.
+
+### 8.1 Artwork is never cropped
+
+* Image area is `aspect-square` (1:1) instead of the old 4:5, so square product artwork is
+  shown whole. `object-fit: contain` (never `cover`) everywhere a product image renders.
+* The image sits on the `.img-bed` token backdrop (soft brand wash in light, elevated
+  `--surface-2` in dark) with 8px of breathing room inside it.
+* Radii: image 20px (`rounded-tile`), card 24px (`rounded-3xl`), no ring/border on the bed
+  and only `shadow-soft` on the card — the "card inside a card" look is gone.
+* Missing/broken thumbnails keep the tinted bed + category icon instead of a grey box.
+
+### 8.2 Price block (`ui/Price.tsx`)
+
+* Current price: brand green (`text-accent`), 700 weight, 20px, cents as a small
+  superscript; `ETB` stays small and muted.
+* Old price: 13px, weight 400, muted grey, line-through.
+* The row is `flex-wrap`, so on a 360px two-column grid the struck price drops to its own
+  line instead of being clipped by the card edge (it did clip before this pass).
+* Discount badge is unchanged: orange `bg-deal` pill.
+
+### 8.3 Sold out
+
+* The image keeps full colour with a 12% dim (`opacity: .88`).
+* A small "Sold out" pill sits top-left of the image (it replaces the discount badge in
+  that corner); nothing is drawn over the artwork itself.
+* The Buy button becomes the disabled, muted "Sold out" button (`bg-surface2`,
+  `text-muted`).
+
+### 8.4 Heart button
+
+* Glass circle: `bg-white/80` + `backdrop-blur-md` + `shadow-soft` in both themes — never
+  a grey circle in dark.
+* Outline heart in ink (`text-inkcard`, dark in both themes, so it reads on white); filled
+  red (`fill-danger`) when saved, with the existing pop animation.
+
+### 8.5 Titles
+
+* 15px, weight 500, two-line clamp with ellipsis, `break-words` so an emoji or a long word
+  in a seller title cannot push the layout around.
+
+### 8.6 Sticky header offset on Home
+
+* New token `--header-h: 56px` and a `.anchor-header` utility
+  (`scroll-margin-top: header + safe-area + 12px`), applied to every Home section.
+  `scrollIntoView()` on such a section now lands it 68px from the top, clear of the 56px
+  sticky header (measured in the browser).
+* The greeting block got `pt-2` so the first line never sits flush against the header.
+  (`html` `scroll-padding-top` was deliberately **not** kept: it stacked with the
+  per-section scroll margin and produced a 136px offset.)
+
+### 8.7 Where the same card is used
+
+Home (`New arrivals` rail, category carousels/grids), Search results (grid + list rows),
+Browse → category results (Search with `?cat=`), Favorites, Library rows. Library keeps its
+own purchase row (Download / Rate / Support must stay), but uses the same square
+contained artwork and tinted bed.
+
+### 8.8 Verification
+
+* `./node_modules/.bin/tsc --noEmit` → exit 0; `./node_modules/.bin/vite build` → exit 0
+  (index 1,383 kB / 391 kB gzip; >500 kB warning pre-existing).
+* Browser QA at **360** and **430** px, light **and** dark: card radius 24px, bed 1:1,
+  bed radius 20px, `object-fit: contain`, price 20px/700, no horizontal overflow and no
+  clipped price on any card. Screenshots: `artifacts/card-{light,dark}-{360,430}.png`,
+  `artifacts/home-*`, `artifacts/search-*`, `artifacts/favorites-*`.
+* The card was exercised on a temporary `/qa-visual` route (real `ProductCard`: image /
+  no image / sold out / long emoji title); that file and its route were removed before the
+  final build.
+* Not verified: real catalogue data (no Supabase project here — `https://demo.supabase.co`),
+  so Search/Favorites/Library show empty states, and the Library row and Checkout/Orders
+  thumbs were verified by class + token, not by pixels.

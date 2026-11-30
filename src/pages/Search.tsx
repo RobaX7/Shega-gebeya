@@ -186,8 +186,8 @@ export default function Search() {
     <div className="space-y-2">
       {[...official, ...sellers].map((p) => (
         <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
-          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-tile bg-surface2">
-            {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />}
+          <div className="img-bed grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-tile">
+            {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain p-1" />}
           </div>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-fg">{p.name}</p>

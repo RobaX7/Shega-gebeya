@@ -243,9 +243,9 @@ export default function Checkout() {
             {items.map((l) => (
               <div key={l.product_id}>
                 <div className="flex items-center gap-3">
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-tile bg-surface2">
+                  <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile">
                     {l.product?.thumbnail && (
-                      <img src={l.product.thumbnail} alt="" className="h-full w-full object-cover" />
+                      <img src={l.product.thumbnail} alt="" className="h-full w-full object-contain p-1" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">

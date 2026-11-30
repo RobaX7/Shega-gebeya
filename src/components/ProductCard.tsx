@@ -76,11 +76,10 @@ export default function ProductCard({
   };
 
   return (
-    <div className="press relative flex h-full flex-col overflow-hidden rounded-bento bg-surface shadow-soft">
+    <div className="press relative flex h-full flex-col overflow-hidden rounded-3xl bg-surface shadow-soft">
       <Link to={`/product/${product.id}`} className="block shrink-0" aria-label={cleanName}>
-        {/* Neutral bed: a soft wash in light, a plain elevated card in dark, so
-            cut-out and white-background artwork stays visible in both themes. */}
-        <div className="img-bed relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile ring-1 ring-inset ring-hairline/[0.06]">
+        {/* Square image bed: artwork is never cropped. Soft tinted backdrop. */}
+        <div className="img-bed relative m-2 mb-0 aspect-square overflow-hidden rounded-tile p-2">
           {product.thumbnail && !broken && !loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
           {product.thumbnail && !broken ? (
             <img
@@ -91,46 +90,43 @@ export default function ProductCard({
               onLoad={() => setLoaded(true)}
               onError={() => { setBroken(true); setLoaded(true); }}
               className={cn(
-                'h-full w-full object-cover transition-opacity duration-500',
-                loaded ? 'opacity-100' : 'opacity-0'
+                'h-full w-full object-contain transition-opacity duration-500',
+                loaded ? 'opacity-100' : 'opacity-0',
+                product.stock <= 0 && 'opacity-[0.88]'
               )}
             />
           ) : (
             <div className="grid h-full w-full place-items-center text-faint" aria-hidden>
-              <CategoryIcon size={26} strokeWidth={1.6} />
+              <CategoryIcon size={28} strokeWidth={1.6} />
             </div>
           )}
 
-          {off > 0 && (
+          {product.stock <= 0 ? (
+            <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2.5 py-1 text-[10px] font-semibold text-fg shadow-soft backdrop-blur-sm">
+              Sold out
+            </span>
+          ) : off > 0 ? (
             <span className="absolute left-2 top-2 rounded-full bg-deal px-2 py-0.5 text-[10px] font-semibold text-ondeal shadow-soft">
               −{off}%
             </span>
-          )}
+          ) : null}
 
           <button
             onClick={toggleFav}
             aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-surface/60 text-fg shadow-soft ring-1 ring-inset ring-hairline/10 backdrop-blur-md"
+            className="press absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-white/80 text-inkcard shadow-soft backdrop-blur-md"
           >
             <Heart
               size={16}
-              className={cn(fav ? 'fill-danger text-danger' : 'text-muted', popping && 'heart-pop')}
+              className={cn(fav ? 'fill-danger text-danger' : 'text-inkcard', popping && 'heart-pop')}
             />
           </button>
-
-          {product.stock <= 0 && (
-            <div className="absolute inset-0 grid place-items-center bg-canvas/55">
-              <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-fg shadow-soft">
-                Sold out
-              </span>
-            </div>
-          )}
         </div>
       </Link>
 
       <div className="flex flex-1 flex-col p-3 pt-2.5">
         <Link to={`/product/${product.id}`} className="flex-1">
-          <h3 className="line-clamp-2 min-h-[34px] break-words text-[13.5px] font-medium leading-[1.25] tracking-tight text-fg">
+          <h3 className="line-clamp-2 min-h-[2.6em] break-words text-[15px] font-medium leading-[1.3] tracking-tight text-fg">
             {cleanName}
           </h3>
           <p className="mt-1 truncate text-[11px] text-muted">

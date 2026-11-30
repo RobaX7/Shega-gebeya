@@ -47,7 +47,9 @@
     --status-tint: 0.12;
     --status-ring: 0.25;
     --tint: var(--brand);
+    /* Sticky header bar height (h-14) and floating bottom nav height. */
     --nav-h: 76px;
+    --header-h: 56px;
 
     /* Brand depth + deal orange (secondary accent), used by the banner CTA,
        the wallet card and the discount badges only. */
@@ -127,7 +129,9 @@
     color-scheme: dark;
   }
 
-  html { scrollbar-color: rgb(var(--faint) / 0.5) transparent; }
+  html {
+    scrollbar-color: rgb(var(--faint) / 0.5) transparent;
+  }
   html, body, #root { height: 100%; }
 
   body {
@@ -165,6 +169,8 @@
   .mb-safe { margin-bottom: env(safe-area-inset-bottom); }
   /* Every scrollable page reserves the floating nav's height + safe area. */
   .nav-space { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
+  /* Scroll target that must clear the sticky header (scrollIntoView / anchors). */
+  .anchor-header { scroll-margin-top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 12px); }
 
   .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 

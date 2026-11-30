@@ -190,7 +190,7 @@ export default function MyProducts() {
                           src={r.product_thumbnail}
                           alt=""
                           loading="lazy"
-                          className="bg-surface2 h-full w-full object-cover"
+                          className="h-full w-full bg-surface2/60 object-contain p-1"
                           onError={() => setBrokenThumbs((b) => ({ ...b, [r.id]: true }))}
                         />
                       ) : (

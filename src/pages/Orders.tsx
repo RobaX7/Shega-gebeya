@@ -123,9 +123,9 @@ export default function Orders() {
                   to={`/orders/${o.id}`}
                   className="press card flex items-center gap-3 p-3"
                 >
-                  <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile bg-surface2">
+                  <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile">
                     {productImage ? (
-                      <img src={productImage} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      <img src={productImage} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
                     ) : (
                       <Receipt size={20} className="text-faint" />
                     )}

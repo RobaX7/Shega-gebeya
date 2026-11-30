@@ -144,7 +144,7 @@ export default function Home() {
 
   const renderGroup = (g: Group) => (
     <Reveal key={g.key} className="mt-7" y={18}>
-      <section>
+      <section className="anchor-header">
         <SectionHead
           caption={`${g.products.length} item${g.products.length === 1 ? '' : 's'}`}
           title={g.name}
@@ -189,8 +189,8 @@ export default function Home() {
         <div className="page-glow" aria-hidden />
 
         <div className="relative">
-          {/* Greeting */}
-          <div className="px-4 pt-1">
+          {/* Greeting — sits clear of the sticky header in both themes. */}
+          <div className="px-4 pt-2">
             <h1 className="text-[27px] font-light leading-[1.1] tracking-tighter text-fg">
               {greeting()}{firstName ? `, ${firstName}` : ''}
             </h1>
@@ -254,7 +254,7 @@ export default function Home() {
 
           {/* First product rail — high up, so products are on screen early. */}
           {!loading && newest.length > 0 && (
-            <section className="mt-6">
+            <section className="anchor-header mt-6">
               <SectionHead
                 caption="Fresh in the shop"
                 title="New arrivals"
@@ -289,9 +289,9 @@ export default function Home() {
                 to={`/product/${deal.p.id}`}
                 className="press flex items-center gap-3 overflow-hidden rounded-bento bg-surface p-2.5 shadow-soft"
               >
-                <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-tile bg-accent/10">
+                <div className="img-bed grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-tile">
                   {deal.p.thumbnail ? (
-                    <img src={deal.p.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <img src={deal.p.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
                   ) : (
                     <div className="grid h-full w-full place-items-center text-accent"><Sparkles size={18} /></div>
                   )}
