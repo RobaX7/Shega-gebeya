@@ -59,7 +59,7 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
             type="button"
             onClick={() => by(-1)}
             aria-label="Scroll left"
-            className="hidden lg:flex absolute left-0 top-1/3 -translate-x-1/2 w-10 h-10 rounded-full bg-white shadow-float border border-ink-900/[0.06] items-center justify-center hover:bg-ink-50 transition z-10"
+            className="hidden lg:flex absolute left-0 top-1/3 -translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
           >
             <ChevronLeft size={18} />
           </button>
@@ -67,7 +67,7 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
             type="button"
             onClick={() => by(1)}
             aria-label="Scroll right"
-            className="hidden lg:flex absolute right-0 top-1/3 translate-x-1/2 w-10 h-10 rounded-full bg-white shadow-float border border-ink-900/[0.06] items-center justify-center hover:bg-ink-50 transition z-10"
+            className="hidden lg:flex absolute right-0 top-1/3 translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
           >
             <ChevronRight size={18} />
           </button>

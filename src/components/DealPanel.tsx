@@ -143,25 +143,25 @@ export default function DealPanel({
   };
 
   const field =
-    'w-full h-11 px-3.5 rounded-2xl bg-[#f4f6f5] ring-1 ring-black/[0.03] border border-transparent focus:border-brand-300 focus:bg-white outline-none text-[14px] transition';
+    'w-full h-11 px-3.5 rounded-2xl bg-surface2 text-fg ring-1 ring-hairline/[0.05] border border-transparent focus:border-accent/40 focus:bg-surface outline-none text-[14px] transition';
 
   // ---------- offer composer (opened from the chat's attach menu) ----------
   if (offerOpen) {
     return (
       <div className="px-3 pt-2">
-        <div className="max-w-3xl mx-auto rounded-[24px] bg-white/95 backdrop-blur ring-1 ring-black/[0.05] shadow-[0_-8px_30px_-18px_rgba(15,60,36,0.45)] p-3.5 sheet-in">
+        <div className="max-w-3xl mx-auto rounded-[24px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] shadow-lift p-3.5 sheet-in">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div className="min-w-0">
-              <p className="text-[15px] font-extrabold tracking-tight text-[#0f172a]">New deal offer</p>
-              <p className="text-[11px] text-gray-400 font-semibold mt-0.5 flex items-center gap-1">
-                <ShieldCheck size={11} className="text-brand-600" />
+              <p className="text-[15px] font-extrabold tracking-tight text-fg">New deal offer</p>
+              <p className="text-[11px] text-muted font-semibold mt-0.5 flex items-center gap-1">
+                <ShieldCheck size={11} className="text-accent" />
                 Escrow protected · buyer pays from Shega Money
               </p>
             </div>
             <button
               onClick={onOfferClose}
               aria-label="Close"
-              className="w-8 h-8 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center active:scale-95 shrink-0"
+              className="w-8 h-8 rounded-full bg-surface2 text-muted flex items-center justify-center active:scale-95 shrink-0"
             >
               <X size={15} />
             </button>
@@ -182,7 +182,7 @@ export default function DealPanel({
                 placeholder="Amount"
                 className={`${field} pr-12 tabular-nums`}
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-gray-400">ETB</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
             </div>
             <input
               value={note}
@@ -194,7 +194,7 @@ export default function DealPanel({
           <button
             onClick={submitOffer}
             disabled={busy === 'offer'}
-            className="w-full h-11 rounded-2xl bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-[0_10px_22px_-10px_rgba(23,138,73,0.9)]"
+            className="w-full h-11 rounded-2xl bg-accent text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
           >
             {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />} Send offer
           </button>
@@ -213,39 +213,39 @@ export default function DealPanel({
   const step = stepIndex(deal.status);
 
   const primary =
-    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white shadow-[0_10px_22px_-12px_rgba(23,138,73,0.95)]';
+    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-accent text-onbrand shadow-float';
   const secondary =
-    'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-[#f2f5f3] text-gray-600';
+    'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-surface2 text-muted';
 
   const pending = () => <Loader2 size={15} className="animate-spin" />;
 
   return (
     <div className="px-3 pt-2">
       <div
-        className={`max-w-3xl mx-auto rounded-[24px] bg-white/95 backdrop-blur ring-1 p-3.5 shadow-[0_-10px_34px_-20px_rgba(15,60,36,0.5)] sheet-in ${
-          disputed ? 'ring-red-200' : 'ring-black/[0.05]'
+        className={`max-w-3xl mx-auto rounded-[24px] bg-surface/95 backdrop-blur ring-1 p-3.5 shadow-lift sheet-in ${
+          disputed ? 'ring-danger/30' : 'ring-hairline/[0.07]'
         }`}
       >
         <div className="flex items-start gap-3">
           <div
             className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
-              disputed ? 'bg-red-50 text-red-500' : 'bg-gradient-to-br from-brand-50 to-[#e3f2e9] text-brand-700'
+              disputed ? 'bg-danger/12 text-danger' : 'bg-accent/12 text-accent'
             }`}
           >
             {disputed ? <AlertTriangle size={20} /> : <Package size={20} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-extrabold tracking-tight text-[#0f172a] truncate">
+            <p className="text-[15px] font-extrabold tracking-tight text-fg truncate">
               {deal.title || 'Custom deal'}
             </p>
-            <p className={`text-[11.5px] font-bold mt-0.5 ${disputed ? 'text-red-500' : 'text-brand-600'}`}>
+            <p className={`text-[11.5px] font-bold mt-0.5 ${disputed ? 'text-danger' : 'text-accent'}`}>
               {LABEL[deal.status] ?? deal.status}
             </p>
-            {deal.note && <p className="text-[11.5px] text-gray-400 mt-0.5 truncate">{deal.note}</p>}
+            {deal.note && <p className="text-[11.5px] text-muted mt-0.5 truncate">{deal.note}</p>}
           </div>
           <div className="text-right shrink-0">
-            <p className="text-[17px] font-extrabold text-[#0f172a] tabular-nums leading-none">{birr(value)}</p>
-            <p className="text-[9.5px] font-bold uppercase tracking-wider text-gray-400 mt-1 flex items-center justify-end gap-1">
+            <p className="text-[17px] font-extrabold text-fg tabular-nums leading-none">{birr(value)}</p>
+            <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted mt-1 flex items-center justify-end gap-1">
               <Lock size={9} /> Escrow
             </p>
           </div>
@@ -259,13 +259,13 @@ export default function DealPanel({
                 <div
                   className={`h-1 rounded-full ${
                     disputed && i === step
-                      ? 'bg-red-400'
+                      ? 'bg-danger'
                       : i <= step
-                        ? 'bg-gradient-to-r from-[#25b46a] to-[#178a49]'
-                        : 'bg-gray-200/80'
+                        ? 'bg-accent'
+                        : 'bg-surface3'
                   }`}
                 />
-                <p className={`mt-1 text-[9px] font-bold truncate ${i <= step && !disputed ? 'text-brand-700' : 'text-gray-400'}`}>
+                <p className={`mt-1 text-[9px] font-bold truncate ${i <= step && !disputed ? 'text-accent' : 'text-muted'}`}>
                   {disputed && i === step ? 'Frozen' : s}
                 </p>
               </div>
@@ -274,20 +274,20 @@ export default function DealPanel({
         </div>
 
         {error && (
-          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-red-50 ring-1 ring-red-100 text-red-700">
+          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger">
             <CircleAlert size={14} className="shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
               {/balance|insufficient|top up/i.test(error) && (
                 <button
                   onClick={() => nav('/wallet')}
-                  className="mt-1.5 text-[11.5px] font-bold text-brand-700 underline underline-offset-2"
+                  className="mt-1.5 text-[11.5px] font-bold text-accent underline underline-offset-2"
                 >
                   Add funds to your wallet
                 </button>
               )}
             </div>
-            <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 text-red-400 p-0.5">
+            <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 text-danger/80 p-0.5">
               <X size={13} />
             </button>
           </div>
@@ -313,7 +313,7 @@ export default function DealPanel({
               <button
                 onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
                 disabled={!!busy}
-                className={`${secondary} !bg-transparent !text-gray-400`}
+                className={`${secondary} !bg-transparent !text-muted`}
               >
                 {busy === 'decline' ? pending() : <X size={15} strokeWidth={2.6} />} Reject
               </button>
@@ -352,7 +352,7 @@ export default function DealPanel({
               <button
                 onClick={() => setDisputeOpen(true)}
                 disabled={!!busy}
-                className={`${secondary} text-red-600`}
+                className={`${secondary} text-danger`}
               >
                 Dispute
               </button>
@@ -371,7 +371,7 @@ export default function DealPanel({
               <button
                 onClick={() => setDisputeOpen(true)}
                 disabled={!!busy}
-                className={`${secondary} text-red-600`}
+                className={`${secondary} text-danger`}
               >
                 Dispute
               </button>
@@ -379,13 +379,13 @@ export default function DealPanel({
           )}
 
           {deal.status === 'delivered' && dealIsSeller && (
-            <p className="text-[11.5px] text-gray-400 text-center py-1">
+            <p className="text-[11.5px] text-muted text-center py-1">
               Waiting for the buyer to confirm and release the funds.
             </p>
           )}
 
           {disputed && (
-            <p className="text-[11px] text-red-500/80 text-center leading-relaxed px-2">
+            <p className="text-[11px] text-danger/80 text-center leading-relaxed px-2">
               Shega support will review and release or refund. Neither side can touch the funds meanwhile.
             </p>
           )}
@@ -398,7 +398,7 @@ export default function DealPanel({
               onChange={(e) => setReason(e.target.value)}
               rows={2}
               placeholder="Explain what went wrong…"
-              className="w-full p-3 rounded-2xl bg-[#f4f6f5] ring-1 ring-black/[0.03] border border-transparent focus:border-red-200 focus:bg-white outline-none text-[13px] resize-none"
+              className="w-full p-3 rounded-2xl bg-surface2 ring-1 ring-hairline/[0.05] border border-transparent focus:border-danger/40 focus:bg-surface outline-none text-[13px] resize-none"
             />
             <div className="flex gap-2">
               <button
@@ -407,7 +407,7 @@ export default function DealPanel({
                   if (ok) { setDisputeOpen(false); setReason(''); }
                 }}
                 disabled={busy === 'dispute'}
-                className={`${primary} !bg-none !bg-red-600 !shadow-none`}
+                className={`${primary} !bg-none !bg-danger !shadow-none`}
               >
                 {busy === 'dispute' ? pending() : null} Open dispute
               </button>
@@ -421,7 +421,7 @@ export default function DealPanel({
           </div>
         )}
 
-        <p className="mt-2 text-[10px] text-gray-300 text-center flex items-center justify-center gap-1 font-medium">
+        <p className="mt-2 text-[10px] text-faint text-center flex items-center justify-center gap-1 font-medium">
           <ShieldCheck size={11} /> Funds are held safely until you confirm
         </p>
       </div>

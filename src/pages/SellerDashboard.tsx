@@ -81,9 +81,9 @@ export default function SellerDashboard() {
   useEffect(() => { fetchDashboard(); }, [user]);
 
   const getStatusBadge = (status: string) => {
-    if (status === 'approved') return <span className="flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full"><CheckCircle2 size={10}/> Approved</span>;
-    if (status === 'rejected') return <span className="flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full"><XCircle size={10}/> Rejected</span>;
-    return <span className="flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full"><Clock size={10}/> Pending</span>;
+    if (status === 'approved') return <span className="flex items-center gap-1 text-[10px] font-bold text-ok bg-ok/12 px-2 py-0.5 rounded-full"><CheckCircle2 size={10}/> Approved</span>;
+    if (status === 'rejected') return <span className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/12 px-2 py-0.5 rounded-full"><XCircle size={10}/> Rejected</span>;
+    return <span className="flex items-center gap-1 text-[10px] font-bold text-warn bg-warn/12 px-2 py-0.5 rounded-full"><Clock size={10}/> Pending</span>;
   };
 
   const handleCopyLink = (e: React.MouseEvent, id: string) => {
@@ -140,7 +140,7 @@ export default function SellerDashboard() {
   const maxChartVal = Math.max(...chartData.map(d => d.amount), 100);
 
   return (
-    <div className="min-h-screen bg-canvas pb-24 font-outfit relative">
+    <div className="min-h-screen bg-canvas nav-space relative">
       <div className="bg-surface px-4 py-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
         <div className="flex items-center gap-3">
           <button onClick={() => nav('/profile')} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition"><ArrowLeft size={20} /></button>
@@ -150,24 +150,24 @@ export default function SellerDashboard() {
       </div>
 
       <div className="px-5 pt-6 max-w-lg mx-auto">
-        <div className="bg-gradient-to-br from-[#064e3b] to-[#178a49] rounded-bento p-6 shadow-[0_10px_30px_-10px_rgba(23,138,73,0.4)] relative overflow-hidden mb-6">
+        <div className="bg-accent rounded-bento p-6 shadow-lift relative overflow-hidden mb-6">
           <div className="absolute top-0 right-0 p-4 opacity-10"><TrendingUp size={100} /></div>
-          <p className="text-[13px] font-semibold text-white/80 mb-1">Available Balance</p>
-          <h2 className="text-[36px] font-extrabold text-white tracking-tight mb-6">{birr(stats.balance)}</h2>
+          <p className="text-[13px] font-semibold text-onbrand/80 mb-1">Available Balance</p>
+          <h2 className="text-[36px] font-extrabold text-onbrand tracking-tight mb-6">{birr(stats.balance)}</h2>
           <div className="flex gap-3">
             <button onClick={() => setModal('withdraw')} className="flex-1 bg-surface text-accent py-3 rounded-xl font-bold text-[14px] shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5"><ArrowUpRight size={16} /> Withdraw</button>
-            <button onClick={() => setModal('history')} className="flex-1 bg-surface/20 backdrop-blur text-white py-3 rounded-xl font-bold text-[14px] active:scale-95 transition flex items-center justify-center gap-1.5 border border-white/20"><Wallet size={16} /> History</button>
+            <button onClick={() => setModal('history')} className="flex-1 bg-onbrand/15 backdrop-blur text-onbrand py-3 rounded-xl font-bold text-[14px] active:scale-95 transition flex items-center justify-center gap-1.5 border border-onbrand/25"><Wallet size={16} /> History</button>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-6">
           <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-3"><Package size={16} /></div>
+            <div className="w-8 h-8 rounded-lg bg-info/12 text-info flex items-center justify-center mb-3"><Package size={16} /></div>
             <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Active Products</p>
             <p className="text-[22px] font-extrabold text-fg">{stats.products}</p>
           </div>
           <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
-            <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center mb-3"><TrendingUp size={16} /></div>
+            <div className="w-8 h-8 rounded-lg bg-accent/12 text-accent flex items-center justify-center mb-3"><TrendingUp size={16} /></div>
             <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Total Sales</p>
             <p className="text-[22px] font-extrabold text-fg">{birr(stats.totalSales)}</p>
           </div>
@@ -184,8 +184,8 @@ export default function SellerDashboard() {
               return (
                 <div key={i} className="flex flex-col items-center flex-1 gap-2 group h-full justify-end">
                   <div className="relative w-full flex-1 flex items-end justify-center rounded-t-md bg-surface2 overflow-hidden">
-                    <div className="w-full bg-gradient-to-t from-[#178a49] to-[#34d399] rounded-t-md transition-all duration-500 ease-out" style={{ height: `${Math.max(heightPercent, 5)}%` }} />
-                    <div className="absolute -top-8 bg-gray-900 text-white text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">{birr(d.amount)}</div>
+                    <div className="w-full bg-accent rounded-t-md transition-all duration-500 ease-out" style={{ height: `${Math.max(heightPercent, 5)}%` }} />
+                    <div className="absolute -top-8 bg-fg text-canvas text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">{birr(d.amount)}</div>
                   </div>
                   <span className="text-[10px] font-bold text-faint shrink-0">{d.day}</span>
                 </div>
@@ -224,12 +224,12 @@ export default function SellerDashboard() {
                         {getStatusBadge((p as any).approval_status || 'pending')}
                         
                         {isApproved && (
-                          <button onClick={(e) => handleCopyLink(e, p.id)} className="flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full hover:bg-blue-200 transition">
+                          <button onClick={(e) => handleCopyLink(e, p.id)} className="flex items-center gap-1 text-[10px] font-bold text-info bg-info/12 px-2 py-0.5 rounded-full hover:bg-info/20 transition">
                             <Copy size={10} /> Link
                           </button>
                         )}
 
-                        <button onClick={(e) => handleDeleteProduct(e, p.id)} disabled={busyId === p.id} className="flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full hover:bg-red-200 transition">
+                        <button onClick={(e) => handleDeleteProduct(e, p.id)} disabled={busyId === p.id} className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/12 px-2 py-0.5 rounded-full hover:bg-danger/20 transition">
                           {busyId === p.id ? <Loader2 size={10} className="animate-spin" /> : <Trash2 size={10} />} Delete
                         </button>
 
@@ -244,16 +244,16 @@ export default function SellerDashboard() {
         </div>
 
         <div className="mt-8 text-center pb-6">
-          <button onClick={() => setModal('terms')} className="text-[12px] font-semibold text-faint hover:text-accent underline decoration-gray-300 underline-offset-4">Seller Terms & Conditions</button>
+          <button onClick={() => setModal('terms')} className="text-[12px] font-semibold text-faint hover:text-accent underline decoration-hairline/50 underline-offset-4">Seller Terms & Conditions</button>
         </div>
       </div>
 
       {/* Modals (Withdraw, History, Terms) remain exactly the same */}
       {modal === 'withdraw' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Withdraw Funds</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
-            <div className="bg-accent/10 p-4 rounded-xl text-center mb-5"><p className="text-[12px] font-semibold text-accent mb-1">Available Balance</p><p className="text-[24px] font-extrabold text-[#064e3b]">{birr(stats.balance)}</p></div>
+            <div className="bg-accent/10 p-4 rounded-xl text-center mb-5"><p className="text-[12px] font-semibold text-accent mb-1">Available Balance</p><p className="text-[24px] font-extrabold text-accent">{birr(stats.balance)}</p></div>
             <label className="block text-[13px] font-bold text-fg mb-2">Amount (ETB)</label>
             <input type="number" placeholder="Min 50" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4" />
             <label className="block text-[13px] font-bold text-fg mb-2">Payment Method</label>
@@ -266,7 +266,7 @@ export default function SellerDashboard() {
         </div>
       )}
       {modal === 'history' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Sales History</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-1 space-y-3">
@@ -281,7 +281,7 @@ export default function SellerDashboard() {
         </div>
       )}
       {modal === 'terms' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex justify-between items-center mb-4 border-b border-hairline/[0.07] pb-4"><div className="flex items-center gap-2"><ShieldCheck size={20} className="text-accent" /><h3 className="text-[18px] font-extrabold text-fg">Terms & Conditions</h3></div><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-2 text-[13px] text-muted space-y-4 leading-relaxed">

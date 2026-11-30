@@ -63,7 +63,7 @@ export default function BecomeSeller() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas pb-24 font-outfit">
+    <div className="min-h-screen bg-canvas nav-space">
       {/* Header */}
       <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
         <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition">
@@ -76,8 +76,8 @@ export default function BecomeSeller() {
         
         {/* Header Graphic */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-20 h-20 bg-gradient-to-br from-[#178a49] to-[#0a4a26] rounded-bento flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] mb-4">
-            <Store size={36} className="text-white" />
+          <div className="w-20 h-20 bg-accent rounded-bento flex items-center justify-center shadow-float mb-4">
+            <Store size={36} className="text-onbrand" />
           </div>
           <h2 className="text-[24px] font-extrabold text-fg mb-2">Sell on Shega Gebeya</h2>
           <p className="text-[14px] text-muted leading-relaxed">
@@ -88,8 +88,8 @@ export default function BecomeSeller() {
         {/* State: Pending */}
         {appStatus === 'pending' && (
           <div className="bg-surface rounded-bento p-8 shadow-sm border border-hairline/[0.07] text-center">
-            <div className="w-16 h-16 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Clock size={28} className="text-amber-500" />
+            <div className="w-16 h-16 bg-warn/12 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Clock size={28} className="text-warn" />
             </div>
             <h3 className="text-[18px] font-bold text-fg mb-2">Application Pending</h3>
             <p className="text-[14px] text-muted">Your application is currently being reviewed by our team. We will notify you soon!</p>
@@ -98,9 +98,9 @@ export default function BecomeSeller() {
 
         {/* State: Rejected */}
         {appStatus === 'rejected' && (
-          <div className="bg-red-50 rounded-bento p-6 border border-red-100 mb-6 text-center">
-            <h3 className="text-[16px] font-bold text-red-700 mb-1">Application Rejected</h3>
-            <p className="text-[13px] text-red-600">Unfortunately, your application was not approved at this time.</p>
+          <div className="bg-danger/12 rounded-bento p-6 ring-1 ring-danger/25 mb-6 text-center">
+            <h3 className="text-[16px] font-bold text-danger mb-1">Application Rejected</h3>
+            <p className="text-[13px] text-danger">Unfortunately, your application was not approved at this time.</p>
           </div>
         )}
 
@@ -158,7 +158,7 @@ export default function BecomeSeller() {
               </p>
             </div>
 
-            <button disabled={submitting} type="submit" className="w-full bg-accent hover:bg-[#0f7038] text-onbrand py-4 rounded-xl font-bold text-[16px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] transition-all mt-4 disabled:opacity-60 flex items-center justify-center gap-2">
+            <button disabled={submitting} type="submit" className="w-full bg-accent hover:opacity-90 text-onbrand py-4 rounded-xl font-bold text-[16px] shadow-float transition-all mt-4 disabled:opacity-60 flex items-center justify-center gap-2">
               {submitting ? <Loader2 className="animate-spin" size={20} /> : 'Submit Application'}
             </button>
           </form>

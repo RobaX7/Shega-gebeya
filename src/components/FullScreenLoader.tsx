@@ -1,6 +1,6 @@
 export default function FullScreenLoader() {
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-white">
+    <div className="fixed inset-0 flex items-center justify-center bg-canvas">
       <img
         src="/logo-v2.png"
         alt="Shega Gebeya"

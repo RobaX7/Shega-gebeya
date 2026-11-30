@@ -9,7 +9,7 @@ const VARIANTS: Record<Variant, string> = {
   primary: 'bg-fg text-canvas',
   secondary: 'bg-surface2 text-fg',
   ghost: 'bg-transparent text-fg',
-  danger: 'bg-danger text-white'
+  danger: 'bg-danger text-canvas'
 };
 
 const SIZES: Record<Size, string> = {

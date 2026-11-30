@@ -12,7 +12,7 @@ import useSmoothScroll from '@/hooks/useSmoothScroll';
 import OfflineBanner from '@/components/OfflineBanner';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
-import { useScrolled, SectionHead } from '@/components/ui/Screen';
+import { SectionHead } from '@/components/ui/Screen';
 import { Price } from '@/components/ui/Price';
 import { useAuth } from '@/context/AuthContext';
 import { cn, discountPct } from '@/lib/utils';
@@ -45,37 +45,32 @@ function greeting() {
   return 'Good evening';
 }
 
-/** Compact search that fades in under the header once the big field scrolls away. */
-function CompactSearch({ show }: { show: boolean }) {
-  const nav = useNavigate();
-  return (
-    <div
-      className={cn(
-        'fixed inset-x-0 z-20 px-4 transition-all duration-300 ease-spring',
-        show ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'
-      )}
-      style={{ top: 'calc(env(safe-area-inset-top) + 56px)' }}
-      aria-hidden={!show}
-    >
-      <button
-        type="button"
-        onClick={() => nav('/search')}
-        tabIndex={show ? 0 : -1}
-        className="glass-strong press mx-auto flex h-11 w-full max-w-md items-center gap-2.5 rounded-full px-4 text-[14px] text-muted shadow-soft"
-      >
-        <Search size={16} className="shrink-0 text-faint" />
-        <span className="flex-1 truncate text-left">Search products</span>
-        <Camera size={16} className="shrink-0 text-faint" />
-      </button>
-    </div>
-  );
-}
-
 export default function Home() {
   useSmoothScroll();
   const nav = useNavigate();
   const { profile } = useAuth();
-  const scrolled = useScrolled(140);
+
+  // The compact search only pins while scrolling up. Scrolling down hides it,
+  // so it can never sit on top of a section title you are reading.
+  const [pinSearch, setPinSearch] = useState(true);
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const goingUp = y < lastY - 2;
+        // Always visible at the top of the page; while deep in the list it only
+        // comes back when you scroll up.
+        setPinSearch(y < 120 || goingUp);
+        lastY = y;
+        raf = 0;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
 
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
@@ -208,32 +203,46 @@ export default function Home() {
     <>
       <PopupNotification />
       <Header />
-      <CompactSearch show={scrolled} />
       <OfflineBanner />
 
       <div className="nav-space">
-        {/* Greeting + search */}
+        {/* Greeting */}
         <div className="px-4 pt-1">
           <h1 className="text-[30px] font-light leading-[1.1] tracking-tighter text-fg">
             {greeting()}{firstName ? `, ${firstName}` : ''}
           </h1>
-          <p className="text-[30px] font-light leading-[1.1] tracking-tighter text-faint lg:text-[22px]">
+          <p className="text-[30px] font-light leading-[1.1] tracking-tighter text-muted lg:text-[22px]">
             Pick up where you left off
           </p>
+        </div>
 
+        {/*
+          Search pins under the header instead of floating over the page as a
+          fixed overlay. It stays in normal flow, so it can never cover a
+          section title it has not scrolled past yet.
+        */}
+        <div
+          className={cn(
+            'sticky top-[calc(env(safe-area-inset-top)+56px)] z-20 mt-4 bg-canvas/95 px-4 py-2 backdrop-blur-xl transition-transform duration-300 ease-ios lg:hidden',
+            pinSearch ? 'translate-y-0' : 'pointer-events-none -translate-y-[130%]'
+          )}
+          aria-hidden={!pinSearch}
+        >
           <button
             type="button"
             onClick={() => nav('/search')}
-            className="press mt-4 flex h-14 w-full items-center gap-3 rounded-full bg-surface px-4 text-left shadow-soft"
+            className="press flex h-12 w-full items-center gap-3 rounded-full bg-surface px-4 text-left shadow-soft ring-1 ring-inset ring-hairline/[0.06]"
           >
-            <Search size={19} className="shrink-0 text-faint" />
-            <span className="flex-1 truncate text-[15px] text-faint">Search products, brands…</span>
-            <Camera size={19} className="shrink-0 text-faint" />
-            <Mic size={19} className="shrink-0 text-faint" />
+            <Search size={18} className="shrink-0 text-muted" />
+            <span className="flex-1 truncate text-[14.5px] text-muted">Search products, brands…</span>
+            <Camera size={18} className="shrink-0 text-muted" />
+            <Mic size={18} className="shrink-0 text-muted" />
           </button>
+        </div>
 
-          {/* Category chips */}
-          <div className="-mx-4 mt-3 overflow-x-auto px-4 no-scrollbar">
+        {/* Category chips */}
+        <div className="mt-2 px-4">
+          <div className="-mx-4 overflow-x-auto px-4 no-scrollbar">
             <div className="flex items-center gap-2">
               <Link
                 to="/categories"
@@ -334,7 +343,7 @@ export default function Home() {
             action={
               <button
                 onClick={load}
-                className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-white"
+                className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand"
               >
                 Refresh
               </button>
@@ -372,7 +381,7 @@ export default function Home() {
             </p>
             <Link
               to="/become-seller"
-              className="press mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[13.5px] font-semibold text-white"
+              className="press mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[13.5px] font-semibold text-onbrand"
             >
               Start selling <ArrowRight size={15} />
             </Link>

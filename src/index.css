@@ -14,15 +14,29 @@
     --surface-2: 240 239 234;   /* inset rows, chips */
     --surface-3: 231 230 224;   /* pressed / tracks */
     --fg: 17 17 19;             /* ink */
-    --muted: 107 107 114;       /* secondary text */
-    --faint: 154 154 161;       /* tertiary text, icons */
+    --muted: 96 96 104;         /* secondary text (>= 6:1 on canvas) */
+    --faint: 112 112 120;       /* tertiary text, icons (>= 4.5:1 on canvas) */
     --line: 17 17 19;           /* used with /[0.06] alpha */
     --brand: 20 122 68;         /* Gebeya green, slightly desaturated */
     --on-brand: 255 255 255;    /* text/icon colour on the brand fill */
-    --success: 22 128 82;
-    --warning: 176 118 20;
-    --danger: 190 60 60;
+    --success: 19 110 70;
+    --warning: 150 96 10;
+    --danger: 178 48 48;
+    --info: 32 94 178;
     --tint: var(--brand);
+    --nav-h: 76px;
+
+    /* Semantic aliases. Screens may read either name; both resolve to the
+       same themed value, so no page can hardcode a light-only colour. */
+    --bg: var(--canvas);
+    --card: var(--surface);
+    --card-2: var(--surface-2);
+    --text: var(--fg);
+    --text-2: var(--muted);
+    --text-3: var(--faint);
+    --on-accent: var(--on-brand);
+    /* Text that always sits on the deliberately dark glass-ink chrome. */
+    --on-ink: 255 255 255;
     color-scheme: light;
   }
 
@@ -32,17 +46,19 @@
     --surface-2: 28 28 31;
     --surface-3: 38 38 42;
     --fg: 245 245 247;
-    --muted: 160 160 168;
-    --faint: 110 110 118;
+    --muted: 168 168 176;
+    --faint: 130 130 138;
     --line: 255 255 255;
     --brand: 62 190 122;
     --on-brand: 6 20 13;
-    --success: 76 196 132;
-    --warning: 226 170 74;
-    --danger: 236 116 116;
+    --success: 72 200 134;
+    --warning: 232 178 84;
+    --danger: 240 128 128;
+    --info: 128 174 255;
     color-scheme: dark;
   }
 
+  html { scrollbar-color: rgb(var(--faint) / 0.5) transparent; }
   html, body, #root { height: 100%; }
 
   body {
@@ -78,7 +94,8 @@
   .pt-safe { padding-top: max(env(safe-area-inset-top), 0.5rem); }
   .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
   .mb-safe { margin-bottom: env(safe-area-inset-bottom); }
-  .nav-space { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* Every scrollable page reserves the floating nav's height + safe area. */
+  .nav-space { padding-bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); }
 
   .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 }
@@ -112,6 +129,12 @@
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
   backdrop-filter: blur(24px) saturate(1.5);
 }
+/* Bottom navigation: blurred, semi-opaque token surface, solid when unsupported. */
+.nav-glass {
+  background: rgb(var(--surface) / 0.88);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
 .glass-strong {
   background: rgb(var(--surface) / 0.94);
   -webkit-backdrop-filter: blur(28px) saturate(1.6);
@@ -125,7 +148,7 @@
 }
 @supports not ((-webkit-backdrop-filter: blur(8px)) or (backdrop-filter: blur(8px))) {
   .glass { background: rgb(var(--surface) / 0.97); }
-  .glass-strong { background: rgb(var(--surface)); }
+  .glass-strong, .nav-glass { background: rgb(var(--surface)); }
   .glass-ink { background: rgb(20 20 22 / 0.75); }
 }
 

@@ -8,10 +8,10 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import NewChatSheet from '@/components/chat/NewChatSheet';
+import Avatar from '@/components/ui/Avatar';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { initials } from '@/lib/utils';
 import { isVerifiedUser, resolveAvatar } from '@/lib/chat';
 
 type Scope = 'all' | 'unread' | 'groups' | 'channels';
@@ -362,13 +362,13 @@ export default function DealsInbox() {
           : { title: 'No conversations', sub: 'Start a chat, group or channel to begin.' };
 
   return (
-    <div className="min-h-screen bg-[#f6f8f7] pb-28 font-outfit">
+    <div className="min-h-screen bg-canvas nav-space text-fg">
       <div
         className="pointer-events-none fixed inset-x-0 top-0 h-72 -z-0"
         style={{
           backgroundImage:
-            'radial-gradient(80% 60% at 10% 0%, rgba(23,138,73,0.10), transparent 70%),' +
-            'radial-gradient(60% 50% at 100% 0%, rgba(23,138,73,0.06), transparent 70%)',
+            'radial-gradient(80% 60% at 10% 0%, rgb(var(--brand) / 0.10), transparent 70%),' +
+            'radial-gradient(60% 50% at 100% 0%, rgb(var(--brand) / 0.06), transparent 70%)',
         }}
       />
       <Header />
@@ -379,12 +379,12 @@ export default function DealsInbox() {
             <button
               onClick={() => setArchivedView(false)}
               aria-label="Back"
-              className="w-9 h-9 -ml-2 rounded-full flex items-center justify-center text-fg active:bg-black/5"
+              className="w-9 h-9 -ml-2 rounded-full flex items-center justify-center text-fg active:bg-surface2"
             >
               <ChevronLeft size={23} />
             </button>
             <div className="min-w-0">
-              <h1 className="text-[26px] font-extrabold text-[#0f172a] tracking-tighter leading-none">Archived</h1>
+              <h1 className="text-[26px] font-extrabold text-fg tracking-tighter leading-none">Archived</h1>
               <p className="text-[12px] text-faint font-semibold mt-1">
                 {archivedCount} {archivedCount === 1 ? 'chat' : 'chats'}
               </p>
@@ -393,7 +393,7 @@ export default function DealsInbox() {
         ) : (
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-[30px] font-extrabold text-[#0f172a] tracking-tighter leading-none">Deals</h1>
+              <h1 className="text-[30px] font-extrabold text-fg tracking-tighter leading-none">Deals</h1>
               <p className="text-[12.5px] text-muted font-medium mt-1.5">
                 Chats, groups and channels — every deal escrow protected
               </p>
@@ -402,10 +402,10 @@ export default function DealsInbox() {
               <button
                 onClick={() => { setArchivedView(true); setSearch(''); }}
                 aria-label="Archived chats"
-                className="relative shrink-0 mt-1 w-10 h-10 rounded-full bg-surface ring-1 ring-black/[0.05] text-muted flex items-center justify-center shadow-apple active:scale-95 transition"
+                className="relative shrink-0 mt-1 w-10 h-10 rounded-full bg-surface ring-1 ring-hairline/[0.07] text-muted flex items-center justify-center shadow-apple active:scale-95 transition"
               >
                 <Archive size={17} />
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#f6f8f7]">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-onbrand text-[10px] font-bold flex items-center justify-center ring-2 ring-canvas">
                   {archivedCount}
                 </span>
               </button>
@@ -421,7 +421,7 @@ export default function DealsInbox() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={archivedView ? 'Search archived chats' : 'Search people, groups or messages'}
-            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface/90 backdrop-blur ring-1 ring-black/[0.05] outline-none focus:ring-2 focus:ring-brand-500/35 shadow-apple text-[14.5px] placeholder:text-faint transition"
+            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface/90 backdrop-blur ring-1 ring-hairline/[0.07] outline-none focus:ring-2 focus:ring-accent/40 shadow-apple text-[14.5px] placeholder:text-faint transition"
           />
           {search && (
             <button
@@ -436,7 +436,7 @@ export default function DealsInbox() {
 
         {/* filters */}
         {!archivedView && (
-          <div className="mt-3 flex p-1 rounded-2xl bg-surface/70 backdrop-blur ring-1 ring-black/[0.05] shadow-apple">
+          <div className="mt-3 flex p-1 rounded-2xl bg-surface/70 backdrop-blur ring-1 ring-hairline/[0.07] shadow-apple">
             {TABS.map((t) => {
               const active = scope === t.key;
               return (
@@ -445,15 +445,15 @@ export default function DealsInbox() {
                   onClick={() => setScope(t.key)}
                   className={`relative flex-1 h-9 rounded-xl text-[12.5px] font-bold transition flex items-center justify-center gap-1.5 ${
                     active
-                      ? 'bg-gradient-to-br from-[#1fa05a] to-[#137a41] text-white shadow-[0_6px_14px_-6px_rgba(23,138,73,0.7)]'
-                      : 'text-muted active:bg-black/[0.03]'
+                      ? 'bg-accent text-onbrand shadow-soft'
+                      : 'text-muted active:bg-surface2'
                   }`}
                 >
                   {t.label}
                   {t.key === 'unread' && unreadTotal > 0 && (
                     <span
                       className={`inline-flex min-w-[17px] h-[17px] px-1 items-center justify-center rounded-full text-[10px] leading-none font-bold ${
-                        active ? 'bg-surface/25 text-white' : 'bg-brand-600 text-white'
+                        active ? 'bg-onbrand/25 text-onbrand' : 'bg-accent text-onbrand'
                       }`}
                     >
                       {unreadTotal}
@@ -469,20 +469,20 @@ export default function DealsInbox() {
       <div className="relative max-w-2xl mx-auto px-4 mt-3">
         {loading && conversations.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
-            <Loader2 className="animate-spin text-brand-600" size={26} />
+            <Loader2 className="animate-spin text-accent" size={26} />
             <p className="text-[12px] font-semibold text-faint">Loading your chats…</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="mt-14 text-center px-6">
-            <div className="w-[76px] h-[76px] rounded-bento bg-surface ring-1 ring-black/[0.04] shadow-[0_14px_36px_-18px_rgba(15,60,36,0.45)] flex items-center justify-center mx-auto mb-4">
-              {archivedView ? <Archive size={30} className="text-brand-600" /> : <MessageSquare size={30} className="text-brand-600" />}
+            <div className="w-[76px] h-[76px] rounded-bento bg-surface ring-1 ring-hairline/[0.06] shadow-soft flex items-center justify-center mx-auto mb-4">
+              {archivedView ? <Archive size={30} className="text-accent" /> : <MessageSquare size={30} className="text-accent" />}
             </div>
-            <p className="font-extrabold text-[#0f172a] text-[17px] tracking-tight">{emptyCopy.title}</p>
+            <p className="font-extrabold text-fg text-[17px] tracking-tight">{emptyCopy.title}</p>
             <p className="text-[13px] text-muted mt-1.5 leading-relaxed">{emptyCopy.sub}</p>
             {!archivedView && scope === 'all' && (
               <button
                 onClick={() => setSheetOpen(true)}
-                className="mt-5 h-11 px-6 rounded-full bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white text-[14px] font-bold inline-flex items-center gap-2 shadow-[0_10px_24px_-10px_rgba(23,138,73,0.8)] active:scale-95 transition"
+                className="mt-5 h-11 px-6 rounded-full bg-accent text-onbrand text-[14px] font-bold inline-flex items-center gap-2 shadow-float active:scale-95 transition"
               >
                 <PenSquare size={16} /> Start a chat
               </button>
@@ -499,15 +499,15 @@ export default function DealsInbox() {
               </p>
             </div>
 
-            <div className="bg-surface rounded-bento ring-1 ring-black/[0.04] shadow-[0_18px_44px_-30px_rgba(15,60,36,0.55)] overflow-hidden">
+            <div className="bg-surface rounded-bento ring-1 ring-hairline/[0.06] shadow-lift overflow-hidden">
               {filtered.map((chat, i) => {
                 const name = displayName(chat);
                 const verified = chat.kind === 'direct' && isVerifiedUser(chat.other_username);
                 const unread = chat.unread_count > 0;
 
                 return (
-                  <div key={chat.conversation_id} className={i !== filtered.length - 1 ? 'border-b border-black/[0.045]' : ''}>
-                    <div className={`flex items-center transition ${unread ? 'bg-brand-50/40' : ''}`}>
+                  <div key={chat.conversation_id} className={i !== filtered.length - 1 ? 'border-b border-hairline/[0.07]' : ''}>
+                    <div className={`flex items-center transition ${unread ? 'bg-accent/[0.06]' : ''}`}>
                       <button
                         onClick={() => nav(`/chat/${chat.conversation_id}`)}
                         onPointerDown={() => startPress(chat)}
@@ -515,58 +515,50 @@ export default function DealsInbox() {
                         onPointerLeave={cancelPress}
                         onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); openActions(chat); }}
-                        className="flex-1 min-w-0 flex items-center gap-3.5 py-3 pl-3 pr-1 text-left active:bg-black/[0.02]"
+                        className="flex-1 min-w-0 flex items-center gap-3.5 py-3 pl-3 pr-1 text-left active:bg-surface2/70"
                       >
                         <div className="relative shrink-0">
-                          <div
-                            className={`w-[52px] h-[52px] rounded-full flex items-center justify-center font-bold text-[16px] overflow-hidden ${
-                              isRoom(chat)
-                                ? 'bg-gradient-to-br from-[#1fa05a] to-[#0f6f3a] text-white shadow-[0_6px_16px_-8px_rgba(23,138,73,0.9)]'
-                                : 'bg-gradient-to-br from-brand-50 to-[#e3f2e9] text-brand-700 ring-1 ring-black/[0.04]'
-                            }`}
-                          >
-                            {avatarUrls[chat.conversation_id] ? (
-                              <img src={avatarUrls[chat.conversation_id]} alt="" className="w-full h-full object-cover" />
-                            ) : isRoom(chat) ? (
-                              chat.kind === 'channel' ? <Megaphone size={19} /> : <Users size={19} />
-                            ) : (
-                              initials(name)
-                            )}
-                          </div>
+                          {isRoom(chat) && !avatarUrls[chat.conversation_id] ? (
+                            <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-accent text-onbrand">
+                              {chat.kind === 'channel' ? <Megaphone size={19} /> : <Users size={19} />}
+                            </span>
+                          ) : (
+                            <Avatar src={avatarUrls[chat.conversation_id]} name={name} size={52} />
+                          )}
                           {isRoom(chat) && (
-                            <span className="absolute -right-0.5 -bottom-0.5 w-[18px] h-[18px] rounded-full bg-surface flex items-center justify-center shadow-sm ring-1 ring-black/5">
+                            <span className="absolute -right-0.5 -bottom-0.5 w-[18px] h-[18px] rounded-full bg-surface flex items-center justify-center shadow-sm ring-1 ring-hairline/10">
                               {chat.kind === 'channel'
-                                ? <Megaphone size={9} className="text-brand-700" />
-                                : <Users size={9} className="text-brand-700" />}
+                                ? <Megaphone size={9} className="text-accent" />
+                                : <Users size={9} className="text-accent" />}
                             </span>
                           )}
                           {unread && (
-                            <span className="absolute -top-0.5 -left-0.5 w-3 h-3 rounded-full bg-brand-600 ring-2 ring-white" />
+                            <span className="absolute -top-0.5 -left-0.5 w-3 h-3 rounded-full bg-accent ring-2 ring-surface" />
                           )}
                         </div>
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className={`text-[15px] truncate ${unread ? 'font-extrabold text-[#0f172a]' : 'font-bold text-[#0f172a]'}`}>
+                            <p className={`text-[15px] truncate ${unread ? 'font-extrabold text-fg' : 'font-bold text-fg'}`}>
                               {name}
                             </p>
                             {verified && (
-                              <BadgeCheck size={15} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
+                              <BadgeCheck size={15} className="text-accent shrink-0" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                             )}
-                            {chat.pinned && <Pin size={11} className="text-brand-600/70 shrink-0" fill="currentColor" />}
+                            {chat.pinned && <Pin size={11} className="text-accent/70 shrink-0" fill="currentColor" />}
                             {chat.muted && <BellOff size={11} className="text-faint shrink-0" />}
                             <span className="flex-1" />
-                            <span className={`text-[10.5px] font-semibold shrink-0 ${unread ? 'text-brand-700' : 'text-faint'}`}>
+                            <span className={`text-[10.5px] font-semibold shrink-0 ${unread ? 'text-accent' : 'text-faint'}`}>
                               {inboxTime(chat.last_message_at)}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 mt-0.5">
                             <p className={`flex-1 min-w-0 text-[13px] truncate ${unread ? 'text-fg font-semibold' : 'text-muted'}`}>
                               {chat.last_sender_id === user?.id && chat.last_message ? 'You: ' : ''}
-                              {chat.last_message || (isRoom(chat) ? 'No messages yet' : 'Say hello 👋')}
+                              {chat.last_message || (isRoom(chat) ? 'No messages yet' : 'Say hello')}
                             </p>
                             {unread && (
-                              <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-600 text-white flex items-center justify-center text-[10.5px] font-bold">
+                              <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-accent text-onbrand flex items-center justify-center text-[10.5px] font-bold">
                                 {chat.unread_count > 99 ? '99+' : chat.unread_count}
                               </span>
                             )}
@@ -577,7 +569,7 @@ export default function DealsInbox() {
                       <button
                         onClick={() => openActions(chat)}
                         aria-label={`Options for ${name}`}
-                        className="w-10 h-11 mr-1 rounded-full flex items-center justify-center text-faint hover:text-muted active:bg-black/[0.04] shrink-0"
+                        className="w-10 h-11 mr-1 rounded-full flex items-center justify-center text-faint hover:text-muted active:bg-surface2 shrink-0"
                       >
                         <MoreVertical size={17} />
                       </button>
@@ -600,7 +592,7 @@ export default function DealsInbox() {
         <button
           onClick={() => setSheetOpen(true)}
           aria-label="New chat"
-          className="fixed bottom-24 right-4 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-[#25b46a] to-[#127a41] text-white flex items-center justify-center shadow-[0_14px_30px_-8px_rgba(23,138,73,0.75)] ring-4 ring-white/60 active:scale-95 transition lg:right-[max(1rem,calc(50%-336px+1rem))]"
+          className="fixed bottom-[calc(var(--nav-h)+16px+env(safe-area-inset-bottom))] right-4 z-30 w-14 h-14 rounded-full bg-accent text-onbrand flex items-center justify-center shadow-float ring-4 ring-surface/60 active:scale-95 transition lg:right-[max(1rem,calc(50%-336px+1rem))]"
         >
           <PenSquare size={21} />
         </button>
@@ -615,29 +607,23 @@ export default function DealsInbox() {
       {/* CHAT ACTIONS */}
       {actionChat && (
         <div className="fixed inset-0 z-[70] flex items-end">
-          <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px] fade-in" onClick={() => { setActionChat(null); setConfirmDelete(false); }} />
+          <div className="absolute inset-0 bg-fg/40 backdrop-blur-[2px] fade-in" onClick={() => { setActionChat(null); setConfirmDelete(false); }} />
           <div className="relative w-full max-w-lg mx-auto bg-surface rounded-t-[30px] shadow-apple-lg sheet-in">
-            <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto mt-2.5" />
+            <div className="w-10 h-1 rounded-full bg-hairline/40 mx-auto mt-2.5" />
 
             <div className="flex items-center gap-3 px-4 pt-3 pb-3">
-              <div className={`w-11 h-11 rounded-full flex items-center justify-center font-bold overflow-hidden shrink-0 ${
-                isRoom(actionChat)
-                  ? 'bg-gradient-to-br from-[#1fa05a] to-[#0f6f3a] text-white'
-                  : 'bg-gradient-to-br from-brand-50 to-[#e3f2e9] text-brand-700'
-              }`}>
-                {avatarUrls[actionChat.conversation_id] ? (
-                  <img src={avatarUrls[actionChat.conversation_id]} alt="" className="w-full h-full object-cover" />
-                ) : isRoom(actionChat) ? (
-                  actionChat.kind === 'channel' ? <Megaphone size={18} /> : <Users size={18} />
-                ) : (
-                  initials(displayName(actionChat))
-                )}
-              </div>
+              {isRoom(actionChat) && !avatarUrls[actionChat.conversation_id] ? (
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-onbrand">
+                  {actionChat.kind === 'channel' ? <Megaphone size={18} /> : <Users size={18} />}
+                </span>
+              ) : (
+                <Avatar src={avatarUrls[actionChat.conversation_id]} name={displayName(actionChat)} size={44} />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
                   <p className="text-[15px] font-extrabold text-fg truncate">{displayName(actionChat)}</p>
                   {actionChat.kind === 'direct' && isVerifiedUser(actionChat.other_username) && (
-                    <BadgeCheck size={15} className="text-brand-600 shrink-0" fill="#178a49" strokeWidth={1.5} color="#fff" />
+                    <BadgeCheck size={15} className="text-accent shrink-0" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                   )}
                 </div>
                 <p className="text-[11.5px] text-faint font-semibold truncate">
@@ -673,7 +659,7 @@ export default function DealsInbox() {
                   <button
                     onClick={() => deleteChat(actionChat)}
                     disabled={busy}
-                    className="flex-1 h-11 rounded-2xl bg-red-500 text-white text-[14px] font-bold active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2"
+                    className="flex-1 h-11 rounded-2xl bg-danger text-canvas text-[14px] font-bold active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     {busy ? <Loader2 size={16} className="animate-spin" /> : null}
                     {leafLabel(actionChat)}
@@ -717,7 +703,7 @@ export default function DealsInbox() {
                     disabled={busy}
                   />
                 </div>
-                <div className="mt-1.5 pt-1.5 border-t border-black/[0.05]">
+                <div className="mt-1.5 pt-1.5 border-t border-hairline/[0.07]">
                   <ActionRow
                     icon={isRoom(actionChat) ? <LogOut size={18} /> : <Trash2 size={18} />}
                     label={leafLabel(actionChat)}
@@ -749,10 +735,10 @@ function ActionRow({
       onClick={onClick}
       disabled={disabled}
       className={`w-full flex items-center gap-3.5 px-2.5 py-2.5 rounded-2xl active:bg-surface2 transition text-left disabled:opacity-50 ${
-        danger ? 'text-red-500' : 'text-fg'
+        danger ? 'text-danger' : 'text-fg'
       }`}
     >
-      <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${danger ? 'bg-red-50' : 'bg-surface2 text-muted'}`}>
+      <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${danger ? 'bg-danger/10' : 'bg-surface2 text-muted'}`}>
         {icon}
       </span>
       <span className="text-[14.5px] font-semibold">{label}</span>

@@ -125,16 +125,16 @@ export default function MyProducts() {
   return (
     <>
       <Header />
-      <div className="px-4 pb-24 lg:max-w-5xl lg:mx-auto">
-        <h1 className="text-xl font-bold pt-2 lg:text-[28px]">My products</h1>
+      <div className="nav-space px-4 lg:max-w-5xl lg:mx-auto">
+        <h1 className="pt-2 text-[28px] font-light leading-tight tracking-tighter text-fg">My products</h1>
 
         {loading ? (
-          <p className="mt-6 text-sm text-ink-500">Loading…</p>
+          <p className="mt-6 text-sm text-muted">Loading…</p>
         ) : rows.length === 0 ? (
           <div className="mt-16 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-ink-900/5 flex items-center justify-center mx-auto"><Package size={26} className="text-ink-500" /></div>
+            <div className="w-20 h-20 rounded-3xl bg-surface2 flex items-center justify-center mx-auto"><Package size={26} className="text-muted" /></div>
             <p className="mt-4 font-semibold">Nothing here yet</p>
-            <p className="text-xs text-ink-500 mt-1">Purchases appear here after payment is confirmed.</p>
+            <p className="text-xs text-muted mt-1">Purchases appear here after payment is confirmed.</p>
           </div>
         ) : (
           <div className="mt-4 space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 lg:items-stretch">
@@ -166,85 +166,85 @@ export default function MyProducts() {
               }
               
               return (
-                <div key={r.id} className="bg-surface rounded-2xl shadow-card overflow-hidden lg:flex lg:flex-col lg:border lg:border-ink-900/[0.06] transition">
+                <div key={r.id} className="card overflow-hidden lg:flex lg:flex-col">
                   <div className="p-4 flex items-start gap-3">
-                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-ink-900/5 overflow-hidden shrink-0 border border-hairline/[0.07]">
-                      {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-ink-300 m-auto mt-4" />}
+                    <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-xl bg-surface2 overflow-hidden shrink-0">
+                      {r.product_thumbnail ? <img src={r.product_thumbnail} alt="" className="w-full h-full object-cover" /> : <Package size={20} className="text-faint m-auto mt-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className={`text-sm font-bold line-clamp-2 ${isFailed ? 'text-ink-400 line-through' : 'text-ink-900'}`}>{r.product_name}</p>
-                      <div className="mt-1 flex items-center gap-3 text-[11px] text-ink-500">
+                      <p className={`text-sm font-bold line-clamp-2 ${isFailed ? 'text-muted line-through' : 'text-fg'}`}>{r.product_name}</p>
+                      <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
                         <span className="flex items-center gap-1"><Calendar size={11} /> {new Date(r.paid_at || r.order_created_at).toLocaleDateString()}</span>
                       </div>
-                      <p className="mt-1 text-xs"><span className="text-ink-500">Paid: </span><span className="font-bold text-brand-700">{birr(Number(r.amount_paid) * r.quantity)}</span></p>
+                      <p className="mt-1 text-xs"><span className="text-muted">Paid: </span><span className="font-bold text-accent">{birr(Number(r.amount_paid) * r.quantity)}</span></p>
                     </div>
                   </div>
 
                   {isArchived && !isFailed && (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200">
-                      <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-3 rounded-xl bg-warn/12 ring-1 ring-warn/25">
+                      <AlertTriangle size={16} className="text-warn shrink-0 mt-0.5" />
                       <div>
-                        <p className="text-[12px] font-bold text-amber-900">Seller removed this file</p>
-                        <p className="text-[11px] text-amber-800 mt-0.5">Download it now! It will be permanently deleted in <strong>{daysLeft} days</strong>.</p>
+                        <p className="text-[12px] font-bold text-warn">Seller removed this file</p>
+                        <p className="text-[11px] text-warn mt-0.5">Download it now! It will be permanently deleted in <strong>{daysLeft} days</strong>.</p>
                       </div>
                     </div>
                   )}
 
                   {/* DELIVERY STATUS BLOCKS */}
                   {isFailed ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-red-50 border border-red-200">
-                      <XCircle size={14} className="text-red-700 shrink-0 mt-0.5" />
-                      <div><p className="text-[11px] font-bold text-red-900">Failed & Refunded</p><p className="text-[11px] text-red-800 mt-0.5">Your money was refunded.</p></div>
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-danger/12 ring-1 ring-danger/25">
+                      <XCircle size={14} className="text-danger shrink-0 mt-0.5" />
+                      <div><p className="text-[11px] font-bold text-danger">Failed & Refunded</p><p className="text-[11px] text-danger mt-0.5">Your money was refunded.</p></div>
                     </div>
                   ) : hasFile ? (
-                    <div className="mx-4 mb-3 flex items-center gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
-                      <Check size={14} className="text-brand-700 shrink-0" />
-                      <div className="flex-1"><p className="text-[11px] font-bold text-brand-900">Ready</p><p className="text-[11px] text-brand-800 mt-0.5">Your digital file is ready.</p></div>
-                      <button onClick={() => handleDownload(r.product_id, product.file_url, product.disable_sharing)} disabled={downloading === r.product_id} className="h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm">
+                    <div className="mx-4 mb-3 flex items-center gap-2 p-2.5 rounded-xl bg-ok/12 ring-1 ring-ok/25">
+                      <Check size={14} className="text-accent shrink-0" />
+                      <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your digital file is ready.</p></div>
+                      <button onClick={() => handleDownload(r.product_id, product.file_url, product.disable_sharing)} disabled={downloading === r.product_id} className="h-8 px-3 rounded-lg bg-accent text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm">
                         {downloading === r.product_id ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} Get File
                       </button>
                     </div>
                   ) : isPending ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-blue-50 border border-blue-200">
-                      <Loader2 size={14} className="text-blue-700 shrink-0 mt-0.5 animate-spin" />
-                      <div><p className="text-[11px] font-bold text-blue-900">Processing</p><p className="text-[11px] text-blue-800 mt-0.5">Your order is being delivered.</p></div>
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-info/12 ring-1 ring-info/25">
+                      <Loader2 size={14} className="text-info shrink-0 mt-0.5 animate-spin" />
+                      <div><p className="text-[11px] font-bold text-info">Processing</p><p className="text-[11px] text-info mt-0.5">Your order is being delivered.</p></div>
                     </div>
                   ) : hasNexusKeys ? (
                     <div className="mx-4 mb-3 flex flex-col gap-2">
-                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
-                        <Gamepad2 size={14} className="text-brand-700 shrink-0" />
-                        <div className="flex-1"><p className="text-[11px] font-bold text-brand-900">Ready</p><p className="text-[11px] text-brand-800 mt-0.5">Your CD-Keys are ready.</p></div>
-                        <button onClick={() => setDetailsModal(r)} className="h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-ok/12 ring-1 ring-ok/25">
+                        <Gamepad2 size={14} className="text-accent shrink-0" />
+                        <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your CD-Keys are ready.</p></div>
+                        <button onClick={() => setDetailsModal(r)} className="h-8 px-3 rounded-lg bg-accent text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
                       </div>
                     </div>
                   ) : isNexus && r.nexus_status === 'completed' ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
-                      <Check size={14} className="text-brand-700 shrink-0 mt-0.5" />
-                      <div><p className="text-[11px] font-bold text-brand-900">Delivered</p><p className="text-[11px] text-brand-800 mt-0.5">Top-up applied to your game account.</p></div>
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-ok/12 ring-1 ring-ok/25">
+                      <Check size={14} className="text-accent shrink-0 mt-0.5" />
+                      <div><p className="text-[11px] font-bold text-ok">Delivered</p><p className="text-[11px] text-ok mt-0.5">Top-up applied to your game account.</p></div>
                     </div>
                   ) : isTvr && r.toolverio_items ? (
                     <div className="mx-4 mb-3 flex flex-col gap-2">
-                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-brand-50 border border-brand-200">
-                        <Check size={14} className="text-brand-700 shrink-0" />
-                        <div className="flex-1"><p className="text-[11px] font-bold text-brand-900">Ready</p><p className="text-[11px] text-brand-800 mt-0.5">Your credentials are securely stored.</p></div>
-                        <button onClick={() => handleSeeDetails(r)} className="h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-ok/12 ring-1 ring-ok/25">
+                        <Check size={14} className="text-accent shrink-0" />
+                        <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your credentials are securely stored.</p></div>
+                        <button onClick={() => handleSeeDetails(r)} className="h-8 px-3 rounded-lg bg-accent text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
                       </div>
                     </div>
                   ) : (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-ink-900/[0.03]">
-                      <Package size={14} className="text-ink-500 shrink-0 mt-0.5" />
-                      <p className="text-[11px] text-ink-600">Check your email for access details.</p>
+                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-surface2">
+                      <Package size={14} className="text-muted shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-muted">Check your email for access details.</p>
                     </div>
                   )}
 
                   <div className="px-4 pb-4 flex gap-2 lg:mt-auto">
-                    <button onClick={() => nav(`/orders/${r.order_id}`)} className="flex-1 h-10 rounded-xl bg-ink-900/5 text-ink-900 text-xs font-semibold flex items-center justify-center gap-1">
+                    <button onClick={() => nav(`/orders/${r.order_id}`)} className="flex-1 h-10 rounded-xl bg-surface2 text-fg text-xs font-semibold flex items-center justify-center gap-1">
                       Order <ChevronRight size={12} />
                     </button>
-                    <button onClick={() => setReviewItem(r)} className="flex-1 h-10 rounded-xl bg-amber-50 text-amber-700 text-xs font-semibold flex items-center justify-center gap-1">
+                    <button onClick={() => setReviewItem(r)} className="flex-1 h-10 rounded-xl bg-warn/12 text-warn text-xs font-semibold flex items-center justify-center gap-1">
                       <Star size={12} /> Rate
                     </button>
-                    <button onClick={() => support(r)} className="flex-1 h-10 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold flex items-center justify-center gap-1">
+                    <button onClick={() => support(r)} className="flex-1 h-10 rounded-xl bg-info/12 text-info text-xs font-semibold flex items-center justify-center gap-1">
                       <LifeBuoy size={12} /> Support
                     </button>
                   </div>
@@ -257,21 +257,21 @@ export default function MyProducts() {
 
       {/* Rating Modal */}
       {reviewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
           <div className="bg-surface rounded-3xl p-6 w-full max-w-sm shadow-2xl text-center">
             <h3 className="font-extrabold text-lg text-fg mb-1">Rate this product</h3>
             <p className="text-xs text-muted mb-5">How was <strong>{reviewItem.product_name}</strong>?</p>
             <div className="flex justify-center gap-2 mb-6">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button key={star} onClick={() => setRating(star)} className="p-1 transition-transform hover:scale-110">
-                  <Star size={32} className={rating >= star ? "fill-amber-400 text-amber-400" : "text-faint"} />
+                  <Star size={32} className={rating >= star ? "fill-warn text-warn" : "text-faint"} />
                 </button>
               ))}
             </div>
-            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-hairline/10 p-3 rounded-xl text-sm mb-4 outline-none focus:border-amber-500 bg-surface2" placeholder="Leave a comment (optional)..." />
+            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-hairline/10 p-3 rounded-xl text-sm mb-4 outline-none focus:border-warn/60 bg-surface2" placeholder="Leave a comment (optional)..." />
             <div className="flex gap-2">
               <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-xl bg-surface2 font-bold text-sm text-fg">Cancel</button>
-              <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+              <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-xl bg-warn text-onbrand font-bold text-sm flex items-center justify-center gap-2">
                 {isRating ? <Loader2 className="animate-spin" size={16} /> : 'Submit Review'}
               </button>
             </div>
@@ -281,14 +281,14 @@ export default function MyProducts() {
 
       {pinPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-ink-900/60 backdrop-blur-sm" onClick={() => setPinPrompt(null)} />
+          <div className="absolute inset-0 bg-fg/50 backdrop-blur-sm" onClick={() => setPinPrompt(null)} />
           <div className="relative w-full max-w-sm bg-surface rounded-3xl shadow-2xl p-6 text-center">
             <h3 className="text-lg font-bold">Secure View</h3>
-            <p className="text-xs text-ink-500 mt-1 mb-4">Enter your account password to reveal credentials.</p>
-            <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Account password" className="w-full h-12 px-4 rounded-xl border border-ink-900/10 outline-none text-center" autoFocus />
+            <p className="text-xs text-muted mt-1 mb-4">Enter your account password to reveal credentials.</p>
+            <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Account password" className="w-full h-12 px-4 rounded-xl border border-hairline/10 outline-none text-center" autoFocus />
             <div className="mt-4 flex gap-2">
-              <button onClick={() => setPinPrompt(null)} className="flex-1 h-11 rounded-xl bg-ink-900/5 font-semibold">Cancel</button>
-              <button disabled={pinBusy || !pin} onClick={verifyPin} className="flex-1 h-11 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50">{pinBusy ? 'Checking…' : 'Unlock'}</button>
+              <button onClick={() => setPinPrompt(null)} className="flex-1 h-11 rounded-xl bg-surface2 font-semibold">Cancel</button>
+              <button disabled={pinBusy || !pin} onClick={verifyPin} className="flex-1 h-11 rounded-xl bg-accent text-onbrand font-semibold disabled:opacity-50">{pinBusy ? 'Checking…' : 'Unlock'}</button>
             </div>
           </div>
         </div>

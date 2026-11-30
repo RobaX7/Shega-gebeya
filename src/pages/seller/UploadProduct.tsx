@@ -146,27 +146,27 @@ export default function UploadProduct() {
     }
   };
 
-  if (checkingLimits) return <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]"><Loader2 className="animate-spin text-[#178a49]" size={32} /></div>;
+  if (checkingLimits) return <div className="min-h-screen flex items-center justify-center bg-canvas text-fg"><Loader2 className="animate-spin text-accent" size={32} /></div>;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] pb-24 font-outfit">
-      <div className="bg-white px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
-        <button onClick={() => nav(-1)} disabled={loading} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 active:scale-95 transition disabled:opacity-50">
+    <div className="min-h-screen bg-canvas text-fg pb-24">
+      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
+        <button onClick={() => nav(-1)} disabled={loading} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition disabled:opacity-50">
           <ArrowLeft size={20} />
         </button>
-        <h1 className="text-[18px] font-bold text-[#1d1d1f]">Upload Product</h1>
+        <h1 className="text-[18px] font-bold text-fg">Upload Product</h1>
       </div>
 
       <div className="px-5 pt-6 max-w-md mx-auto">
         
         {limitReached ? (
-          <div className="bg-red-50 border border-red-200 p-6 rounded-[20px] text-center">
-            <AlertCircle className="mx-auto text-red-500 mb-3" size={32} />
-            <h2 className="font-bold text-red-900 text-lg mb-2">Limit Reached</h2>
-            <p className="text-sm text-red-700 mb-4">
+          <div className="bg-danger/12 border ring-1 ring-danger/25 p-6 rounded-[20px] text-center">
+            <AlertCircle className="mx-auto text-danger mb-3" size={32} />
+            <h2 className="font-bold text-danger text-lg mb-2">Limit Reached</h2>
+            <p className="text-sm text-danger mb-4">
               You have reached your maximum of {maxLimit} products. Please delete an existing product from your dashboard to upload a new one.
             </p>
-            <button onClick={() => nav('/seller/dashboard')} className="bg-red-600 text-white font-bold py-3 px-6 rounded-xl w-full">
+            <button onClick={() => nav('/seller/dashboard')} className="bg-danger text-canvas font-bold py-3 px-6 rounded-xl w-full">
               Go to Dashboard
             </button>
           </div>
@@ -174,44 +174,44 @@ export default function UploadProduct() {
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Title */}
             <div>
-              <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Product Title</label>
-              <input required disabled={loading} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Ultimate UI Design Course" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] disabled:opacity-60" />
+              <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Product Title</label>
+              <input required disabled={loading} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Ultimate UI Design Course" className="w-full px-4 py-3.5 bg-surface border border-hairline/10 rounded-[14px] outline-none focus:border-accent transition-all text-[15px] disabled:opacity-60" />
             </div>
 
             {/* Description */}
             <div>
-              <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Description</label>
-              <textarea required disabled={loading} value={description} onChange={e => setDescription(e.target.value)} rows={4} placeholder="What is included in this product?" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] resize-none disabled:opacity-60"></textarea>
+              <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Description</label>
+              <textarea required disabled={loading} value={description} onChange={e => setDescription(e.target.value)} rows={4} placeholder="What is included in this product?" className="w-full px-4 py-3.5 bg-surface border border-hairline/10 rounded-[14px] outline-none focus:border-accent transition-all text-[15px] resize-none disabled:opacity-60"></textarea>
             </div>
 
             {/* Category & Price */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Category</label>
-                <select disabled={loading} value={categoryId} onChange={e => setCategoryId(e.target.value)} className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] appearance-none disabled:opacity-60">
+                <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Category</label>
+                <select disabled={loading} value={categoryId} onChange={e => setCategoryId(e.target.value)} className="w-full px-4 py-3.5 bg-surface border border-hairline/10 rounded-[14px] outline-none focus:border-accent transition-all text-[15px] appearance-none disabled:opacity-60">
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Price (ETB)</label>
-                <input required disabled={loading} type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="500" className="w-full px-4 py-3.5 bg-white border border-gray-200 rounded-[14px] outline-none focus:border-[#178a49] transition-all text-[15px] disabled:opacity-60" />
+                <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Price (ETB)</label>
+                <input required disabled={loading} type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="500" className="w-full px-4 py-3.5 bg-surface border border-hairline/10 rounded-[14px] outline-none focus:border-accent transition-all text-[15px] disabled:opacity-60" />
               </div>
             </div>
 
             {/* Thumbnail Upload */}
             <div>
-              <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Thumbnail Image</label>
-              <div className={`relative border-2 border-dashed border-gray-300 bg-white rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-50 cursor-pointer'}`}>
+              <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Thumbnail Image</label>
+              <div className={`relative border-2 border-dashed border-hairline/20 bg-surface rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-surface2 cursor-pointer'}`}>
                 <input required disabled={loading} type="file" accept="image/*" onChange={e => setThumbnail(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" />
-                <ImageIcon size={24} className="text-gray-400 mb-2" />
-                <p className="text-[13px] font-semibold text-gray-600">{thumbnail ? thumbnail.name : 'Click to upload cover image'}</p>
+                <ImageIcon size={24} className="text-faint mb-2" />
+                <p className="text-[13px] font-semibold text-muted">{thumbnail ? thumbnail.name : 'Click to upload cover image'}</p>
               </div>
             </div>
 
             {/* File Upload */}
             <div>
-              <label className="block text-[13px] font-bold text-gray-700 mb-1.5 ml-1">Product File (Max 100MB)</label>
-              <div className={`relative border-2 border-dashed border-[#178a49]/40 bg-[#eef8f3] rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#e0f2ea] cursor-pointer'}`}>
+              <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Product File (Max 100MB)</label>
+              <div className={`relative border-2 border-dashed border-accent/40 bg-accent/10 rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-accent/15 cursor-pointer'}`}>
                 <input 
                   required 
                   disabled={loading}
@@ -220,38 +220,38 @@ export default function UploadProduct() {
                   onChange={e => setFile(e.target.files?.[0] || null)} 
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" 
                 />
-                <Upload size={24} className="text-[#178a49] mb-2" />
-                <p className="text-[13px] font-semibold text-[#0a4a26] text-center px-4">
+                <Upload size={24} className="text-accent mb-2" />
+                <p className="text-[13px] font-semibold text-accent text-center px-4">
                   {file ? file.name : 'Click to upload PDF, Docs, or E-books'}
                 </p>
               </div>
             </div>
 
             {/* Toggles */}
-            <div className="bg-white p-4 rounded-[14px] border border-gray-200 flex items-center justify-between">
+            <div className="bg-surface p-4 rounded-[14px] border border-hairline/10 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-green-50 text-[#178a49] flex items-center justify-center"><Store size={16} /></div>
-                <div><p className="text-[14px] font-bold text-gray-800">List on Main Marketplace</p><p className="text-[11px] text-gray-500 max-w-[180px]">Turn off to create a "Link Only" product</p></div>
+                <div className="w-8 h-8 rounded-lg bg-ok/12 text-accent flex items-center justify-center"><Store size={16} /></div>
+                <div><p className="text-[14px] font-bold text-fg">List on Main Marketplace</p><p className="text-[11px] text-muted max-w-[180px]">Turn off to create a "Link Only" product</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input disabled={loading} type="checkbox" checked={isListed} onChange={e => setIsListed(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#178a49]"></div>
+                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
               </label>
             </div>
 
-            <div className="bg-white p-4 rounded-[14px] border border-gray-200 flex items-center justify-between">
+            <div className="bg-surface p-4 rounded-[14px] border border-hairline/10 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-red-50 text-red-500 flex items-center justify-center"><ShieldAlert size={16} /></div>
-                <div><p className="text-[14px] font-bold text-gray-800">Disable Sharing</p><p className="text-[11px] text-gray-500 max-w-[180px]">Blocks screenshots & downloads for PDFs</p></div>
+                <div className="w-8 h-8 rounded-lg bg-danger/12 text-danger flex items-center justify-center"><ShieldAlert size={16} /></div>
+                <div><p className="text-[14px] font-bold text-fg">Disable Sharing</p><p className="text-[11px] text-muted max-w-[180px]">Blocks screenshots & downloads for PDFs</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input disabled={loading} type="checkbox" checked={disableSharing} onChange={e => setDisableSharing(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#178a49]"></div>
+                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
               </label>
             </div>
 
             {/* Submit Button with Dynamic Status */}
-            <button disabled={loading} type="submit" className="w-full bg-[#178a49] hover:bg-[#0f7038] text-white py-4 rounded-xl font-bold text-[16px] shadow-[0_8px_20px_-6px_rgba(23,138,73,0.5)] transition-all mt-4 disabled:opacity-80 flex items-center justify-center gap-2">
+            <button disabled={loading} type="submit" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-4 text-[16px] font-bold text-onbrand shadow-float transition-all hover:opacity-90 disabled:opacity-80">
               {loading ? (
                 <>
                   <Loader2 className="animate-spin shrink-0" size={20} /> 

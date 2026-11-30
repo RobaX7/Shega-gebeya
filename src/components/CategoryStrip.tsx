@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, LayoutGrid } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import HScroll from '@/components/HScroll';
+import { categoryIcon } from '@/lib/categoryIcons';
 
 export interface StripCat { key: string; name: string; image: string | null }
 
@@ -23,20 +24,17 @@ export default function CategoryStrip({ cats }: { cats: StripCat[] }) {
       </div>
 
       <HScroll arrows={false}>
-        {cats.map((c) => (
-          <Link key={c.key} to={`/search?cat=${c.key}`} className="press flex w-[88px] shrink-0 flex-col items-center text-center">
-            <span className="grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-full bg-surface shadow-soft">
-              {c.image ? (
-                <img src={c.image} alt="" loading="lazy" className="h-full w-full object-cover" />
-              ) : (
-                <span className="grid h-full w-full place-items-center bg-accent/10 text-accent">
-                  <LayoutGrid size={22} />
-                </span>
-              )}
-            </span>
-            <span className="mt-2 line-clamp-2 text-[12px] font-medium leading-tight text-muted">{c.name}</span>
-          </Link>
-        ))}
+        {cats.map((c) => {
+          const Icon = categoryIcon(c.name, c.key);
+          return (
+            <Link key={c.key} to={`/search?cat=${c.key}`} className="press flex w-[88px] shrink-0 flex-col items-center text-center">
+              <span className="grid h-[68px] w-[68px] place-items-center rounded-full bg-accent/10 text-accent ring-1 ring-inset ring-hairline/[0.05]">
+                <Icon size={24} strokeWidth={2} />
+              </span>
+              <span className="mt-2 line-clamp-2 text-[12px] font-medium leading-tight text-muted">{c.name}</span>
+            </Link>
+          );
+        })}
       </HScroll>
     </section>
   );

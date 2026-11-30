@@ -16,8 +16,8 @@ export default function GlassButton({
       className={cn(
         'press grid h-11 w-11 shrink-0 place-items-center rounded-full',
         tone === 'light'
-          ? 'glass text-fg shadow-[inset_0_0_0_1px_rgb(255_255_255/0.5)]'
-          : 'glass-ink text-white',
+          ? 'glass text-fg shadow-[inset_0_0_0_1px_rgb(var(--line)/0.08)]'
+          : 'glass-ink text-onink',
         className
       )}
       {...rest}

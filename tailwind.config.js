@@ -19,10 +19,12 @@ export default {
         hairline: 'rgb(var(--line) / <alpha-value>)',
         accent: 'rgb(var(--brand) / <alpha-value>)',
         onbrand: 'rgb(var(--on-brand) / <alpha-value>)',
+        onink: 'rgb(var(--on-ink) / <alpha-value>)',
         tint: 'rgb(var(--brand) / <alpha-value>)',
         ok: 'rgb(var(--success) / <alpha-value>)',
         warn: 'rgb(var(--warning) / <alpha-value>)',
         danger: 'rgb(var(--danger) / <alpha-value>)',
+        info: 'rgb(var(--info) / <alpha-value>)',
 
         // ---- Legacy scales (kept so untouched admin screens still compile) ----
         brand: {

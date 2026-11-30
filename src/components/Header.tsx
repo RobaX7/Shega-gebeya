@@ -4,8 +4,9 @@ import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as Us
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { initials, cn } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { useScrolled } from '@/components/ui/Screen';
+import Avatar from '@/components/ui/Avatar';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
@@ -86,19 +87,18 @@ export default function Header({
       )}
     >
       <div className="flex h-14 items-center gap-2.5 px-4 lg:h-16 lg:px-6">
-        <Link to="/" className="press flex min-w-0 items-center gap-2" aria-label="Shega Gebeya home">
-          <img
-            src="/logo-v2.png"
-            alt=""
-            className="h-8 w-8 shrink-0 rounded-[10px] object-contain lg:h-9 lg:w-9 lg:rounded-xl"
-          />
-          <span className="truncate text-[17px] font-semibold tracking-tight text-fg">Gebeya</span>
+        <Link to="/" className="press flex shrink-0 items-center gap-2" aria-label="Shega Gebeya home">
+          {/* The logo art sits on white, so it keeps a white tile in both themes. */}
+          <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-surface ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
+            <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
+          </span>
+          <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-fg">Gebeya</span>
         </Link>
 
         {/* Desktop search + nav */}
         <button
           onClick={() => nav('/search')}
-          className="press ml-4 hidden h-10 max-w-[280px] flex-1 items-center gap-2 rounded-full bg-surface2 px-4 text-[13px] text-faint lg:flex"
+          className="press ml-4 hidden h-10 max-w-[280px] flex-1 items-center gap-2 rounded-full bg-surface2 px-4 text-[13px] text-muted lg:flex"
         >
           <Search size={15} />
           Search products
@@ -152,11 +152,11 @@ export default function Header({
                 onClick={() => nav('/wallet')}
                 className="press inline-flex h-10 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3.5 text-[12px] font-semibold text-fg"
               >
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-accent text-white">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-accent text-onbrand">
                   <Wallet size={13} strokeWidth={2.4} />
                 </span>
                 <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
-                <span className="text-[10px] font-medium text-muted">ETB</span>
+                <span className="hidden text-[10px] font-medium text-muted min-[390px]:inline">ETB</span>
               </button>
 
               <button
@@ -170,18 +170,14 @@ export default function Header({
                 )}
               </button>
 
-              <button
-                onClick={() => nav('/profile')}
-                aria-label="Profile"
-                className="press h-10 w-10 overflow-hidden rounded-full bg-surface2 ring-1 ring-inset ring-hairline/10"
-              >
-                {profile?.avatar_url ? (
-                  <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="grid h-full w-full place-items-center text-[13px] font-semibold text-fg">
-                    {initials(profile?.full_name, profile?.email)}
-                  </span>
-                )}
+              <button onClick={() => nav('/profile')} aria-label="Profile" className="press shrink-0 rounded-full">
+                <Avatar
+                  src={profile?.avatar_url}
+                  name={profile?.full_name}
+                  email={profile?.email}
+                  size={40}
+                  ring
+                />
               </button>
             </>
           )}

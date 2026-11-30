@@ -100,45 +100,45 @@ export default function VersionGate({ children }: { children: ReactNode }) {
   // Force update → full-screen block
   if (state === 'force') {
     return (
-      <div className="fixed inset-0 z-[999] bg-white flex flex-col safe-top safe-bottom">
+      <div className="fixed inset-0 z-[999] bg-canvas text-fg flex flex-col safe-top safe-bottom">
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center">
-          <div className="w-20 h-20 rounded-3xl bg-brand-500 flex items-center justify-center shadow-float">
-            <ArrowUpCircle size={38} className="text-white" strokeWidth={2} />
+          <div className="w-20 h-20 rounded-3xl bg-accent flex items-center justify-center shadow-float">
+            <ArrowUpCircle size={38} className="text-onbrand" strokeWidth={2} />
           </div>
 
           <h1 className="mt-6 text-[22px] font-bold tracking-tight">
             Update required
           </h1>
 
-          <p className="mt-3 text-[14px] text-ink-600 leading-relaxed max-w-[300px]">
+          <p className="mt-3 text-[14px] text-muted leading-relaxed max-w-[300px]">
             {config?.update_message ||
               'A newer version of Shega Gebeya is available. Please update to continue.'}
           </p>
 
-          <div className="mt-4 flex items-center gap-2 text-[11px] text-ink-500">
-            <span className="px-2 py-1 rounded-full bg-ink-900/5 font-mono">
+          <div className="mt-4 flex items-center gap-2 text-[11px] text-muted">
+            <span className="px-2 py-1 rounded-full bg-surface2 font-mono">
               you: v{APP_VERSION}
             </span>
             <span>→</span>
-            <span className="px-2 py-1 rounded-full bg-brand-50 text-brand-700 font-mono font-semibold">
+            <span className="px-2 py-1 rounded-full bg-accent/12 text-accent font-mono font-semibold">
               new: v{config?.latest_version}
             </span>
           </div>
 
           <button
             onClick={openUpdate}
-            className="mt-8 w-full max-w-[300px] h-14 rounded-2xl bg-brand-600 text-white font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-float"
+            className="mt-8 w-full max-w-[300px] h-14 rounded-2xl bg-accent text-onbrand font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-float"
           >
             <Download size={18} />
             Update now
           </button>
 
-          <p className="mt-6 text-[11px] text-ink-400 max-w-[280px]">
+          <p className="mt-6 text-[11px] text-muted max-w-[280px]">
             After installing the new APK, the app will resume normally.
           </p>
         </div>
 
-        <div className="pb-6 text-center text-[10px] text-ink-300">
+        <div className="pb-6 text-center text-[10px] text-faint">
           Shega Gebeya · v{APP_VERSION}
         </div>
       </div>
@@ -150,27 +150,27 @@ export default function VersionGate({ children }: { children: ReactNode }) {
     return (
       <>
         <div className="fixed top-0 left-0 right-0 z-[100] safe-top px-3 pt-3">
-          <div className="mx-auto max-w-md bg-brand-600 text-white rounded-2xl shadow-float p-3 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+          <div className="mx-auto max-w-md bg-accent text-onbrand rounded-2xl shadow-float p-3 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-onbrand/15 backdrop-blur flex items-center justify-center shrink-0">
               <Sparkles size={18} />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-bold leading-snug">
                 Update available
               </p>
-              <p className="text-[11px] text-white/80 mt-0.5">
+              <p className="text-[11px] text-onbrand/80 mt-0.5">
                 v{config?.latest_version} is ready. Tap to install.
               </p>
             </div>
             <button
               onClick={openUpdate}
-              className="h-9 px-3 rounded-xl bg-white text-brand-700 text-[12px] font-bold shrink-0 active:scale-95 transition"
+              className="h-9 px-3 rounded-xl bg-onbrand text-accent text-[12px] font-bold shrink-0 active:scale-95 transition"
             >
               Update
             </button>
             <button
               onClick={dismissSoft}
-              className="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center shrink-0 active:scale-90 transition"
+              className="w-7 h-7 rounded-full bg-onbrand/15 flex items-center justify-center shrink-0 active:scale-90 transition"
               aria-label="Dismiss"
             >
               <X size={12} />

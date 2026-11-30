@@ -47,7 +47,7 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-cream-100">
+    <div data-theme="light" className="min-h-screen bg-[#f6f5f2] text-[#111113]">
       <header className="bg-cream-100 border-b border-ink-900/5 safe-top">
         <div className="px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">

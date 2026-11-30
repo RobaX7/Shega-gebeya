@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
+import { assignCategoryIcons } from '@/lib/categoryIcons';
 import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import type { Category } from '@/lib/types';
@@ -30,6 +31,12 @@ export default function Categories() {
   };
 
   useEffect(() => { load(); }, []);
+
+  // One consistent Lucide glyph per category, never repeated on this screen.
+  const icons = useMemo(
+    () => assignCategoryIcons(cats.map((c) => ({ id: c.id, name: c.name }))),
+    [cats]
+  );
 
   return (
     <Screen>
@@ -66,20 +73,17 @@ export default function Categories() {
           />
         ) : (
           <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
-            {cats.map((c) => (
-              <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
-                <span className="grid h-[70px] w-[70px] place-items-center overflow-hidden rounded-full bg-surface shadow-soft">
-                  {c.image_url ? (
-                    <img src={c.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="grid h-full w-full place-items-center bg-accent/10 text-accent">
-                      <LayoutGrid size={22} />
-                    </span>
-                  )}
-                </span>
-                <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
-              </Link>
-            ))}
+            {cats.map((c) => {
+              const Icon = icons[c.id] ?? LayoutGrid;
+              return (
+                <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
+                  <span className="grid h-[68px] w-[68px] place-items-center rounded-full bg-accent/10 text-accent ring-1 ring-inset ring-hairline/[0.05]">
+                    <Icon size={24} strokeWidth={2} />
+                  </span>
+                  <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>

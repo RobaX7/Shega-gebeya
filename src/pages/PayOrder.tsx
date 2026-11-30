@@ -126,7 +126,7 @@ export default function PayOrder() {
   if (loading) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+        <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -145,22 +145,22 @@ export default function PayOrder() {
     return (
       <div className="min-h-screen bg-surface px-4 pt-16">
         <div className="max-w-sm mx-auto text-center">
-          <div className="w-20 h-20 rounded-3xl bg-brand-50 text-brand-700 flex items-center justify-center mx-auto">
+          <div className="w-20 h-20 rounded-3xl bg-accent/12 text-accent flex items-center justify-center mx-auto">
             <CheckCircle2 size={40} />
           </div>
           <h1 className="mt-5 text-xl font-bold">Payment confirmed</h1>
-          <p className="mt-1 text-sm text-ink-500">
+          <p className="mt-1 text-sm text-muted">
             Your products are ready in My Products.
           </p>
           <button
             onClick={() => nav(`/orders/${order.id}`)}
-            className="mt-6 w-full h-12 rounded-2xl bg-brand-600 text-white font-semibold"
+            className="mt-6 w-full h-12 rounded-2xl bg-accent text-onbrand font-semibold"
           >
             View order
           </button>
           <button
             onClick={() => nav('/my-products')}
-            className="mt-2 w-full h-12 rounded-2xl bg-ink-900/5 text-ink-900 font-semibold"
+            className="mt-2 w-full h-12 rounded-2xl bg-surface2 text-fg font-semibold"
           >
             My products
           </button>
@@ -176,7 +176,7 @@ export default function PayOrder() {
         <div className="px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
           <button
             onClick={() => nav(-1)}
-            className="w-9 h-9 rounded-full bg-ink-900/5 flex items-center justify-center"
+            className="w-9 h-9 rounded-full bg-surface2 flex items-center justify-center"
           >
             <ArrowLeft size={16} />
           </button>
@@ -185,7 +185,7 @@ export default function PayOrder() {
       </header>
 
       <div className="px-4 pb-32 lg:max-w-3xl lg:mx-auto">
-        <div className="mt-4 bg-brand-600 text-white rounded-3xl p-5">
+        <div className="mt-4 bg-accent text-onbrand rounded-3xl p-5">
           <p className="text-xs opacity-80">Amount to send</p>
           <p className="text-3xl font-bold mt-1">
             {birr(gatewayOrder ? gatewayOrder.pay_exact_amount : order.total)}
@@ -201,8 +201,8 @@ export default function PayOrder() {
           order.contact_telegram ||
           order.contact_account_id) && (
           <section className="mt-6">
-            <h2 className="text-sm font-bold text-ink-700">Delivery info</h2>
-            <div className="mt-2 space-y-1.5 text-xs bg-ink-900/5 rounded-2xl p-3">
+            <h2 className="text-sm font-bold text-fg">Delivery info</h2>
+            <div className="mt-2 space-y-1.5 text-xs bg-surface2 rounded-2xl p-3">
               {order.contact_email && (
                 <Row icon={<AtSign size={12} />} label="Email" value={order.contact_email} />
               )}
@@ -221,15 +221,15 @@ export default function PayOrder() {
 
         {step === 'pick' && (
           <section className="mt-6">
-            <h2 className="text-sm font-bold text-ink-700">Choose payment method</h2>
+            <h2 className="text-sm font-bold text-fg">Choose payment method</h2>
             <div className="mt-3 grid grid-cols-1 gap-3">
               {TELEBIRR_ENABLED && (
                 <button
                   disabled={creating}
                   onClick={() => startPayment('telebirr')}
-                  className="rounded-2xl border border-ink-900/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
+                  className="rounded-2xl border border-hairline/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
                     <Smartphone size={22} />
                   </div>
                   <span className="text-sm font-semibold">Telebirr</span>
@@ -238,22 +238,22 @@ export default function PayOrder() {
               <button
                 disabled={creating}
                 onClick={() => startPayment('cbe')}
-                className="rounded-2xl border border-ink-900/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
+                className="rounded-2xl border border-hairline/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
               >
-                <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
                   <Building2 size={22} />
                 </div>
                 <span className="text-sm font-semibold">CBE</span>
               </button>
             </div>
             {creating && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-ink-500">
+              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted">
                 <Loader2 size={14} className="animate-spin" />
                 Preparing payment…
               </div>
             )}
             {lastError && !creating && (
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs">
+              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger text-xs">
                 <AlertCircle size={14} className="shrink-0 mt-0.5" />
                 <p>{lastError}</p>
               </div>
@@ -265,19 +265,19 @@ export default function PayOrder() {
           <>
             <section className="mt-6">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-ink-700">
+                <h2 className="text-sm font-bold text-fg">
                   Send {birr(gatewayOrder.pay_exact_amount)} via{' '}
                   {gatewayOrder.method === 'telebirr' ? 'Telebirr' : 'CBE'}
                 </h2>
                 <button
                   onClick={changeMethod}
-                  className="text-[11px] font-semibold text-brand-700 underline"
+                  className="text-[11px] font-semibold text-accent underline"
                 >
                   Change
                 </button>
               </div>
 
-              <div className="mt-3 bg-ink-900/5 rounded-2xl p-4 space-y-3">
+              <div className="mt-3 bg-surface2 rounded-2xl p-4 space-y-3">
                 <CopyRow
                   label={gatewayOrder.method === 'telebirr' ? 'Number' : 'Account'}
                   value={gatewayOrder.pay_to}
@@ -287,13 +287,13 @@ export default function PayOrder() {
                 />
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] text-ink-500">Account name</p>
-                    <p className="text-sm font-bold text-ink-900">
+                    <p className="text-[11px] text-muted">Account name</p>
+                    <p className="text-sm font-bold text-fg">
                       {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
                     </p>
                   </div>
                 </div>
-                <div className="border-t border-ink-900/10" />
+                <div className="border-t border-hairline/10" />
                 <CopyRow
                   label="Amount (exact)"
                   value={birr(gatewayOrder.pay_exact_amount)}
@@ -302,7 +302,7 @@ export default function PayOrder() {
                 />
               </div>
 
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-warn/12 ring-1 ring-warn/25 text-warn text-[11px]">
                 <Clock size={14} className="shrink-0 mt-0.5" />
                 <p>
                   Send the exact amount. When you get the SMS confirmation,
@@ -313,7 +313,7 @@ export default function PayOrder() {
             </section>
 
             <section className="mt-6">
-              <h2 className="text-sm font-bold text-ink-700">
+              <h2 className="text-sm font-bold text-fg">
                 {gatewayOrder.method === 'telebirr'
                   ? 'Paste your transaction reference'
                   : 'Paste your CBE receipt link'}
@@ -333,7 +333,7 @@ export default function PayOrder() {
                 <button
                   disabled={verifying || reference.trim().length < 6}
                   onClick={verifyPayment}
-                  className="w-full h-12 rounded-2xl bg-brand-600 text-white font-semibold disabled:opacity-60 active:scale-[0.98] transition flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-2xl bg-accent text-onbrand font-semibold disabled:opacity-60 active:scale-[0.98] transition flex items-center justify-center gap-2"
                 >
                   {verifying ? (
                     <>
@@ -345,7 +345,7 @@ export default function PayOrder() {
                   )}
                 </button>
                 {lastError && !verifying && (
-                  <div className="flex items-start gap-2 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs">
+                  <div className="flex items-start gap-2 p-3 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger text-xs">
                     <AlertCircle size={14} className="shrink-0 mt-0.5" />
                     <p>{lastError}</p>
                   </div>
@@ -355,7 +355,7 @@ export default function PayOrder() {
           </>
         )}
 
-        <div className="mt-6 flex items-start gap-2 p-3 rounded-2xl bg-ink-900/5 text-ink-700 text-[11px]">
+        <div className="mt-6 flex items-start gap-2 p-3 rounded-2xl bg-surface2 text-fg text-[11px]">
           <ShieldCheck size={14} className="shrink-0 mt-0.5" />
           <p>
             Verified automatically against Telebirr/CBE records. Once confirmed,
@@ -455,9 +455,9 @@ function Row({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-ink-500">{icon}</span>
-      <span className="text-ink-500 w-16">{label}</span>
-      <span className="font-medium text-ink-900 truncate">{value}</span>
+      <span className="text-muted">{icon}</span>
+      <span className="text-muted w-16">{label}</span>
+      <span className="font-medium text-fg truncate">{value}</span>
     </div>
   );
 }
@@ -478,8 +478,8 @@ function CopyRow({
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[11px] text-ink-500">{label}</p>
-        <p className={`text-sm font-bold text-ink-900 truncate ${mono ? 'font-mono' : ''}`}>
+        <p className="text-[11px] text-muted">{label}</p>
+        <p className={`text-sm font-bold text-fg truncate ${mono ? 'font-mono' : ''}`}>
           {value}
         </p>
       </div>
@@ -487,7 +487,7 @@ function CopyRow({
         onClick={onCopy}
         className="shrink-0 w-9 h-9 rounded-xl bg-surface flex items-center justify-center active:scale-95 transition"
       >
-        {copied ? <Check size={14} className="text-brand-600" /> : <Copy size={14} />}
+        {copied ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
       </button>
     </div>
   );

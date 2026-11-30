@@ -7,12 +7,13 @@ import {
 import Header from '@/components/Header';
 import Segmented from '@/components/ui/Segmented';
 import Sheet from '@/components/ui/Sheet';
+import Avatar from '@/components/ui/Avatar';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
-import { birr, initials, cn } from '@/lib/utils';
+import { birr, cn } from '@/lib/utils';
 
 const HIDE_KEY = 'shega_balance_hidden';
 
@@ -144,14 +145,8 @@ export default function Profile() {
               className="press relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-surface2"
               aria-label="Change profile photo"
             >
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span className="grid h-full w-full place-items-center text-[20px] font-semibold text-fg">
-                  {initials(profile?.full_name, profile?.email)}
-                </span>
-              )}
-              <span className="absolute inset-0 grid place-items-center bg-black/35 text-white">
+              <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={64} />
+              <span className="absolute inset-0 grid place-items-center bg-fg/35 text-canvas">
                 {uploadingAvatar ? <Loader2 size={18} className="animate-spin" /> : <Camera size={16} />}
               </span>
             </button>
@@ -208,18 +203,15 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* Stats */}
-          <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+          {/* Stats — wallet lives in the card above, so it is not repeated here. */}
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
             {[
               { label: 'Orders', value: stats.orders, to: '/orders' },
-              { label: 'Saved', value: stats.favs, to: '/favorites' },
-              { label: 'Wallet', value: null, to: '/wallet' }
+              { label: 'Saved', value: stats.favs, to: '/favorites' }
             ].map((s) => (
-              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3 shadow-soft">
+              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3.5 shadow-soft">
                 <p className="text-[11px] font-medium text-muted">{s.label}</p>
-                <p className="tnum mt-1 text-[17px] font-semibold tracking-tight text-fg">
-                  {s.value === null ? (hidden ? '••' : (profile?.balance ?? 0).toFixed(0)) : s.value ?? '—'}
-                </p>
+                <p className="tnum mt-1 text-[19px] font-semibold tracking-tight text-fg">{s.value ?? '—'}</p>
               </Link>
             ))}
           </div>

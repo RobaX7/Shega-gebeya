@@ -89,7 +89,7 @@ export default function SecureReader() {
   if (error || !fileUrl) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-surface2 px-4 text-center">
-        <ShieldAlert className="text-red-500 mb-4" size={48} />
+        <ShieldAlert className="text-danger mb-4" size={48} />
         <h2 className="text-xl font-bold mb-2">Access Denied</h2>
         <p className="text-muted">{error || 'You do not have access to this file.'}</p>
         <button onClick={() => nav(-1)} className="mt-6 text-accent font-bold">Go Back</button>
@@ -98,8 +98,8 @@ export default function SecureReader() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 flex flex-col">
-      <div className="bg-black text-white p-4 flex items-center gap-3 sticky top-0 z-10">
+    <div className="min-h-screen bg-canvas flex flex-col">
+      <div className="bg-surface text-fg p-4 flex items-center gap-3 sticky top-0 z-10">
         <button onClick={() => nav(-1)} className="w-10 h-10 flex items-center justify-center">
           <ArrowLeft size={20} />
         </button>
@@ -110,7 +110,7 @@ export default function SecureReader() {
         <Document
           file={fileUrl}
           onLoadSuccess={onDocumentLoadSuccess}
-          loading={<Loader2 className="animate-spin text-white mt-10" size={32} />}
+          loading={<Loader2 className="animate-spin text-muted mt-10" size={32} />}
           className="flex flex-col items-center gap-4"
         >
           {Array.from(new Array(numPages), (el, index) => (
@@ -123,7 +123,7 @@ export default function SecureReader() {
               />
               {/* Watermark overlay */}
               <div className="absolute inset-0 pointer-events-none opacity-10 flex items-center justify-center rotate-[-45deg]">
-                <span className="text-4xl font-bold text-black uppercase tracking-widest">
+                <span className="text-4xl font-bold text-fg uppercase tracking-widest">
                   Shega Gebeya
                 </span>
               </div>

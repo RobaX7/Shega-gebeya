@@ -5,6 +5,7 @@ import {
   Check, Copy, ChevronRight, PackageCheck, RotateCcw, Truck, ShieldCheck, MapPin
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import Avatar from '@/components/ui/Avatar';
 import type { Product } from '@/lib/types';
 import { birr, discountPct, cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -260,7 +261,7 @@ export default function ProductDetails() {
   const sellerName = isSmm ? 'Service provider' : 'Shega Gebeya';
 
   return (
-    <div className="min-h-screen bg-canvas pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-16">
+    <div className="min-h-screen bg-canvas pb-[calc(var(--nav-h)+104px+env(safe-area-inset-bottom))] lg:pb-16">
       <div className="pt-safe lg:mx-auto lg:max-w-[1120px] lg:px-6">
 
         {/* ---------------- Hero ---------------- */}
@@ -278,7 +279,7 @@ export default function ProductDetails() {
             </GlassButton>
             <div className="flex items-center gap-2">
               <GlassButton onClick={toggleFav} aria-label="Save" tone="ink">
-                <Heart size={19} className={fav ? 'fill-danger text-danger' : 'text-white'} />
+                <Heart size={19} className={fav ? 'fill-danger text-danger' : 'text-onink'} />
               </GlassButton>
               <GlassButton onClick={share} aria-label="Share" tone="ink">
                 <Share2 size={18} />
@@ -319,7 +320,7 @@ export default function ProductDetails() {
                 <img
                   src={images[gallery]}
                   alt={product.name}
-                  className="max-h-[46vh] w-full rounded-[26px] object-contain drop-shadow-[0_18px_30px_rgb(0_0_0/0.16)]"
+                  className="max-h-[46vh] w-full rounded-[26px] object-contain drop-shadow-xl"
                 />
               ) : (
                 <div className="grid aspect-square w-full place-items-center rounded-[26px] bg-surface/60 text-[12px] text-faint">
@@ -518,11 +519,7 @@ export default function ProductDetails() {
                     <div key={rev.id} className="border-b border-hairline/[0.07] pb-4 last:border-0 last:pb-0">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface2 text-[12px] font-semibold text-fg">
-                            {rev.profile?.avatar_url
-                              ? <img src={rev.profile.avatar_url} alt="" className="h-full w-full object-cover" />
-                              : (rev.profile?.full_name?.charAt(0).toUpperCase() || 'U')}
-                          </div>
+                          <Avatar src={rev.profile?.avatar_url} name={rev.profile?.full_name} size={36} />
                           <div className="min-w-0">
                             <p className="truncate text-[13.5px] font-semibold text-fg">{rev.profile?.full_name || 'Anonymous'}</p>
                             <div className="mt-0.5 flex items-center gap-0.5">
@@ -557,21 +554,23 @@ export default function ProductDetails() {
         </div>
       </div>
 
-      {/* Floating CTA — blurs over content, clears the home indicator */}
-      <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
-        <div className="pointer-events-none h-8 bg-gradient-to-t from-canvas to-transparent" />
-        <div className="glass-strong flex items-center gap-2.5 px-4 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
+      {/* Floating CTA — rides above the nav pill instead of stacking on it */}
+      <div
+        className="fixed inset-x-0 z-40 px-4 pb-2 lg:hidden"
+        style={{ bottom: 'calc(var(--nav-h) + env(safe-area-inset-bottom))' }}
+      >
+        <div className="nav-glass mx-auto flex max-w-md items-center gap-2 rounded-full p-1.5 shadow-lift ring-1 ring-inset ring-hairline/[0.07]">
           <button
             onClick={toggleFav}
             aria-label="Save"
-            className="press grid h-14 w-14 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
+            className="press grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
           >
             <Heart size={19} className={fav ? 'fill-danger text-danger' : ''} />
           </button>
           <button
             onClick={buyNow}
             disabled={product.stock <= 0 || buyBusy}
-            className="press flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-accent text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-40"
+            className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-onbrand disabled:opacity-40"
           >
             {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
             {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}

@@ -29,7 +29,9 @@ export default function ProductCard({
   const [popping, setPopping] = useState(false);
 
   const isSmm = !!product.smm_service_id;
-  const cleanName = product.name.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
+  // Seller titles are user content: show them as written, but let the two-line
+  // clamp do the truncating so an emoji can never push the layout around.
+  const cleanName = (product.name || '').replace(/\s+/g, ' ').trim();
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const lowStock = product.stock > 0 && product.stock <= 5;
 
@@ -73,7 +75,7 @@ export default function ProductCard({
   return (
     <div className="press relative flex h-full flex-col overflow-hidden rounded-bento bg-surface shadow-soft">
       <Link to={`/product/${product.id}`} className="block shrink-0" aria-label={cleanName}>
-        <div className="relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile bg-surface2">
+        <div className="relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile bg-accent/[0.07]">
           {!loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
           {product.thumbnail ? (
             <img
@@ -110,7 +112,7 @@ export default function ProductCard({
           </button>
 
           {product.stock <= 0 && (
-            <div className="absolute inset-0 grid place-items-center bg-canvas/60 backdrop-blur-[2px]">
+            <div className="absolute inset-0 grid place-items-center bg-canvas/55">
               <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-fg shadow-soft">
                 Sold out
               </span>
@@ -121,7 +123,7 @@ export default function ProductCard({
 
       <div className="flex flex-1 flex-col p-3 pt-2.5">
         <Link to={`/product/${product.id}`} className="flex-1">
-          <h3 className="line-clamp-2 min-h-[34px] text-[13.5px] font-medium leading-[1.25] tracking-tight text-fg">
+          <h3 className="line-clamp-2 min-h-[34px] break-words text-[13.5px] font-medium leading-[1.25] tracking-tight text-fg">
             {cleanName}
           </h3>
           <p className="mt-1 truncate text-[11px] text-muted">
@@ -136,9 +138,9 @@ export default function ProductCard({
         <button
           disabled={product.stock <= 0}
           onClick={handleAction}
-          className="press mt-2.5 h-9 w-full rounded-full bg-surface2 text-[12px] font-semibold text-fg disabled:opacity-40"
+          className="press mt-2.5 h-9 w-full rounded-full bg-accent text-[12px] font-semibold text-onbrand disabled:bg-surface2 disabled:text-muted"
         >
-          {product.stock <= 0 ? 'Sold out' : `Buy · ${birr(product.price)}`}
+          {product.stock <= 0 ? 'Sold out' : 'Buy now'}
         </button>
       </div>
     </div>

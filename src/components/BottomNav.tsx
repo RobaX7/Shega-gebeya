@@ -47,11 +47,9 @@ export default function BottomNav() {
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 lg:hidden">
-      {/* Blur scrim so content dissolves under the nav instead of ending flat */}
-      <div className="pointer-events-none h-16 bg-gradient-to-t from-canvas via-canvas/80 to-transparent" />
       <div className="pb-safe pointer-events-none px-4 pb-3">
         <div className="mx-auto flex max-w-md items-center gap-2.5">
-          <nav className="glass-strong pointer-events-auto flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(var(--line)/0.06)]">
+          <nav className="nav-glass pointer-events-auto flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-22px_rgb(var(--line)/0.5),inset_0_0_0_1px_rgb(var(--line)/0.07)]">
             {tabs.map((t) => {
               const isActive = t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to);
               return (
@@ -61,7 +59,7 @@ export default function BottomNav() {
                   aria-label={t.label}
                   className={cn(
                     'press flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1',
-                    isActive ? 'bg-surface2 text-accent' : 'text-faint'
+                    isActive ? 'bg-surface2 text-accent' : 'text-muted'
                   )}
                 >
                   <t.icon size={21} strokeWidth={isActive ? 2.5 : 2} />
@@ -73,22 +71,23 @@ export default function BottomNav() {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => nav('/deals')}
-            aria-label="Deals and messages"
-            className={cn(
-              'press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full shadow-float',
-              dealsActive ? 'bg-accent text-white' : 'bg-fg text-canvas'
-            )}
-          >
-            <MessageSquare size={22} strokeWidth={2.2} />
-            {unreadCount > 0 && (
-              <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-canvas">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
-          </button>
+          {/* On the Deals screen that screen owns the one floating action
+              (compose), so the circular shortcut steps aside. */}
+          {!dealsActive && (
+            <button
+              type="button"
+              onClick={() => nav('/deals')}
+              aria-label={unreadCount > 0 ? `Deals, ${unreadCount} unread` : 'Deals and messages'}
+              className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-accent text-onbrand shadow-float"
+            >
+              <MessageSquare size={22} strokeWidth={2.2} />
+              {unreadCount > 0 && (
+                <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-canvas ring-2 ring-canvas">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>
