@@ -373,3 +373,166 @@ the price is larger with small cents.
 `ui/Price.tsx`, `home/HomeHighlights.tsx`, **new** `home/HeroBanner.tsx`,
 `src/pages/Home.tsx`, `ProductDetails.tsx`, `Profile.tsx`, `Categories.tsx`,
 `MyProducts.tsx`, `DealsInbox.tsx` (title weight only).
+
+---
+
+## 7. Third pass — dark mode made the equal of the approved light theme
+
+### 7.1 What was actually wrong in dark
+
+Light mode was fine because every component used one set of tokens; dark mode broke
+because a handful of classes were doing double duty as *both* a colour and a role:
+
+* **Solid fills used the text accent.** `bg-accent` was the green accent, which in dark
+  is `#2FBF71` (correct for text/icons, too pale for a white label to sit on). Same for
+  `bg-ok`, `bg-warn`, `bg-danger`, `bg-info`: their dark values are *light tints* meant
+  for text, so white-on-tint blocks turned into pastel slabs.
+* **The ink token was used as a surface.** `bg-fg text-canvas` (toasts, primary buttons,
+  the "Total paid" card) is a black card in light; in dark `--fg` is white, so those
+  blocks became white cards.
+* **The ink token was also used as a modal scrim.** `bg-fg/45…55` dimmed the page in
+  light; in dark the same class paints a white veil over the app.
+* **Hardcoded light-only colours** in a few spots: `bg-white` (Profile "Top up" pill,
+  banner dots), the image beds, and the chrome/meta colour (`#0b0b0c`, a neutral black
+  instead of the green-tinted `#0B0F0D`).
+
+So the fix is token surgery, not per-page patches: split each *role* into its own token,
+then sweep the classes once.
+
+### 7.2 New tokens (all in `src/index.css`, mirrored in `tailwind.config.js`)
+
+| Token | Light | Dark | Role |
+|---|---|---|---|
+| `--brand` | `20 122 68` | `47 191 113` | text, icons, accents, active nav |
+| `--brand-solid` | `20 122 68` | `31 157 87` | button/badge **fills** |
+| `--on-brand` | white | white | label on `--brand-solid` |
+| `--ok/warn/danger/info-solid` | = `--success/warning/danger/info` | deeper fills | white-label status blocks |
+| `--ink-card` | `17 17 19` | `27 34 30` | deliberately dark card / tooltip |
+| `--scrim` | `0 0 0` | `0 0 0` | modal veil (never follows `--fg`) |
+| `--raised` | white | `37 46 41` | control lifted off a track (segmented) |
+| `--glow` | `31 180 98` | `47 191 113` | page-top wash |
+| `--cat-tint-alpha` | `0.16` | `0.20` | category chip fills |
+| `--status-tint` / `--status-ring` | `0.12` / `0.25` | `0.14` / `0.24` | semantic status cards |
+
+Because the light values are *identical* to the old ones (`--brand-solid` = old `--brand`,
+`--ink-card` = old `--fg`, `--ok-solid` = old `--success`, both status alphas kept at their
+old light numbers), the class swaps below change nothing in the approved light theme.
+
+Dark palette: page `#0B0F0D` (`11 15 13`), cards `#141A17`, elevated `#1B221E`, borders
+`rgba(255,255,255,0.07)`, text white / 65% / ~47%, brand `#2FBF71`, fills `#1F9D57`.
+
+### 7.3 The sweep (customer app only: `src/pages`, `src/components`, `src/context`, `src/lib`)
+
+* `bg-accent` → `bg-solid` (70 places), `bg-ok/warn/danger/info` → `bg-*-solid` (14),
+  `bg-fg` → `bg-inkcard` (5), `text-canvas` → `text-onink` (14).
+* `bg-fg/40|45|50|55` → `bg-scrim/55` (16 sheets/modals) — one deliberate exception:
+  the PDP gallery dot `bg-fg/20` is a hairline indicator, not a scrim.
+* Status cards: every `bg-*/12` → `bg-*/[var(--status-tint)]` and `ring-*/25` →
+  `ring-*/[var(--status-ring)]`, so light keeps 12 %/25 % and dark gets the requested
+  14 %/24 %.
+* Header logo tile and Profile "Top up" pill → `bg-onink` (the logo art is on white in
+  both themes); banner dots → `bg-onink`.
+* Active segment in `Segmented` (and the desktop nav pill) → `bg-raised`, so the active
+  control is *lighter* than its track in dark instead of darker.
+* Legitimately light-only hexes reduced to one: the four Google logo `fill`s in
+  `Login.tsx` (brand asset, must not be re-tinted).
+
+Repo-wide search at the end (excluding `src/src/` and `src/pages/admin/`):
+
+```
+hex:            only Login.tsx Google logo fills (#EA4335 #4285F4 #34A853 #FBBC05)
+fixed palette:  no matches for bg-white / text-black / *-slate-* / *-gray-* / *-green-50 …
+rgb()/hsl():    only token reads (theme.ts, categoryIcons.ts)
+```
+
+### 7.4 Section B fixes
+
+* **B10 — bottom nav.** `.nav-glass` is now `surface / 0.85` with `blur(24px) saturate(1.8)`
+  and `.nav-space` pads by `calc(76px + 32px + env(safe-area-inset-bottom))`. Applied to
+  every nav-visible scroll page (Home, Browse, Search, Library, Deals, Profile, Wallet,
+  Orders, Favorites, Notifications, Seller dashboard, Become seller, Upload product, the
+  two policy pages) — the Library warning card can no longer sit under the nav.
+* **B11 — Library thumbnails.** A missing thumbnail, a 404 or a deleted object now renders
+  a category-tinted tile with the category icon (`categoryTint` + `categoryIcon`), and
+  real thumbnails render `object-fit: cover` on a neutral backdrop. `ProductCard` got the
+  same treatment (`img-bed` + icon fallback). While testing this I found a second bug:
+  the loading `Skeleton` covered the placeholder forever when there was no image at all —
+  it now only renders while an actual image is loading.
+* **B12 — header tint.** `.page-glow` is a brighter, more saturated green
+  (`--glow`, `#1FBA62` light / `#2FBF71` dark) as a linear + radial pair fading to
+  transparent at 62 %, instead of the old low-alpha desaturated green over warm grey that
+  read as grey-green.
+
+### 7.5 Contrast in dark (measured, `#0B0F0D` canvas / `#141A17` card)
+
+| Pair | Ratio |
+|---|---|
+| white on card | 17.7:1 |
+| muted (65 %) on card | 7.8:1 |
+| faint (~47 %) on card | 4.7:1 |
+| brand `#2FBF71` on canvas | 8.1:1 |
+| success / warning / danger / info text on card | 7.9 / 9.2 / 6.3 / 8.0:1 |
+| **white on `#1F9D57` fill** | **3.5:1** |
+
+The last row is the one pair that misses 4.5:1, and it is a direct consequence of the
+requested fill colour: `#1F9D57` cannot carry white text at AA. Every *text on
+background* pair (body, secondary, tertiary, links, status text) passes. If AA on button
+labels matters more than that exact fill, `--brand-solid` needs to go to ~`#17804A`
+(4.7:1) — one line in `src/index.css`, no other change.
+
+### 7.6 Admin screens (deliberately light, and now honestly so)
+
+Admin is a desktop tool that was always pinned light. It now sits in a `.theme-light`
+scope (`:root, .theme-light` re-declares the light tokens) and the legacy `brand-*` /
+`ink-*` scales were **left as fixed light hexes** so `bg-white` + `text-ink-900` inside
+admin keeps working. Admin was not converted and was not visually QA'd.
+
+### 7.7 Theme plumbing
+
+* `index.html` declares `--canvas` inline for both themes and derives `theme-color` from
+  it, so the native status bar can never drift from the page background; the pre-paint
+  script still sets `data-theme` before the first frame.
+* `src/lib/theme.ts` exposes `canvasChromeColor()` (reads `--canvas`) and uses it for the
+  meta tag; `main.tsx` still maps dark → `StatusBar.Style.Light` (white icons).
+
+### 7.8 Verification
+
+* `./node_modules/.bin/tsc --noEmit` → exit 0.
+* `./node_modules/.bin/vite build` → exit 0 (index 1,382 kB / 391 kB gzip; the >500 kB
+  warning is pre-existing). Built twice: once before the last two edits, once after.
+* Browser QA (cloud Chromium, real dev server) at 360×800 and 430×800, dark **and**
+  light, for Home, Browse, Search, product detail, Library, Deals, Profile, Wallet,
+  Orders. `document.documentElement.dataset.theme` was `dark` on every route and the
+  page background computed to `rgb(11, 15, 13)`; no horizontal overflow.
+  Screenshots: `artifacts/qa-dark360-*.png`, `qa-dark430-*.png`, `qa-light360-*.png`,
+  `qa-light430-*.png`, `qa-dark-cards.png`, `qa-light-cards.png`.
+* Product-card image bed, missing-thumbnail icon and PDP wash were checked on a
+  temporary `/qa-visual` route (real `ProductCard`, three products: image / no image /
+  404). That file and its route were deleted before the final build.
+* Not verified, and this is the honest limit: **no Supabase project is configured in this
+  environment** (`https://demo.supabase.co`), so catalogue, Library rows, Deals threads
+  and Checkout pay no data — those routes render their loading/empty/error states only.
+  Library's status cards and Checkout's pay bar were therefore checked by code and
+  tokens, not by pixels. There is also no Cart page in this app (there never was — the
+  buy flow goes product → Checkout → Pay), and no device to check Capacitor status-bar
+  insets or haptics.
+
+### 7.9 Files touched in this pass
+
+`src/index.css`, `tailwind.config.js`, `index.html`, `src/lib/theme.ts`,
+`src/lib/categoryIcons.ts`, `src/pages/admin/AdminLayout.tsx`, and the customer
+screens/components: `Header`, `BottomNav`, `ProductCard`, `DealPanel`, `VersionGate`,
+`PopupNotification`, `chat/NewChatSheet`, `home/HeroBanner`, `ui/Button`, `ui/Segmented`,
+`ui/Sheet`, `context/ToastContext`, `Home`, `Categories`, `Search`, `ProductDetails`,
+`MyProducts`, `DealsInbox`, `Profile`, `Wallet`, `Orders`, `OrderDetails`, `Checkout`,
+`PayOrder`, `Favorites`, `Notifications`, `ChatRoom`, `SellerDashboard`,
+`seller/UploadProduct`, `BecomeSeller`, `About`, `Login`, `PrivacyPolicy`,
+`TermsOfService`.
+
+### 7.10 Two intentional, sub-perceptual light-mode deltas
+
+* `text-canvas` → `text-onink`: labels on dark fills go from the warm off-white
+  (`246 245 242`) to pure white (`255`). 9/255, invisible, and it is what keeps them
+  readable in dark.
+* Modal scrims are now `rgb(0 0 0 / 0.55)` instead of `rgb(17 17 19 / 0.55)` — a hair
+  darker in light, because a scrim must not follow the ink token into dark mode.

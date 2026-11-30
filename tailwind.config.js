@@ -13,11 +13,13 @@ export default {
         surface: 'rgb(var(--surface) / <alpha-value>)',
         surface2: 'rgb(var(--surface-2) / <alpha-value>)',
         surface3: 'rgb(var(--surface-3) / <alpha-value>)',
+        raised: 'rgb(var(--raised) / <alpha-value>)',
         fg: 'rgb(var(--fg) / <alpha-value>)',
         muted: 'rgb(var(--muted) / <alpha-value>)',
         faint: 'rgb(var(--faint) / <alpha-value>)',
         hairline: 'rgb(var(--line) / <alpha-value>)',
         accent: 'rgb(var(--brand) / <alpha-value>)',
+        solid: 'rgb(var(--brand-solid) / <alpha-value>)',
         brand2: 'rgb(var(--brand-2) / <alpha-value>)',
         deal: 'rgb(var(--deal) / <alpha-value>)',
         ondeal: 'rgb(var(--on-deal) / <alpha-value>)',
@@ -28,8 +30,17 @@ export default {
         warn: 'rgb(var(--warning) / <alpha-value>)',
         danger: 'rgb(var(--danger) / <alpha-value>)',
         info: 'rgb(var(--info) / <alpha-value>)',
+        'ok-solid': 'rgb(var(--ok-solid) / <alpha-value>)',
+        'warn-solid': 'rgb(var(--warn-solid) / <alpha-value>)',
+        'danger-solid': 'rgb(var(--danger-solid) / <alpha-value>)',
+        'info-solid': 'rgb(var(--info-solid) / <alpha-value>)',
+        scrim: 'rgb(var(--scrim) / <alpha-value>)',
+        inkcard: 'rgb(var(--ink-card) / <alpha-value>)',
 
         // ---- Legacy scales (kept so untouched admin screens still compile) ----
+        // Legacy fixed scales: only the admin tool still uses them. Admin is a
+        // deliberately light desktop surface (see .theme-light in index.css),
+        // so these stay pinned instead of following the app theme.
         brand: {
           50:  '#eef8f3', 100: '#d6efe2', 200: '#b3e5c6', 300: '#7fd0a1',
           400: '#47b57a', 500: '#1f9d55', 600: '#178a49', 700: '#0f7038',

@@ -194,7 +194,7 @@ export default function DealPanel({
           <button
             onClick={submitOffer}
             disabled={busy === 'offer'}
-            className="w-full h-11 rounded-2xl bg-accent text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
+            className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
           >
             {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />} Send offer
           </button>
@@ -213,7 +213,7 @@ export default function DealPanel({
   const step = stepIndex(deal.status);
 
   const primary =
-    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-accent text-onbrand shadow-float';
+    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
   const secondary =
     'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-surface2 text-muted';
 
@@ -229,7 +229,7 @@ export default function DealPanel({
         <div className="flex items-start gap-3">
           <div
             className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
-              disputed ? 'bg-danger/12 text-danger' : 'bg-accent/12 text-accent'
+              disputed ? 'bg-danger/[var(--status-tint)] text-danger' : 'bg-accent/12 text-accent'
             }`}
           >
             {disputed ? <AlertTriangle size={20} /> : <Package size={20} />}
@@ -259,9 +259,9 @@ export default function DealPanel({
                 <div
                   className={`h-1 rounded-full ${
                     disputed && i === step
-                      ? 'bg-danger'
+                      ? 'bg-danger-solid'
                       : i <= step
-                        ? 'bg-accent'
+                        ? 'bg-solid'
                         : 'bg-surface3'
                   }`}
                 />
@@ -274,7 +274,7 @@ export default function DealPanel({
         </div>
 
         {error && (
-          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger">
+          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger">
             <CircleAlert size={14} className="shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
@@ -407,7 +407,7 @@ export default function DealPanel({
                   if (ok) { setDisputeOpen(false); setReason(''); }
                 }}
                 disabled={busy === 'dispute'}
-                className={`${primary} !bg-none !bg-danger !shadow-none`}
+                className={`${primary} !bg-none !bg-danger-solid !shadow-none`}
               >
                 {busy === 'dispute' ? pending() : null} Open dispute
               </button>

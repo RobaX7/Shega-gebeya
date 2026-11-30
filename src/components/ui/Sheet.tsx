@@ -32,7 +32,7 @@ export default function Sheet({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center">
-      <div className="fade-in absolute inset-0 bg-fg/45" onClick={onClose} aria-hidden />
+      <div className="fade-in absolute inset-0 bg-scrim/55" onClick={onClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"

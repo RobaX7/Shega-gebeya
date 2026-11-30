@@ -61,7 +61,7 @@ export default function Categories() {
             title="Could not load categories"
             body="Check your connection and try again."
             action={
-              <button onClick={load} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+              <button onClick={load} className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
                 Try again
               </button>
             }

@@ -154,7 +154,7 @@ export default function PayOrder() {
           </p>
           <button
             onClick={() => nav(`/orders/${order.id}`)}
-            className="mt-6 w-full h-12 rounded-2xl bg-accent text-onbrand font-semibold"
+            className="mt-6 w-full h-12 rounded-2xl bg-solid text-onbrand font-semibold"
           >
             View order
           </button>
@@ -185,7 +185,7 @@ export default function PayOrder() {
       </header>
 
       <div className="px-4 pb-32 lg:max-w-3xl lg:mx-auto">
-        <div className="mt-4 bg-accent text-onbrand rounded-3xl p-5">
+        <div className="mt-4 bg-solid text-onbrand rounded-3xl p-5">
           <p className="text-xs opacity-80">Amount to send</p>
           <p className="text-3xl font-bold mt-1">
             {birr(gatewayOrder ? gatewayOrder.pay_exact_amount : order.total)}
@@ -253,7 +253,7 @@ export default function PayOrder() {
               </div>
             )}
             {lastError && !creating && (
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger text-xs">
+              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger text-xs">
                 <AlertCircle size={14} className="shrink-0 mt-0.5" />
                 <p>{lastError}</p>
               </div>
@@ -302,7 +302,7 @@ export default function PayOrder() {
                 />
               </div>
 
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-warn/12 ring-1 ring-warn/25 text-warn text-[11px]">
+              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-warn/[var(--status-tint)] ring-1 ring-warn/[var(--status-ring)] text-warn text-[11px]">
                 <Clock size={14} className="shrink-0 mt-0.5" />
                 <p>
                   Send the exact amount. When you get the SMS confirmation,
@@ -333,7 +333,7 @@ export default function PayOrder() {
                 <button
                   disabled={verifying || reference.trim().length < 6}
                   onClick={verifyPayment}
-                  className="w-full h-12 rounded-2xl bg-accent text-onbrand font-semibold disabled:opacity-60 active:scale-[0.98] transition flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-2xl bg-solid text-onbrand font-semibold disabled:opacity-60 active:scale-[0.98] transition flex items-center justify-center gap-2"
                 >
                   {verifying ? (
                     <>
@@ -345,7 +345,7 @@ export default function PayOrder() {
                   )}
                 </button>
                 {lastError && !verifying && (
-                  <div className="flex items-start gap-2 p-3 rounded-2xl bg-danger/12 ring-1 ring-danger/25 text-danger text-xs">
+                  <div className="flex items-start gap-2 p-3 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger text-xs">
                     <AlertCircle size={14} className="shrink-0 mt-0.5" />
                     <p>{lastError}</p>
                   </div>

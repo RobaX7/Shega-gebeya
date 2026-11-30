@@ -262,7 +262,7 @@ export default function ProductDetails() {
           title="Product not found"
           body="It may have been removed by the seller."
           action={
-            <button onClick={() => nav('/')} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+            <button onClick={() => nav('/')} className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
               Back home
             </button>
           }
@@ -283,13 +283,11 @@ export default function ProductDetails() {
       <div className="pt-safe lg:mx-auto lg:max-w-[1120px] lg:px-6">
 
         {/* ---------------- Hero ---------------- */}
+        {/* The artwork's dominant colour, faded into the page. Dark mode caps
+            it at 20% (see .pdp-wash) so the photo never sits on a bright block. */}
         <div
-          className="relative overflow-hidden rounded-b-[34px] lg:mt-4 lg:rounded-hero"
-          style={{
-            background: tint
-              ? `linear-gradient(180deg, rgb(${tint} / 0.34) 0%, rgb(${tint} / 0.12) 58%, rgb(var(--canvas)) 100%)`
-              : 'linear-gradient(180deg, rgb(var(--brand) / 0.14) 0%, rgb(var(--brand) / 0.05) 58%, rgb(var(--canvas)) 100%)'
-          }}
+          className="pdp-wash relative overflow-hidden rounded-b-[34px] lg:mt-4 lg:rounded-hero"
+          style={tint ? ({ '--pdp-tint': tint } as React.CSSProperties) : undefined}
         >
           <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
             <GlassButton onClick={() => nav(-1)} aria-label="Back" tone="ink">
@@ -331,7 +329,7 @@ export default function ProductDetails() {
             )}
 
             <div className="relative flex min-w-0 flex-1 items-center justify-center">
-              <div className="flex max-h-[42vh] w-full items-center justify-center overflow-hidden rounded-[28px] bg-surface/40">
+              <div className="flex max-h-[42vh] w-full items-center justify-center overflow-hidden rounded-[28px] bg-surface/45 ring-1 ring-inset ring-hairline/[0.06]">
                 {images[gallery] ? (
                   <img
                     src={images[gallery]}
@@ -357,7 +355,7 @@ export default function ProductDetails() {
               {images.map((src, i) => (
                 <span
                   key={src}
-                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-accent' : 'w-1.5 bg-fg/20')}
+                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-solid' : 'w-1.5 bg-fg/20')}
                 />
               ))}
             </div>
@@ -436,7 +434,7 @@ export default function ProductDetails() {
             <button
               onClick={buyNow}
               disabled={product.stock <= 0 || buyBusy}
-              className="press mt-3 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-onbrand disabled:opacity-40 lg:inline-flex"
+              className="press mt-3 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15px] font-semibold text-onbrand disabled:opacity-40 lg:inline-flex"
             >
               {buyBusy ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
               Buy now
@@ -585,7 +583,7 @@ export default function ProductDetails() {
             <button
               onClick={buyNow}
               disabled={product.stock <= 0 || buyBusy}
-              className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 text-[15px] font-semibold text-onbrand shadow-float disabled:opacity-40"
+              className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-solid px-3 text-[15px] font-semibold text-onbrand shadow-float disabled:opacity-40"
             >
               {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
               {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}

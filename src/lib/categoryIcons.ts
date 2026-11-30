@@ -148,7 +148,7 @@ export function categoryTint(key: string, index?: number): CategoryTint {
     : hash(key) % TINT_NAMES.length;
   const v = `var(--tint-${TINT_NAMES[slot]})`;
   return {
-    bg: `rgb(${v} / 0.16)`,
+    bg: `rgb(${v} / var(--cat-tint-alpha, 0.16))`,
     fg: `rgb(${v})`,
     wash: `rgb(${v} / 0.08)`
   };

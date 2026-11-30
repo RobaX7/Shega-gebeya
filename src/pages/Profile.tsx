@@ -153,7 +153,7 @@ export default function Profile() {
               >
                 <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={64} ring />
               </button>
-              <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-onbrand ring-2 ring-surface">
+              <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-solid text-onbrand ring-2 ring-surface">
                 {uploadingAvatar ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
               </span>
             </div>
@@ -221,7 +221,7 @@ export default function Profile() {
             <div className="relative mt-4 flex gap-2">
               <Link
                 to="/wallet"
-                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-white text-[13px] font-semibold"
+                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-onink text-[13px] font-semibold"
                 style={{ color: 'rgb(var(--brand-ink))' }}
               >
                 Top up
@@ -355,7 +355,7 @@ export default function Profile() {
         <button
           disabled={savingUsername || !newUsername}
           onClick={handleSaveUsername}
-          className="press mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[14px] font-semibold text-onbrand disabled:opacity-50"
+          className="press mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-solid text-[14px] font-semibold text-onbrand disabled:opacity-50"
         >
           {savingUsername ? <Loader2 size={16} className="animate-spin" /> : 'Save username'}
         </button>

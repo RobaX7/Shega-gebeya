@@ -31,9 +31,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={t.id}
               className={cn(
                 'toast-enter px-5 py-2.5 rounded-full text-[13px] font-semibold shadow-2xl whitespace-nowrap',
-                t.type === 'success' && 'bg-ok text-onbrand',
-                t.type === 'error' && 'bg-danger text-canvas',
-                t.type === 'info' && 'bg-fg text-canvas'
+                t.type === 'success' && 'bg-ok-solid text-onbrand',
+                t.type === 'error' && 'bg-danger-solid text-onink',
+                t.type === 'info' && 'bg-inkcard text-onink'
               )}
             >
               {t.message}

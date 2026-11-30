@@ -93,7 +93,7 @@ export default function Wallet() {
       <div className="nav-space px-4 pt-4 lg:max-w-5xl lg:mx-auto min-[1000px]:grid min-[1000px]:grid-cols-[400px_1fr] lg:gap-6 lg:items-start">
         <div className="lg:sticky lg:top-28">
           {/* Main Balance Card */}
-          <div className="rounded-[32px] p-6 bg-accent text-onbrand shadow-apple-lg relative overflow-hidden">
+          <div className="rounded-[32px] p-6 bg-solid text-onbrand shadow-apple-lg relative overflow-hidden">
             <div className="absolute -top-10 -right-10 opacity-10"><WalletIcon size={140} /></div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-onbrand/80">Available Balance</p>
             <p className="text-[40px] font-bold tracking-tighter mt-1 leading-none">{birr(spendable)}</p>
@@ -118,7 +118,7 @@ export default function Wallet() {
 
           {/* Action Buttons */}
           <div className="grid grid-cols-3 gap-2 mt-4">
-            <button onClick={() => setModal('deposit')} className="h-12 rounded-2xl bg-accent text-onbrand text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-sm">
+            <button onClick={() => setModal('deposit')} className="h-12 rounded-2xl bg-solid text-onbrand text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-sm">
               <ArrowDownToLine size={16} /> Top Up
             </button>
             <button onClick={() => setModal('send')} className="h-12 rounded-2xl bg-surface text-accent shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-hairline/10">
@@ -152,7 +152,7 @@ export default function Wallet() {
                   <div key={r.id} className={`p-4 ${i !== activity.length - 1 ? 'border-b border-hairline/[0.07]' : ''}`}>
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isIn ? 'bg-info/12 text-info' : 'bg-accent/12 text-accent'}`}>
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isIn ? 'bg-info/[var(--status-tint)] text-info' : 'bg-accent/12 text-accent'}`}>
                           {isIn ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}
                         </div>
                         <div>
@@ -184,7 +184,7 @@ export default function Wallet() {
 
       {modal === 'deposit' && <AutoDepositModal onClose={() => setModal('none')} onDone={() => { setModal('none'); refreshProfile(); load(); }} />}
       {modal === 'send' && <SendMoneyModal onClose={() => setModal('none')} onDone={() => { setModal('none'); refreshProfile(); load(); }} />}
-      {modal === 'withdraw' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-fg/45" onClick={() => setModal('none')}><div className="bg-surface p-6 rounded-2xl" onClick={e=>e.stopPropagation()}>Withdraw Logic Here</div></div>}
+      {modal === 'withdraw' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/55" onClick={() => setModal('none')}><div className="bg-surface p-6 rounded-2xl" onClick={e=>e.stopPropagation()}>Withdraw Logic Here</div></div>}
     </div>
   );
 }
@@ -260,7 +260,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-fg/45 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-scrim/55 backdrop-blur-sm">
       <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
         <h3 className="font-bold text-[20px] text-center mb-1">Top Up Wallet</h3>
         <p className="text-[13px] text-center text-muted mb-4">
@@ -298,13 +298,13 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
 
             {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
 
-            <button disabled={busy} onClick={createTopup} className="w-full h-12 rounded-xl bg-accent text-onbrand font-bold disabled:opacity-50 mt-3">
+            <button disabled={busy} onClick={createTopup} className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-3">
               {busy ? 'Preparing…' : 'Continue'}
             </button>
           </>
         ) : topup && (
           <>
-            <div className="rounded-2xl bg-accent text-onbrand p-4">
+            <div className="rounded-2xl bg-solid text-onbrand p-4">
               <p className="text-[11px] font-bold uppercase tracking-widest text-onbrand/70">Amount to send</p>
               <p className="text-[28px] font-bold leading-none mt-1">{birr(topup.amount)}</p>
               <p className="text-[11px] text-onbrand/70 mt-2">
@@ -329,7 +329,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               </div>
             </div>
 
-            <div className="mt-3 flex items-start gap-2 p-3 rounded-xl bg-warn/12 ring-1 ring-warn/25 text-warn text-[11px]">
+            <div className="mt-3 flex items-start gap-2 p-3 rounded-xl bg-warn/[var(--status-tint)] ring-1 ring-warn/[var(--status-ring)] text-warn text-[11px]">
               <Clock size={14} className="shrink-0 mt-0.5" />
               <p>
                 Send the exact amount. This top up is valid until {new Date(topup.expires_at).toLocaleTimeString()}, then paste the{' '}
@@ -346,7 +346,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
 
             {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
 
-            <button disabled={busy} onClick={verifyTopup} className="w-full h-12 rounded-xl bg-accent text-onbrand font-bold disabled:opacity-50 mt-3">
+            <button disabled={busy} onClick={verifyTopup} className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-3">
               {busy ? 'Verifying...' : 'Verify & Top Up'}
             </button>
             <button onClick={() => { setStep('amount'); setError(null); }} className="w-full h-11 rounded-xl text-[13px] font-semibold text-muted mt-1">
@@ -387,14 +387,14 @@ function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-fg/45 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-scrim/55 backdrop-blur-sm">
       <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
         <h3 className="font-bold text-[20px] text-center mb-5">Send Money</h3>
         <div className="space-y-3">
           <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
           <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm" />
-          <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-accent text-onbrand font-bold disabled:opacity-50 mt-2">
+          <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-2">
             {busy ? 'Sending...' : 'Send Money Now'}
           </button>
         </div>

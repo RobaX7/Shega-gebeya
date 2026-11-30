@@ -21,6 +21,17 @@ export function resolvedTheme(choice: ThemeChoice): 'light' | 'dark' {
   return choice === 'system' ? systemTheme() : choice;
 }
 
+/**
+ * The native chrome colour is read from the --canvas token, so the status bar
+ * background can never drift from the page background.
+ */
+export function canvasChromeColor(): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim();
+  const parts = raw.split(/\s+/).map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return 'transparent';
+  return `rgb(${parts[0]}, ${parts[1]}, ${parts[2]})`;
+}
+
 /** Writes the theme onto <html data-theme> plus the native chrome colour. */
 export function applyTheme(choice: ThemeChoice) {
   const resolved = resolvedTheme(choice);
@@ -29,7 +40,7 @@ export function applyTheme(choice: ThemeChoice) {
   root.style.colorScheme = resolved;
 
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0b0b0c' : '#f6f5f2');
+  if (meta) meta.setAttribute('content', canvasChromeColor());
 
   window.dispatchEvent(new CustomEvent('sg-theme-change', { detail: resolved }));
 }

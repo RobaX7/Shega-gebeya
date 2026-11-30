@@ -338,7 +338,7 @@ export default function ChatRoom() {
               {avatarUrl ? (
                 <Avatar src={avatarUrl} name={otherUser?.name} size={40} ring />
               ) : isRoom ? (
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-accent text-onbrand ring-[1.5px] ring-surface">
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-solid text-onbrand ring-[1.5px] ring-surface">
                   {isChannel ? <MegaphoneIcon /> : <Users size={18} />}
                 </span>
               ) : (
@@ -434,7 +434,7 @@ export default function ChatRoom() {
                     <div
                       className={`max-w-[80%] px-3.5 py-2 text-[14.5px] leading-[1.45] transition shadow-soft ${
                         isMe
-                          ? 'bg-accent text-onbrand'
+                          ? 'bg-solid text-onbrand'
                           : 'bg-surface text-fg ring-1 ring-hairline/[0.07]'
                       } ${
                         isMe
@@ -522,7 +522,7 @@ export default function ChatRoom() {
               onClick={() => sendMessage()}
               disabled={!text.trim()}
               aria-label="Send"
-              className="w-11 h-11 rounded-full flex items-center justify-center text-onbrand bg-accent shadow-float disabled:opacity-35 disabled:shadow-none active:scale-95 transition shrink-0"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-onbrand bg-solid shadow-float disabled:opacity-35 disabled:shadow-none active:scale-95 transition shrink-0"
             >
               {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={2.2} className="-ml-0.5" />}
             </button>
@@ -634,14 +634,14 @@ export default function ChatRoom() {
       {/* MEMBERS */}
       {membersOpen && (
         <div className="fixed inset-0 z-[85] flex items-end">
-          <div className="absolute inset-0 bg-fg/40 backdrop-blur-[2px] fade-in" onClick={() => setMembersOpen(false)} />
+          <div className="absolute inset-0 bg-scrim/55 backdrop-blur-[2px] fade-in" onClick={() => setMembersOpen(false)} />
           <div className="relative w-full max-w-lg mx-auto max-h-[78vh] bg-canvas rounded-t-[28px] shadow-apple-lg sheet-in flex flex-col">
             <div className="w-10 h-1 rounded-full bg-hairline/40 mx-auto mt-2.5 shrink-0" />
             <div className="flex items-center gap-3 px-4 pt-3 pb-2.5">
               {avatarUrl ? (
                 <Avatar src={avatarUrl} name={conv?.title} size={44} />
               ) : (
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-onbrand"><Users size={19} /></span>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand"><Users size={19} /></span>
               )}
               <div className="min-w-0 flex-1">
                 <p className="text-[16px] font-extrabold tracking-tight truncate">{conv?.title || 'Members'}</p>

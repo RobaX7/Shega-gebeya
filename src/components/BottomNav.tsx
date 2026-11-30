@@ -78,11 +78,11 @@ export default function BottomNav() {
               type="button"
               onClick={() => nav('/deals')}
               aria-label={unreadCount > 0 ? `Deals, ${unreadCount} unread` : 'Deals and messages'}
-              className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-accent text-onbrand shadow-float"
+              className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-solid text-onbrand shadow-float"
             >
               <MessageSquare size={22} strokeWidth={2.2} />
               {unreadCount > 0 && (
-                <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-canvas ring-2 ring-canvas">
+                <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink ring-2 ring-canvas">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}

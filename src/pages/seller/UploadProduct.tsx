@@ -149,7 +149,7 @@ export default function UploadProduct() {
   if (checkingLimits) return <div className="min-h-screen flex items-center justify-center bg-canvas text-fg"><Loader2 className="animate-spin text-accent" size={32} /></div>;
 
   return (
-    <div className="min-h-screen bg-canvas text-fg pb-24">
+    <div className="min-h-screen bg-canvas text-fg nav-space">
       <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
         <button onClick={() => nav(-1)} disabled={loading} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition disabled:opacity-50">
           <ArrowLeft size={20} />
@@ -160,13 +160,13 @@ export default function UploadProduct() {
       <div className="px-5 pt-6 max-w-md mx-auto">
         
         {limitReached ? (
-          <div className="bg-danger/12 border ring-1 ring-danger/25 p-6 rounded-[20px] text-center">
+          <div className="bg-danger/[var(--status-tint)] border ring-1 ring-danger/[var(--status-ring)] p-6 rounded-[20px] text-center">
             <AlertCircle className="mx-auto text-danger mb-3" size={32} />
             <h2 className="font-bold text-danger text-lg mb-2">Limit Reached</h2>
             <p className="text-sm text-danger mb-4">
               You have reached your maximum of {maxLimit} products. Please delete an existing product from your dashboard to upload a new one.
             </p>
-            <button onClick={() => nav('/seller/dashboard')} className="bg-danger text-canvas font-bold py-3 px-6 rounded-xl w-full">
+            <button onClick={() => nav('/seller/dashboard')} className="bg-danger-solid text-onink font-bold py-3 px-6 rounded-xl w-full">
               Go to Dashboard
             </button>
           </div>
@@ -230,28 +230,28 @@ export default function UploadProduct() {
             {/* Toggles */}
             <div className="bg-surface p-4 rounded-[14px] border border-hairline/10 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-ok/12 text-accent flex items-center justify-center"><Store size={16} /></div>
+                <div className="w-8 h-8 rounded-lg bg-ok/[var(--status-tint)] text-accent flex items-center justify-center"><Store size={16} /></div>
                 <div><p className="text-[14px] font-bold text-fg">List on Main Marketplace</p><p className="text-[11px] text-muted max-w-[180px]">Turn off to create a "Link Only" product</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input disabled={loading} type="checkbox" checked={isListed} onChange={e => setIsListed(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
+                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-solid"></div>
               </label>
             </div>
 
             <div className="bg-surface p-4 rounded-[14px] border border-hairline/10 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-danger/12 text-danger flex items-center justify-center"><ShieldAlert size={16} /></div>
+                <div className="w-8 h-8 rounded-lg bg-danger/[var(--status-tint)] text-danger flex items-center justify-center"><ShieldAlert size={16} /></div>
                 <div><p className="text-[14px] font-bold text-fg">Disable Sharing</p><p className="text-[11px] text-muted max-w-[180px]">Blocks screenshots & downloads for PDFs</p></div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input disabled={loading} type="checkbox" checked={disableSharing} onChange={e => setDisableSharing(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
+                <div className="w-11 h-6 bg-surface3 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-hairline/20 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-solid"></div>
               </label>
             </div>
 
             {/* Submit Button with Dynamic Status */}
-            <button disabled={loading} type="submit" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-4 text-[16px] font-bold text-onbrand shadow-float transition-all hover:opacity-90 disabled:opacity-80">
+            <button disabled={loading} type="submit" className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-solid py-4 text-[16px] font-bold text-onbrand shadow-float transition-all hover:opacity-90 disabled:opacity-80">
               {loading ? (
                 <>
                   <Loader2 className="animate-spin shrink-0" size={20} /> 

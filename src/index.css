@@ -8,21 +8,44 @@
    never hardcoded hexes. Light and dark share the same class names.
    ============================================================ */
 @layer base {
-  :root {
+  /* Light tokens. `.theme-light` re-declares them for a subtree, which the
+     admin tool uses so its desktop surface stays light while the app theme
+     is dark. */
+  :root, .theme-light {
     --canvas: 246 245 242;      /* warm off-white, not pure white */
     --surface: 255 255 255;     /* cards */
     --surface-2: 240 239 234;   /* inset rows, chips */
     --surface-3: 231 230 224;   /* pressed / tracks */
+    --raised: 255 255 255;      /* control that lifts off a track */
     --fg: 17 17 19;             /* ink */
     --muted: 96 96 104;         /* secondary text (>= 6:1 on canvas) */
     --faint: 112 112 120;       /* tertiary text, icons (>= 4.5:1 on canvas) */
     --line: 17 17 19;           /* used with /[0.06] alpha */
     --brand: 20 122 68;         /* Gebeya green, slightly desaturated */
+    --brand-solid: 20 122 68;   /* solid button / badge fill */
     --on-brand: 255 255 255;    /* text/icon colour on the brand fill */
     --success: 19 110 70;
     --warning: 150 96 10;
     --danger: 178 48 48;
     --info: 32 94 178;
+    /* Solid semantic fills: deep enough that white text stays readable. */
+    --ok-solid: 19 110 70;
+    --warn-solid: 150 96 10;
+    --danger-solid: 178 48 48;
+    --info-solid: 32 94 178;
+    /* Modal scrim is black in every theme (never the ink token, which turns
+       white in dark mode). */
+    --scrim: 0 0 0;
+    /* Deliberately dark card / tooltip surface that stays dark in both themes. */
+    --ink-card: 17 17 19;
+    /* Green used for the soft wash at the top of a page (brighter than the
+       functional brand green, so it reads as mint rather than grey-green). */
+    --glow: 31 180 98;
+    /* Tinted category chips: fill alpha, higher in dark so the chip reads. */
+    --cat-tint-alpha: 0.16;
+    /* Semantic status cards: light fill / ring alphas, deepened in dark. */
+    --status-tint: 0.12;
+    --status-ring: 0.25;
     --tint: var(--brand);
     --nav-h: 76px;
 
@@ -58,22 +81,37 @@
   }
 
   [data-theme='dark'] {
-    --canvas: 11 11 12;
-    --surface: 20 20 22;
-    --surface-2: 28 28 31;
-    --surface-3: 38 38 42;
-    --fg: 245 245 247;
-    --muted: 168 168 176;
-    --faint: 130 130 138;
-    --line: 255 255 255;
-    --brand: 62 190 122;
-    --on-brand: 6 20 13;
+    /* Very dark green-tinted blacks, not pure black: the light theme's
+       hierarchy, one step warmer and greener. */
+    --canvas: 11 15 13;         /* #0B0F0D */
+    --surface: 20 26 23;        /* #141A17 cards */
+    --surface-2: 27 34 30;      /* #1B221E elevated cards / inset rows */
+    --surface-3: 37 46 41;
+    --raised: 37 46 41;         /* active segment: lighter than its track */
+    --fg: 255 255 255;
+    --muted: 166 174 170;       /* white 65% */
+    --faint: 132 140 135;       /* white 47%: 4.7:1 on cards */
+    --line: 255 255 255;        /* used at /0.07 for borders */
+    /* Brand green is lightened for text and accents in dark; solid fills use
+       the deeper green so white labels stay legible. */
+    --brand: 47 191 113;        /* #2FBF71 */
+    --brand-solid: 31 157 87;   /* #1F9D57 */
+    --on-brand: 255 255 255;
     --success: 72 200 134;
     --warning: 232 178 84;
     --danger: 240 128 128;
     --info: 128 174 255;
+    --ok-solid: 22 122 74;
+    --warn-solid: 140 95 20;
+    --danger-solid: 152 40 44;
+    --info-solid: 36 92 160;
+    --ink-card: 27 34 30;
+    --glow: 47 191 113;
+    --cat-tint-alpha: 0.2;
+    --status-tint: 0.14;
+    --status-ring: 0.24;
 
-    --brand-2: 34 150 96;
+    --brand-2: 18 118 66;
     --brand-ink: 9 78 44;
     --deal: 255 168 94;
     --on-deal: 24 12 2;
@@ -126,7 +164,7 @@
   .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
   .mb-safe { margin-bottom: env(safe-area-inset-bottom); }
   /* Every scrollable page reserves the floating nav's height + safe area. */
-  .nav-space { padding-bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); }
+  .nav-space { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
 
   .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
@@ -138,13 +176,37 @@
     height: 420px;
     pointer-events: none;
     background:
-      radial-gradient(120% 72% at 50% 0%, rgb(var(--brand) / 0.13), transparent 72%),
-      radial-gradient(70% 40% at 100% 0%, rgb(var(--brand) / 0.05), transparent 70%);
+      linear-gradient(180deg, rgb(var(--glow) / 0.16) 0%, rgb(var(--glow) / 0.06) 34%, transparent 62%),
+      radial-gradient(120% 66% at 50% -8%, rgb(var(--glow) / 0.14), transparent 72%);
   }
   [data-theme='dark'] .page-glow {
     background:
-      radial-gradient(120% 72% at 50% 0%, rgb(var(--brand) / 0.16), transparent 72%),
-      radial-gradient(70% 40% at 100% 0%, rgb(var(--brand) / 0.06), transparent 70%);
+      linear-gradient(180deg, rgb(var(--glow) / 0.13) 0%, rgb(var(--glow) / 0.05) 34%, transparent 62%),
+      radial-gradient(120% 66% at 50% -8%, rgb(var(--glow) / 0.12), transparent 72%);
+  }
+
+  /* Neutral bed for product imagery: soft brand wash in light, a plain
+     elevated card in dark so transparent PNGs stay visible. */
+  .img-bed { background: rgb(var(--brand) / 0.07); }
+  [data-theme='dark'] .img-bed { background: rgb(var(--surface-2)); }
+
+  /* Product-detail wash: the artwork's dominant colour fading into the page.
+     Dark mode keeps it to 15-20% so the photo never floats on a bright block. */
+  .pdp-wash {
+    background: linear-gradient(
+      180deg,
+      rgb(var(--pdp-tint, var(--brand)) / 0.34) 0%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.12) 58%,
+      rgb(var(--canvas)) 100%
+    );
+  }
+  [data-theme='dark'] .pdp-wash {
+    background: linear-gradient(
+      180deg,
+      rgb(var(--pdp-tint, var(--brand)) / 0.2) 0%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.07) 58%,
+      rgb(var(--canvas)) 100%
+    );
   }
 }
 
@@ -155,7 +217,7 @@
   box-shadow: 0 1px 2px rgb(var(--line) / 0.04), 0 10px 30px -20px rgb(var(--line) / 0.28);
 }
 [data-theme='dark'] .card {
-  border: 1px solid rgb(var(--line) / 0.06);
+  border: 1px solid rgb(var(--line) / 0.07);
   box-shadow: none;
 }
 .card-flat {
@@ -179,9 +241,9 @@
 }
 /* Bottom navigation: blurred, semi-opaque token surface, solid when unsupported. */
 .nav-glass {
-  background: rgb(var(--surface) / 0.88);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
-  backdrop-filter: blur(30px) saturate(1.8);
+  background: rgb(var(--surface) / 0.85);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
 }
 .glass-strong {
   background: rgb(var(--surface) / 0.94);

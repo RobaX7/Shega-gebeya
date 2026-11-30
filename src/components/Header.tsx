@@ -89,7 +89,7 @@ export default function Header({
       <div className="flex h-14 items-center gap-2.5 px-4 lg:h-16 lg:px-6">
         <Link to="/" className="press flex shrink-0 items-center gap-2" aria-label="Shega Gebeya home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
-          <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-surface ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
+          <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-onink ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
             <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
           </span>
           <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-fg">Gebeya</span>
@@ -108,7 +108,7 @@ export default function Header({
           {ind && (
             <span
               aria-hidden
-              className="absolute bottom-1 top-1 rounded-full bg-surface shadow-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+              className="absolute bottom-1 top-1 rounded-full bg-raised shadow-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
               style={{ left: ind.left, width: ind.width }}
             />
           )}
@@ -141,7 +141,7 @@ export default function Header({
           {!user ? (
             <button
               onClick={() => requireLogin()}
-              className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[13px] font-semibold text-onbrand"
+              className="press inline-flex h-10 items-center gap-2 rounded-full bg-solid px-4 text-[13px] font-semibold text-onbrand"
             >
               <UserIcon size={16} />
               Sign in
@@ -160,7 +160,7 @@ export default function Header({
                 aria-label={hidden ? 'Show wallet balance' : 'Hide wallet balance'}
                 className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3 text-[12px] font-semibold text-fg shadow-soft"
               >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-onbrand">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-solid text-onbrand">
                   <Wallet size={13} strokeWidth={2.4} />
                 </span>
                 <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
@@ -174,7 +174,7 @@ export default function Header({
               >
                 <Bell size={17} />
                 {unread > 0 && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger ring-2 ring-canvas" />
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger-solid ring-2 ring-canvas" />
                 )}
               </button>
 

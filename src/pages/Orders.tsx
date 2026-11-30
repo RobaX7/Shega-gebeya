@@ -107,7 +107,7 @@ export default function Orders() {
             title="No orders here yet"
             body="When you buy something it shows up in this list with its delivery status."
             action={
-              <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+              <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
                 Browse products
               </Link>
             }

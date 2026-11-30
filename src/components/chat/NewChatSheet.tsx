@@ -128,7 +128,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end">
-      <div className="absolute inset-0 bg-fg/40 fade-in" onClick={onClose} />
+      <div className="absolute inset-0 bg-scrim/55 fade-in" onClick={onClose} />
       <div className="relative w-full max-h-[88vh] bg-surface rounded-t-[28px] shadow-apple-lg sheet-in flex flex-col">
         {/* head */}
         <div className="flex items-center gap-2 px-4 pt-4 pb-2">
@@ -198,8 +198,8 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
                   <Camera size={22} />
                 )}
                 {uploading && (
-                  <span className="absolute inset-0 bg-fg/40 flex items-center justify-center">
-                    <Loader2 size={18} className="animate-spin text-canvas" />
+                  <span className="absolute inset-0 bg-scrim/55 flex items-center justify-center">
+                    <Loader2 size={18} className="animate-spin text-onink" />
                   </span>
                 )}
               </button>
@@ -284,7 +284,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
                             ? startDirect(r)
                             : setSelected((prev) => [...prev, r])
                         }
-                        className="shrink-0 h-9 px-3.5 rounded-full bg-accent text-onbrand text-[12px] font-bold active:scale-95 transition disabled:opacity-50 flex items-center gap-1.5"
+                        className="shrink-0 h-9 px-3.5 rounded-full bg-solid text-onbrand text-[12px] font-bold active:scale-95 transition disabled:opacity-50 flex items-center gap-1.5"
                       >
                         {mode === 'direct' ? 'Chat' : <><Check size={13} strokeWidth={3} /> Add</>}
                       </button>
@@ -298,7 +298,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
             <button
               onClick={createRoom}
               disabled={busy || title.trim().length < 2 || selected.length === 0}
-              className="mt-4 w-full h-12 rounded-2xl bg-accent text-onbrand text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-40 shadow-float"
+              className="mt-4 w-full h-12 rounded-2xl bg-solid text-onbrand text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-40 shadow-float"
             >
               {busy ? <Loader2 size={17} className="animate-spin" /> : null}
               {mode === 'channel' ? 'Create channel' : 'Create group'}

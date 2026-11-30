@@ -155,7 +155,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
+              className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
             >
               {loading ? 'Processing…' : (
                 <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight size={18} /></>

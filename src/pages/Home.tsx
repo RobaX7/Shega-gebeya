@@ -219,7 +219,7 @@ export default function Home() {
               <div className="flex items-center gap-2">
                 <Link
                   to="/categories"
-                  className="press inline-flex h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[13px] font-semibold text-onbrand shadow-soft"
+                  className="press inline-flex h-9 shrink-0 items-center rounded-full bg-solid px-4 text-[13px] font-semibold text-onbrand shadow-soft"
                 >
                   All
                 </Link>
@@ -333,7 +333,7 @@ export default function Home() {
               action={
                 <button
                   onClick={load}
-                  className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand"
+                  className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
                 >
                   Refresh
                 </button>
@@ -371,7 +371,7 @@ export default function Home() {
               </p>
               <Link
                 to="/become-seller"
-                className="press mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[13.5px] font-semibold text-onbrand"
+                className="press mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand"
               >
                 Start selling <ArrowRight size={15} />
               </Link>

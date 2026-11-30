@@ -47,7 +47,9 @@ export default function AdminLayout() {
   };
 
   return (
-    <div data-theme="light" className="min-h-screen bg-[#f6f5f2] text-[#111113]">
+    // Admin is a deliberately light desktop tool: it pins the light token set
+    // instead of following the phone app's theme.
+    <div data-theme="light" className="theme-light min-h-screen bg-canvas text-fg">
       <header className="bg-cream-100 border-b border-ink-900/5 safe-top">
         <div className="px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">

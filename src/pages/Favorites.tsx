@@ -44,7 +44,7 @@ export default function Favorites() {
             title="Nothing saved yet"
             body="Tap the heart on any product and it waits for you here."
             action={
-              <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+              <Link to="/categories" className="press inline-flex h-12 items-center rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
                 Find something
               </Link>
             }

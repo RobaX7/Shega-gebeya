@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { Price } from '@/components/ui/Price';
 import Skeleton from '@/components/ui/Skeleton';
+import { categoryIcon } from '@/lib/categoryIcons';
 
 /**
  * Product tile: soft card, immersive image, two-line title, price, one action.
@@ -26,7 +27,9 @@ export default function ProductCard({
   const nav = useNavigate();
   const [fav, setFav] = useState(!!initialFav);
   const [loaded, setLoaded] = useState(false);
+  const [broken, setBroken] = useState(false);
   const [popping, setPopping] = useState(false);
+  const CategoryIcon = categoryIcon(product.name || '');
 
   const isSmm = !!product.smm_service_id;
   // Seller titles are user content: show them as written, but let the two-line
@@ -75,23 +78,27 @@ export default function ProductCard({
   return (
     <div className="press relative flex h-full flex-col overflow-hidden rounded-bento bg-surface shadow-soft">
       <Link to={`/product/${product.id}`} className="block shrink-0" aria-label={cleanName}>
-        <div className="relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile bg-accent/[0.07]">
-          {!loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
-          {product.thumbnail ? (
+        {/* Neutral bed: a soft wash in light, a plain elevated card in dark, so
+            cut-out and white-background artwork stays visible in both themes. */}
+        <div className="img-bed relative m-2 mb-0 aspect-[4/5] overflow-hidden rounded-tile ring-1 ring-inset ring-hairline/[0.06]">
+          {product.thumbnail && !broken && !loaded && <Skeleton className="absolute inset-0 rounded-tile" />}
+          {product.thumbnail && !broken ? (
             <img
               src={product.thumbnail}
               alt={cleanName}
               loading="lazy"
               decoding="async"
               onLoad={() => setLoaded(true)}
-              onError={() => setLoaded(true)}
+              onError={() => { setBroken(true); setLoaded(true); }}
               className={cn(
                 'h-full w-full object-cover transition-opacity duration-500',
                 loaded ? 'opacity-100' : 'opacity-0'
               )}
             />
           ) : (
-            <div className="grid h-full w-full place-items-center text-[11px] text-faint">No image</div>
+            <div className="grid h-full w-full place-items-center text-faint" aria-hidden>
+              <CategoryIcon size={26} strokeWidth={1.6} />
+            </div>
           )}
 
           {off > 0 && (
@@ -138,7 +145,7 @@ export default function ProductCard({
         <button
           disabled={product.stock <= 0}
           onClick={handleAction}
-          className="press mt-2.5 h-9 w-full rounded-full bg-accent text-[12px] font-semibold text-onbrand disabled:bg-surface2 disabled:text-muted"
+          className="press mt-2.5 h-9 w-full rounded-full bg-solid text-[12px] font-semibold text-onbrand disabled:bg-surface2 disabled:text-muted"
         >
           {product.stock <= 0 ? 'Sold out' : 'Buy now'}
         </button>

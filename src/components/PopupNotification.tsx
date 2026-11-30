@@ -56,7 +56,7 @@ export default function PopupNotification() {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-fg/50 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-scrim/55 backdrop-blur-sm animate-fade-in"
         onClick={dismiss}
       />
       <div className="relative w-full max-w-sm bg-surface rounded-3xl shadow-2xl overflow-hidden animate-fade-up">
@@ -70,7 +70,7 @@ export default function PopupNotification() {
 
         <button
           onClick={dismiss}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-fg/55 backdrop-blur text-canvas flex items-center justify-center active:scale-90 transition"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-scrim/55 backdrop-blur text-onink flex items-center justify-center active:scale-90 transition"
           aria-label="Dismiss"
         >
           <X size={14} />
@@ -101,7 +101,7 @@ export default function PopupNotification() {
             </button>
             <button
               onClick={viewAll}
-              className="flex-1 h-11 rounded-xl bg-accent text-onbrand text-[13px] font-semibold flex items-center justify-center gap-1 active:opacity-90 transition"
+              className="flex-1 h-11 rounded-xl bg-solid text-onbrand text-[13px] font-semibold flex items-center justify-center gap-1 active:opacity-90 transition"
             >
               View all <ArrowRight size={12} />
             </button>

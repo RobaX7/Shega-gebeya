@@ -113,7 +113,7 @@ export default function About() {
             href="https://t.me/Robax7" 
             target="_blank" 
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-info hover:opacity-90 text-onbrand px-6 py-3 rounded-full font-bold text-[15px] shadow-float transition-transform active:scale-95"
+            className="inline-flex items-center gap-2 bg-info-solid hover:opacity-90 text-onbrand px-6 py-3 rounded-full font-bold text-[15px] shadow-float transition-transform active:scale-95"
           >
             <Send size={18} /> @Robax7
           </a>

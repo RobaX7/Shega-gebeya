@@ -226,7 +226,7 @@ export default function Checkout() {
               <span
                 className={cn(
                   'flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold',
-                  i === 0 ? 'bg-fg text-canvas' : 'bg-surface2 text-faint'
+                  i === 0 ? 'bg-inkcard text-onink' : 'bg-surface2 text-faint'
                 )}
               >
                 <span className="tnum">{i + 1}</span> {step}
@@ -351,7 +351,7 @@ export default function Checkout() {
                   Balance {birr(walletBalance)}{!canPayWallet && ' · not enough'}
                 </span>
               </span>
-              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'wallet' ? 'bg-accent text-onbrand' : 'bg-surface3 text-transparent')}>
+              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'wallet' ? 'bg-solid text-onbrand' : 'bg-surface3 text-transparent')}>
                 <Check size={12} strokeWidth={3} />
               </span>
             </button>
@@ -370,7 +370,7 @@ export default function Checkout() {
                 <span className="block text-[14px] font-semibold text-fg">Telebirr / CBE</span>
                 <span className="block text-[11.5px] text-muted">Transfer, then we verify the receipt</span>
               </span>
-              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'telebirr' ? 'bg-accent text-onbrand' : 'bg-surface3 text-transparent')}>
+              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full', payMethod === 'telebirr' ? 'bg-solid text-onbrand' : 'bg-surface3 text-transparent')}>
                 <Check size={12} strokeWidth={3} />
               </span>
             </button>
@@ -410,7 +410,7 @@ export default function Checkout() {
           <button
             disabled={busy || !product}
             onClick={placeOrder}
-            className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
+            className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
           >
             {busy ? 'Processing…' : payMethod === 'wallet' ? `Pay ${birr(subtotal)} from wallet` : `Continue · ${birr(subtotal)}`}
           </button>

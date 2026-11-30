@@ -116,7 +116,7 @@ export default function OrderDetails() {
           <>
             {/* Status Banner */}
             {order.status === 'paid' && !isDigitalOrder && (
-              <div className="bg-info/12 ring-1 ring-info/25 p-4 rounded-tile flex items-start gap-3">
+              <div className="bg-info/[var(--status-tint)] ring-1 ring-info/[var(--status-ring)] p-4 rounded-tile flex items-start gap-3">
                 <div className="w-8 h-8 rounded-full bg-info/15 flex items-center justify-center shrink-0">
                   <Loader2 size={16} className="text-info animate-spin" />
                 </div>
@@ -128,8 +128,8 @@ export default function OrderDetails() {
             )}
 
             {order.status === 'paid' && isDigitalOrder && (
-              <div className="bg-ok/12 ring-1 ring-ok/25 p-4 rounded-tile flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-ok flex items-center justify-center shrink-0">
+              <div className="bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)] p-4 rounded-tile flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-ok-solid flex items-center justify-center shrink-0">
                   <CheckCircle2 size={16} className="text-onbrand" />
                 </div>
                 <div>
@@ -140,8 +140,8 @@ export default function OrderDetails() {
             )}
 
             {order.status === 'completed' && (
-              <div className="bg-ok/12 ring-1 ring-ok/25 p-4 rounded-tile flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-ok flex items-center justify-center shrink-0">
+              <div className="bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)] p-4 rounded-tile flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-ok-solid flex items-center justify-center shrink-0">
                   <CheckCircle2 size={16} className="text-onbrand" />
                 </div>
                 <div>
@@ -175,7 +175,7 @@ export default function OrderDetails() {
                       </div>
 
                       {isArchived && (
-                        <div className="bg-warn/12 text-warn text-[11px] p-2.5 rounded-lg ring-1 ring-warn/25">
+                        <div className="bg-warn/[var(--status-tint)] text-warn text-[11px] p-2.5 rounded-lg ring-1 ring-warn/[var(--status-ring)]">
                           <strong>Warning:</strong> The seller removed this file. Please download it soon.
                         </div>
                       )}
@@ -184,7 +184,7 @@ export default function OrderDetails() {
                         <button
                           onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing)}
                           disabled={downloading === it.product_id}
-                          className="w-full h-11 rounded-xl bg-accent text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 shadow-soft active:scale-95 transition"
+                          className="w-full h-11 rounded-xl bg-solid text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 shadow-soft active:scale-95 transition"
                         >
                           {downloading === it.product_id ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                           {product?.disable_sharing && product.file_url.toLowerCase().endsWith('.pdf') ? 'Read Securely' : 'Download File'}
@@ -239,12 +239,12 @@ export default function OrderDetails() {
             )}
 
             {/* Total Summary */}
-            <div className="bg-fg rounded-bento p-5 flex items-center justify-between shadow-lg">
+            <div className="bg-inkcard rounded-bento p-5 flex items-center justify-between shadow-lg">
               <div>
-                <p className="text-[12px] font-semibold text-canvas/70 uppercase tracking-wide">Total Paid</p>
-                <p className="text-[11px] text-canvas/50 mt-0.5">Includes all taxes</p>
+                <p className="text-[12px] font-semibold text-onink/70 uppercase tracking-wide">Total Paid</p>
+                <p className="text-[11px] text-onink/50 mt-0.5">Includes all taxes</p>
               </div>
-              <p className="text-[24px] font-light tracking-tight text-canvas">{birr(order.total)}</p>
+              <p className="text-[24px] font-light tracking-tight text-onink">{birr(order.total)}</p>
             </div>
           </>
         )}
@@ -252,7 +252,7 @@ export default function OrderDetails() {
 
       {/* Refund Modal */}
       {refundItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-bento p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
             <h3 className="font-extrabold text-[18px] text-fg mb-1">Request Refund</h3>
             <p className="text-[12px] text-muted mb-4">Why are you requesting a refund for <strong>{refundItem.product_name}</strong>?</p>
@@ -267,7 +267,7 @@ export default function OrderDetails() {
             
             <div className="flex gap-2">
               <button onClick={() => { setRefundItem(null); setRefundReason(''); }} className="flex-1 py-3 rounded-xl bg-surface2 font-bold text-[14px] text-fg">Cancel</button>
-              <button onClick={submitRefund} disabled={isRefunding} className="flex-1 py-3 rounded-xl bg-danger text-onbrand font-bold text-[14px] flex items-center justify-center gap-2 shadow-sm">
+              <button onClick={submitRefund} disabled={isRefunding} className="flex-1 py-3 rounded-xl bg-danger-solid text-onbrand font-bold text-[14px] flex items-center justify-center gap-2 shadow-sm">
                 {isRefunding ? <Loader2 className="animate-spin" size={16} /> : 'Submit Refund'}
               </button>
             </div>

@@ -34,7 +34,13 @@
     <meta property="og:url" content="https://shegagebeya.com/" />
 
     <!-- Theme -->
-    <meta name="theme-color" content="#f6f5f2" />
+    <meta name="theme-color" content="rgb(246, 245, 242)" />
+    <style>
+      /* Canvas only, so the chrome colour below can be read before the app's
+         stylesheet loads. Both values mirror --canvas in src/index.css. */
+      :root { --canvas: 246 245 242; }
+      html[data-theme='dark'] { --canvas: 11 15 13; }
+    </style>
     <script>
       // Applied before first paint so there is no light/dark flash.
       (function () {
@@ -43,8 +49,9 @@
           var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          var canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim().split(/\s+/);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', dark ? '#0b0b0c' : '#f6f5f2');
+          if (meta && canvas.length === 3) meta.setAttribute('content', 'rgb(' + canvas.join(', ') + ')');
         } catch (e) {}
       })();
     </script>

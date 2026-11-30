@@ -81,9 +81,9 @@ export default function SellerDashboard() {
   useEffect(() => { fetchDashboard(); }, [user]);
 
   const getStatusBadge = (status: string) => {
-    if (status === 'approved') return <span className="flex items-center gap-1 text-[10px] font-bold text-ok bg-ok/12 px-2 py-0.5 rounded-full"><CheckCircle2 size={10}/> Approved</span>;
-    if (status === 'rejected') return <span className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/12 px-2 py-0.5 rounded-full"><XCircle size={10}/> Rejected</span>;
-    return <span className="flex items-center gap-1 text-[10px] font-bold text-warn bg-warn/12 px-2 py-0.5 rounded-full"><Clock size={10}/> Pending</span>;
+    if (status === 'approved') return <span className="flex items-center gap-1 text-[10px] font-bold text-ok bg-ok/[var(--status-tint)] px-2 py-0.5 rounded-full"><CheckCircle2 size={10}/> Approved</span>;
+    if (status === 'rejected') return <span className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/[var(--status-tint)] px-2 py-0.5 rounded-full"><XCircle size={10}/> Rejected</span>;
+    return <span className="flex items-center gap-1 text-[10px] font-bold text-warn bg-warn/[var(--status-tint)] px-2 py-0.5 rounded-full"><Clock size={10}/> Pending</span>;
   };
 
   const handleCopyLink = (e: React.MouseEvent, id: string) => {
@@ -150,7 +150,7 @@ export default function SellerDashboard() {
       </div>
 
       <div className="px-5 pt-6 max-w-lg mx-auto">
-        <div className="bg-accent rounded-bento p-6 shadow-lift relative overflow-hidden mb-6">
+        <div className="bg-solid rounded-bento p-6 shadow-lift relative overflow-hidden mb-6">
           <div className="absolute top-0 right-0 p-4 opacity-10"><TrendingUp size={100} /></div>
           <p className="text-[13px] font-semibold text-onbrand/80 mb-1">Available Balance</p>
           <h2 className="text-[36px] font-extrabold text-onbrand tracking-tight mb-6">{birr(stats.balance)}</h2>
@@ -162,7 +162,7 @@ export default function SellerDashboard() {
 
         <div className="grid grid-cols-2 gap-3 mb-6">
           <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
-            <div className="w-8 h-8 rounded-lg bg-info/12 text-info flex items-center justify-center mb-3"><Package size={16} /></div>
+            <div className="w-8 h-8 rounded-lg bg-info/[var(--status-tint)] text-info flex items-center justify-center mb-3"><Package size={16} /></div>
             <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Active Products</p>
             <p className="text-[22px] font-extrabold text-fg">{stats.products}</p>
           </div>
@@ -184,8 +184,8 @@ export default function SellerDashboard() {
               return (
                 <div key={i} className="flex flex-col items-center flex-1 gap-2 group h-full justify-end">
                   <div className="relative w-full flex-1 flex items-end justify-center rounded-t-md bg-surface2 overflow-hidden">
-                    <div className="w-full bg-accent rounded-t-md transition-all duration-500 ease-out" style={{ height: `${Math.max(heightPercent, 5)}%` }} />
-                    <div className="absolute -top-8 bg-fg text-canvas text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">{birr(d.amount)}</div>
+                    <div className="w-full bg-solid rounded-t-md transition-all duration-500 ease-out" style={{ height: `${Math.max(heightPercent, 5)}%` }} />
+                    <div className="absolute -top-8 bg-inkcard text-onink text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">{birr(d.amount)}</div>
                   </div>
                   <span className="text-[10px] font-bold text-faint shrink-0">{d.day}</span>
                 </div>
@@ -195,7 +195,7 @@ export default function SellerDashboard() {
         </div>
 
         <button onClick={() => nav('/seller/upload')} className="w-full bg-surface border-2 border-dashed border-accent/30 text-accent py-5 rounded-tile font-bold text-[16px] flex items-center justify-center gap-2 hover:bg-accent/10 transition-colors mb-6">
-          <div className="w-8 h-8 rounded-full bg-accent text-onbrand flex items-center justify-center"><Plus size={18} /></div>
+          <div className="w-8 h-8 rounded-full bg-solid text-onbrand flex items-center justify-center"><Plus size={18} /></div>
           Upload New Product
         </button>
 
@@ -224,12 +224,12 @@ export default function SellerDashboard() {
                         {getStatusBadge((p as any).approval_status || 'pending')}
                         
                         {isApproved && (
-                          <button onClick={(e) => handleCopyLink(e, p.id)} className="flex items-center gap-1 text-[10px] font-bold text-info bg-info/12 px-2 py-0.5 rounded-full hover:bg-info/20 transition">
+                          <button onClick={(e) => handleCopyLink(e, p.id)} className="flex items-center gap-1 text-[10px] font-bold text-info bg-info/[var(--status-tint)] px-2 py-0.5 rounded-full hover:bg-info/20 transition">
                             <Copy size={10} /> Link
                           </button>
                         )}
 
-                        <button onClick={(e) => handleDeleteProduct(e, p.id)} disabled={busyId === p.id} className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/12 px-2 py-0.5 rounded-full hover:bg-danger/20 transition">
+                        <button onClick={(e) => handleDeleteProduct(e, p.id)} disabled={busyId === p.id} className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/[var(--status-tint)] px-2 py-0.5 rounded-full hover:bg-danger/20 transition">
                           {busyId === p.id ? <Loader2 size={10} className="animate-spin" /> : <Trash2 size={10} />} Delete
                         </button>
 
@@ -250,7 +250,7 @@ export default function SellerDashboard() {
 
       {/* Modals (Withdraw, History, Terms) remain exactly the same */}
       {modal === 'withdraw' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Withdraw Funds</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="bg-accent/10 p-4 rounded-xl text-center mb-5"><p className="text-[12px] font-semibold text-accent mb-1">Available Balance</p><p className="text-[24px] font-extrabold text-accent">{birr(stats.balance)}</p></div>
@@ -261,12 +261,12 @@ export default function SellerDashboard() {
             <label className="block text-[13px] font-bold text-fg mb-2">Account Number / Phone</label>
             <input type="text" placeholder="e.g. 0912345678" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4" />
             <label className="flex items-start gap-2 mb-6 cursor-pointer"><input type="checkbox" checked={agreeTerms} onChange={e => setAgreeTerms(e.target.checked)} className="mt-1" /><p className="text-[11px] text-muted leading-tight">I agree to the <button onClick={(e) => { e.preventDefault(); setModal('terms'); }} className="text-accent font-bold underline">Terms & Conditions</button>.</p></label>
-            <button onClick={handleWithdraw} disabled={isSubmitting} className="w-full bg-accent text-onbrand py-3.5 rounded-xl font-bold text-[15px] shadow-sm active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-2">{isSubmitting ? <Loader2 className="animate-spin" size={18} /> : 'Request Withdrawal'}</button>
+            <button onClick={handleWithdraw} disabled={isSubmitting} className="w-full bg-solid text-onbrand py-3.5 rounded-xl font-bold text-[15px] shadow-sm active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-2">{isSubmitting ? <Loader2 className="animate-spin" size={18} /> : 'Request Withdrawal'}</button>
           </div>
         </div>
       )}
       {modal === 'history' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Sales History</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-1 space-y-3">
@@ -281,7 +281,7 @@ export default function SellerDashboard() {
         </div>
       )}
       {modal === 'terms' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-fg/45 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-bento w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex justify-between items-center mb-4 border-b border-hairline/[0.07] pb-4"><div className="flex items-center gap-2"><ShieldCheck size={20} className="text-accent" /><h3 className="text-[18px] font-extrabold text-fg">Terms & Conditions</h3></div><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-2 text-[13px] text-muted space-y-4 leading-relaxed">
@@ -292,7 +292,7 @@ export default function SellerDashboard() {
               <p><strong>5. Limits:</strong> New sellers can upload max 3 products. After your first sale, you can upload up to 10 products.</p>
               <p><strong>6. File Expiration:</strong> To save server costs, archived files may be permanently purged after 1 year.</p>
             </div>
-            <div className="pt-4 border-t border-hairline/[0.07] mt-4"><button onClick={() => setModal(null)} className="w-full bg-accent text-onbrand py-3 rounded-xl font-bold text-[15px] active:scale-95 transition">I Understand</button></div>
+            <div className="pt-4 border-t border-hairline/[0.07] mt-4"><button onClick={() => setModal(null)} className="w-full bg-solid text-onbrand py-3 rounded-xl font-bold text-[15px] active:scale-95 transition">I Understand</button></div>
           </div>
         </div>
       )}

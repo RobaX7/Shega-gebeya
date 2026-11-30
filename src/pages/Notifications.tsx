@@ -113,7 +113,7 @@ export default function Notifications() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start gap-2">
                     <p className="flex-1 text-[14px] font-semibold leading-snug text-fg">{n.title}</p>
-                    {!n.read && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+                    {!n.read && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-solid" />}
                   </div>
                   {n.body && (
                     <p className="mt-0.5 whitespace-pre-wrap text-[12.5px] leading-relaxed text-muted">{n.body}</p>

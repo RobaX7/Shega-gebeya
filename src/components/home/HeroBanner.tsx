@@ -82,7 +82,7 @@ export default function HeroBanner() {
               aria-current={i === index}
               className={cn(
                 'pointer-events-auto h-1.5 rounded-full transition-all duration-300',
-                i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60'
+                i === index ? 'w-5 bg-onink' : 'w-1.5 bg-onink/60'
               )}
             />
           ))}

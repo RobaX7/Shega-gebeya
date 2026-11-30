@@ -5,11 +5,11 @@ type Variant = 'accent' | 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  accent: 'bg-accent text-onbrand shadow-float',
-  primary: 'bg-fg text-canvas',
+  accent: 'bg-solid text-onbrand shadow-float',
+  primary: 'bg-inkcard text-onink',
   secondary: 'bg-surface2 text-fg',
   ghost: 'bg-transparent text-fg',
-  danger: 'bg-danger text-canvas'
+  danger: 'bg-danger-solid text-onink'
 };
 
 const SIZES: Record<Size, string> = {

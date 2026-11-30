@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 export default function TermsOfService() {
   const nav = useNavigate();
   return (
-    <div className="min-h-screen bg-surface pb-24">
+    <div className="min-h-screen bg-surface nav-space">
       <Header desktopOnly />
       <header className="sticky top-0 bg-surface/95 backdrop-blur z-20 px-4 py-3 flex items-center gap-3 border-b border-hairline/[0.07]">
         <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface2 flex items-center justify-center">

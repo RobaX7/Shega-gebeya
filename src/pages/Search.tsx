@@ -313,7 +313,7 @@ export default function Search() {
             title="Something went wrong"
             body="We could not reach the shop. Check your connection and search again."
             action={
-              <button onClick={() => setQ(q)} className="press h-12 rounded-full bg-accent px-6 text-[14px] font-semibold text-onbrand">
+              <button onClick={() => setQ(q)} className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
                 Retry
               </button>
             }

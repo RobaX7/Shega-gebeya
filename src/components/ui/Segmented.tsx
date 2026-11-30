@@ -28,7 +28,7 @@ export default function Segmented<T extends string>({
               aria-pressed={active}
               className={cn(
                 'press h-9 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-colors duration-200',
-                active ? 'bg-surface text-fg shadow-soft' : 'text-muted'
+                active ? 'bg-raised text-fg shadow-soft' : 'text-muted'
               )}
             >
               {item.label}

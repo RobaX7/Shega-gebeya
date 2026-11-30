@@ -102,7 +102,7 @@ export default function VersionGate({ children }: { children: ReactNode }) {
     return (
       <div className="fixed inset-0 z-[999] bg-canvas text-fg flex flex-col safe-top safe-bottom">
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center">
-          <div className="w-20 h-20 rounded-3xl bg-accent flex items-center justify-center shadow-float">
+          <div className="w-20 h-20 rounded-3xl bg-solid flex items-center justify-center shadow-float">
             <ArrowUpCircle size={38} className="text-onbrand" strokeWidth={2} />
           </div>
 
@@ -127,7 +127,7 @@ export default function VersionGate({ children }: { children: ReactNode }) {
 
           <button
             onClick={openUpdate}
-            className="mt-8 w-full max-w-[300px] h-14 rounded-2xl bg-accent text-onbrand font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-float"
+            className="mt-8 w-full max-w-[300px] h-14 rounded-2xl bg-solid text-onbrand font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-float"
           >
             <Download size={18} />
             Update now
@@ -150,7 +150,7 @@ export default function VersionGate({ children }: { children: ReactNode }) {
     return (
       <>
         <div className="fixed top-0 left-0 right-0 z-[100] safe-top px-3 pt-3">
-          <div className="mx-auto max-w-md bg-accent text-onbrand rounded-2xl shadow-float p-3 flex items-center gap-3">
+          <div className="mx-auto max-w-md bg-solid text-onbrand rounded-2xl shadow-float p-3 flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-onbrand/15 backdrop-blur flex items-center justify-center shrink-0">
               <Sparkles size={18} />
             </div>
