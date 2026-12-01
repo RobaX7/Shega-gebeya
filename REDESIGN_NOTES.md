@@ -624,3 +624,189 @@ contained artwork and tinted bed.
 * Not verified: real catalogue data (no Supabase project here — `https://demo.supabase.co`),
   so Search/Favorites/Library show empty states, and the Library row and Checkout/Orders
   thumbs were verified by class + token, not by pixels.
+
+---
+
+## 9. Calm-product pass — fewer icons, one colour per role, text first
+
+Goal: the app should read like a product team made it, not a generator. Green is the only
+action colour, orange is only a discount badge, everything else is ink / two greys / surface.
+The logo, the brand green, the orange accent and the home banner artwork were not touched.
+
+### 9.1 Global rules
+
+* **Icons.** Decorative icons removed from info tiles (`ui/InfoTile` now renders label + value
+  only, the `icon` prop is accepted and ignored), filter chips on Home, status pills, category
+  chips, the trust strip, Profile stat tiles, Profile menu rows (rows now use one monochrome
+  ink icon instead of a tinted circle), and the Deals list (no three-dot button). Icons remain
+  on navigation, actions (heart, share, search, camera, mic, back, send, plus), category
+  circles and menu rows art. One set only: Lucide, stroke 1.8–2.2.
+* **Colour.** `categoryTint()` now returns a single neutral treatment (green at 10% + green
+  glyph) instead of eight rotating pastels, so every category circle looks the same. The
+  Wallet chip in the header is `bg-accent/10` + green icon + ink text; the bell lost its grey
+  circle. No block uses blue / cream / purple / pink / tan any more in the screens touched.
+* **Eyebrows.** `PageTitle` no longer renders an eyebrow and `SectionHead` no longer renders a
+  caption, so "ACCOUNT", "BROWSE", "LIBRARY", "FRESH IN THE SHOP", "8 ITEMS",
+  "ALL CONVERSATIONS" and every `uppercase tracking-*` label are gone. Callers may still pass
+  `eyebrow`/`caption`; they are ignored rather than breaking. Titles are now single-colour
+  30px / 600, left aligned. The only two-tone title left is the Home greeting.
+* **Header wash.** `.page-glow` is a 120px gradient that ends in pure transparency (7% green,
+  5% in dark) with no rectangular edge; the fake radial "wallpaper" behind the Deals inbox and
+  the chat thread was deleted.
+* **Radius + shadow.** `.card` is a 20px panel with a 1px hairline (6% light / 8% dark) and no
+  shadow. `rounded-bento` (28px) is gone from the app (admin untouched), `rounded-tile` stays
+  at 20px, inputs use 14px, buttons and chips stay pills. `shadow-soft` was dropped from all
+  cards; `shadow-float` remains only on the floating nav / CTA surfaces.
+* **Spacing.** One 20px screen gutter (`px-5`) across Home, Browse, Search, Library, Profile,
+  Deals, Checkout, Orders, Product detail. Carousels express that gutter as *padding* with
+  `scroll-padding-left: 20px` and `snap-proximity`, so the first card lines up with the section
+  title and the last card keeps 20px of air.
+* **Nav.** `.nav-glass` is 92% opaque + `blur(24px)` (solid fallback), so nothing reads through
+  it. `.nav-space` still reserves nav height + safe area on every scroll page. Product detail
+  and the chat thread hide the nav (already in `HIDE_NAV_ON`).
+
+### 9.2 Avatar
+
+* `components/ui/Avatar.tsx` paints initials immediately on `bg-accent/10` (ink-green letters)
+  and fades the photo in over 300ms only after it decodes. A missing or broken URL simply never
+  reveals the image — no broken-image glyph, no layout shift.
+* The resolved URL now lives in **one** place: `AuthContext` resolves `profile.avatar_url`
+  once (http URLs pass through, R2 keys are signed once), caches the result in
+  `localStorage["shega_avatar_cache"]` keyed by the object key, and exposes `avatarUrl`. Header
+  and Profile read it from the context; the avatar no longer needs a page-specific fetch.
+* Upload now resizes to a 256×256 square WebP in the browser, names the object
+  `avatar-<contenthash>.webp` and uploads with the matching content type. A versioned filename
+  means the URL can be cached forever and never has to change between logins.
+* **Still server-side (not changeable from the app repo):** the R2 bucket needs a public
+  custom-domain origin (or public bucket URL) instead of presigned GETs, plus
+  `Cache-Control: public, max-age=31536000, immutable` and a CORS policy that allows `GET`
+  from the app origin. The `r2-download` / `r2-upload` edge functions own that; the client
+  already does the right thing once the object URL is stable. A separate 128px thumbnail in a
+  new `avatar_thumb_url` column would be the next step for list rows — there is no such column
+  today, so lists use the single 256px object.
+
+### 9.3 Product cards (`components/ProductCard.tsx`)
+
+* The **Buy now button is gone from every card**; the whole tile is a link to the product page
+  (the heart stops propagation). The card shows image, title, seller line, price — nothing else.
+* Square artwork back on `object-contain` over the neutral `.img-bed` (`surface-2` in both
+  themes), so nothing is cropped and there is no letterbox band in a tinted colour.
+* Title 14px/500 two-line clamp, seller line 11px grey, price row pushed to the bottom with
+  `mt-auto` so every price in a row aligns. Current price 19px/700 green with small `ETB` and
+  cents; the old price sits on the same baseline, 11.5px, grey, line-through, wrapping only if
+  it must.
+* Discount stays an orange pill top-left, "Sold out" a neutral pill top-left, the heart a white
+  glass circle top-right (red when saved), the card a 20px hairline panel with the image
+  flush to the top (no card-in-card).
+* Rail cards are 130px on phones (~2.3 visible with the next one peeking), 150px on `sm`,
+  196px on desktop. `SkeletonCard` matches the new silhouette.
+
+### 9.4 Home
+
+* Greeting gets `pt-6` (clear of the header) and stays the one allowed two-tone light title —
+  except the weight is now 600 for legibility; the phrase is unchanged.
+* Search row is a 44px hairline field (kept camera + mic, both actions), category shortcuts are
+  text chips with no icons, banner is 160px tall so the first rail is reachable without
+  scrolling, category circles are neutral, the trust strip is four plain text chips.
+* "Deal of the day" is one 20px hairline row with the orange percentage badge; the
+  "Independent seller marketplace" and "Have something to sell?" eyebrows are gone.
+
+### 9.5 Browse + the icon bug
+
+* Root cause of the wrong icons was `assignCategoryIcons`: it matched keywords and then handed
+  any leftover category a **random glyph from a rotating pool**, so Education could get
+  cutlery and Productivity a music note. `lib/categoryIcons.ts` was rewritten: an exact
+  name/slug table first (Design → pen tool, Design & Video → video, Education → graduation cap,
+  Courses → play circle, Data → bar chart, Software → code, AI → sparkle, Books → book,
+  Social Media Boosting/Marketing → trending-up/megaphone, VPN → shield, Productivity → check
+  square, Tools → wrench, Research → magnifier, Documents → file text, Services → handshake,
+  Memberships → crown, Business → briefcase, Finance → wallet, Entertainment → film,
+  Lifestyle → heart, Health & Fitness → activity, Media → image, Art → palette), then ordered
+  keyword rules, then a neutral **tag** icon for anything unknown. Nothing is index-based, so
+  the same category has the same glyph on Browse and on Home.
+* All circles use the same treatment (green 10% fill, green icon, no border) at 64px; the
+  screen title is simply "Browse".
+* **Duplicate categories to review in the database (not deleted):** `Design`,
+  `Design & Video`, `Education` and `Productivity & Education` overlap, as do
+  `Services` / `Business` and `Social Media Boosting` / `Marketing`. They should be merged in
+  `categories` when the content team is ready.
+
+### 9.6 Product detail
+
+* Hero is capped at `min(34vh, 300px)`, centred, `object-contain`, radius 24px, and the image
+  is `h-full w-full` inside an overflow-hidden box — the right-edge clipping is gone.
+* The tint behind the hero is now 10% of the extracted colour (4% mid, fading to canvas). The
+  extractor already rejects dark/dull photos, and when it returns nothing the `.pdp-wash`
+  class is not applied at all, so those products sit on the plain page background.
+* Seller line above the title, title 22px/600 clamped to two lines, category + type below in
+  small grey. Info tiles are text-only bordered tiles. Bottom bar: 52px heart button (outline,
+  red fill only when saved) + solid green "Buy now · price" pill, both inside the 20px gutter,
+  with a gradient + blur behind and safe-area + 12px offset. Description still renders
+  `whitespace-pre-wrap` so emoji are plain text with no layout shift.
+
+### 9.7 Library
+
+* Every purchase is one hairline card: 56px radius-14 thumbnail (`object-cover`, neutral bed,
+  category-icon placeholder when the file is missing/broken), one-line ellipsised title, then
+  date and "Paid: ETB …" in grey.
+* Status is a single small text pill — Processing (grey + spinner), Ready (green), Seller
+  removed file (amber) with its deadline as grey text underneath, Refunded (grey). The blue,
+  cream, tan and green status boxes are gone.
+* Actions: at most one solid green pill ("Get file" / "See details") plus plain green text
+  links Order · Rate · Support on one row. No coloured action blocks.
+
+### 9.8 Profile
+
+* Title is "You"; the two-tone "@robel" line is now a small `@username` under the name in the
+  card, with "Claim username" as a plain green link. Avatar uses the shared component with its
+  camera badge; the default shopping-bag image is gone with it. Wallet card untouched.
+* Stat tiles are text-only; menu rows are monochrome ink icons + label + chevron with hairline
+  dividers; appearance sits in the Settings section at the bottom.
+
+### 9.9 Deals + chat thread
+
+* Inbox: "Deals" 30px/600 with a small grey line, a 36px search field (12px radius, grey fill,
+  no border/shadow), an iOS segmented control (white thumb on a grey track) instead of a green
+  block, and a compose icon beside the title (the old floating compose action is gone).
+* Rows now sit directly on the page background — no card container, no shadow — with a 52px
+  avatar (initials/green tint, people glyph for groups, megaphone for channels), 16px/600 name,
+  two-line grey message, small grey time and a green unread count, and a hairline divider that
+  starts 72px in (after the avatar). The three-dot menu was replaced with swipe actions
+  (left → Mute / Delete, right → Pin / Read) plus long-press for the full menu.
+* Thread: no coloured header and no wallpaper — the top bar is the page background with blur,
+  back chevron left, 28px avatar + name centred, info icon right. Bubbles are 18px with a 5px
+  tail corner on the last bubble of a run, green for sent / `surface-2` grey for received,
+  max 75% wide, 8px between runs and 2px inside a run, with small centred day pills. The
+  composer is a pill field with a `+` on the left and a round green send arrow that only
+  appears when there is text. Escrow/offer card is a hairline 20px card above the composer.
+* The escrow card is still rendered between the message list and the composer (it is pinned so
+  it cannot scroll away or overlap), not duplicated per message. Making it a real inline
+  message would need a `deal` message type in `messages`; noted as a follow-up.
+* Keyboard: `@capacitor/keyboard` is **not** a dependency in this project, so no plugin was
+  added. The thread uses `100dvh` + safe-area padding, which the Android webview resizes
+  correctly; if the native plugin is added later, its `resize` mode should be set to `body`.
+
+### 9.10 Dark mode
+
+Everything above uses tokens only. A search for `#hex` outside the admin tool finds only
+Google's brand colours inside the sign-in SVG (third-party mark, not theme). The two deliberate
+whites are the glass heart on artwork and the banner pagination dots, which sit on images in
+both themes. Page `#0B0F0D`, cards `#141A17`, hairline `rgba(255,255,255,.08)`, green `#2FBF71`
+for text and `#1F9D57` for solid buttons all come from the existing tokens.
+
+### 9.11 Verification
+
+* `./node_modules/.bin/tsc --noEmit` → exit 0; `./node_modules/.bin/vite build` → exit 0
+  (same pre-existing >500 kB chunk warning). Built after each group of changes; the project is
+  never left broken.
+* The temporary `/qa-visual` card harness was used and then deleted; `grep -rn "qa-visual"`
+  over `src` is clean and `src/App.tsx` is back to its shipped routes.
+* **Not verified visually in this run.** The dev server starts and serves, but this chat's
+  cloud browser is gated ("Sign-in required / this page requires an authorized link") for both
+  the `*.agent37.app` and `*.freebuff.site` preview origins, and the VM has no Chromium and no
+  sudo to install its system libraries, so no 360/430 light/dark screenshots could be taken.
+  The layout rules above were applied from the tokens and class-level review only. Screens that
+  need real data (Home carousels, Search results, Favorites, Library rows, Product detail,
+  Checkout, Deals rows, chat thread) still need a pass on a device or a signed-in preview.
+  Older card screenshots (`artifacts/card-v3-*`) predate this pass and no longer represent the
+  card.

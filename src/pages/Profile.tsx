@@ -18,7 +18,7 @@ import { birr, cn } from '@/lib/utils';
 const HIDE_KEY = 'shega_balance_hidden';
 
 export default function Profile() {
-  const { profile, signOut, isAdmin, user, refreshProfile } = useAuth();
+  const { profile, signOut, isAdmin, user, refreshProfile, avatarUrl: userAvatar } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
   const { choice, setTheme } = useTheme();
@@ -28,7 +28,6 @@ export default function Profile() {
   });
   const [hidden, setHidden] = useState(false);
 
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -52,31 +51,61 @@ export default function Profile() {
     })();
   }, [user]);
 
-  useEffect(() => {
-    if (profile?.avatar_url && !profile.avatar_url.startsWith('http')) {
-      supabase.functions.invoke('r2-download', { body: { fileKey: profile.avatar_url } })
-        .then(({ data }) => { if (data?.downloadUrl) setAvatarUrl(data.downloadUrl); });
-    } else if (profile?.avatar_url) {
-      setAvatarUrl(profile.avatar_url);
-    } else {
-      setAvatarUrl(null);
+  /**
+   * Resize to a 256px square WebP before upload. The stored object is small and
+   * content-addressed (avatar-<hash>.webp), so a CDN can cache it forever and
+   * every screen can use the same URL instead of signing a new one.
+   */
+  const prepareAvatar = async (file: File): Promise<{ blob: Blob; ext: string }> => {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { blob: file, ext: (file.name.split('.').pop() || 'jpg') };
+      const side = Math.min(bitmap.width, bitmap.height);
+      ctx.drawImage(
+        bitmap,
+        (bitmap.width - side) / 2,
+        (bitmap.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        size,
+        size
+      );
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86));
+      return blob ? { blob, ext: 'webp' } : { blob: file, ext: 'jpg' };
+    } catch {
+      return { blob: file, ext: (file.name.split('.').pop() || 'jpg') };
     }
-  }, [profile?.avatar_url]);
+  };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1024 * 1024) return push('Image is too large. Max size is 1MB.', 'error');
+    if (file.size > 5 * 1024 * 1024) return push('Image is too large. Max size is 5MB.', 'error');
     setUploadingAvatar(true);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user?.id}/avatar-${Date.now()}.${fileExt}`;
+      const { blob, ext } = await prepareAvatar(file);
+      // Content hash: same picture → same filename → same cacheable URL.
+      let hash = 2166136261;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      for (let i = 0; i < bytes.length; i += 97) {
+        hash ^= bytes[i];
+        hash = Math.imul(hash, 16777619);
+      }
+      const fileName = `${user?.id}/avatar-${(hash >>> 0).toString(36)}.${ext}`;
+      const contentType = ext === 'webp' ? 'image/webp' : blob.type || 'image/jpeg';
       const { data: r2Data, error: r2Error } = await supabase.functions.invoke('r2-upload', {
-        body: { fileName, contentType: file.type }
+        body: { fileName, contentType }
       });
       if (r2Error || !r2Data?.uploadUrl) throw new Error('Failed to get upload URL');
       const uploadRes = await fetch(r2Data.uploadUrl, {
-        method: 'PUT', body: file, headers: { 'Content-Type': file.type }
+        method: 'PUT', body: blob, headers: { 'Content-Type': contentType }
       });
       if (!uploadRes.ok) throw new Error('Failed to upload to R2');
       const { error: dbError } = await supabase.from('profiles').update({ avatar_url: r2Data.fileKey }).eq('id', user?.id);
@@ -138,9 +167,9 @@ export default function Profile() {
     <Screen>
       <Header />
       <div className="page-glow" aria-hidden />
-      <PageTitle eyebrow="Account" title="Your space" muted={profile?.username ? `@${profile.username}` : 'Profile & settings'} className="relative lg:pt-6" />
+      <PageTitle title="You" className="relative pt-4 lg:pt-6" />
 
-      <div className="relative px-4 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
+      <div className="relative px-5 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
         <div>
           {/* Identity */}
           <div className="card flex items-center gap-3.5 p-4">
@@ -151,7 +180,7 @@ export default function Profile() {
                 className="press block rounded-full"
                 aria-label="Change profile photo"
               >
-                <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={64} ring />
+                <Avatar src={userAvatar} name={profile?.full_name} email={profile?.email} size={64} ring />
               </button>
               <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-solid text-onbrand ring-2 ring-surface">
                 {uploadingAvatar ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
@@ -163,17 +192,14 @@ export default function Profile() {
               <p className="truncate text-[17px] font-semibold tracking-tight text-fg">
                 {profile?.full_name || 'Shega user'}
               </p>
-              <p className="truncate text-[12.5px] text-muted">{profile?.email}</p>
               {profile?.username ? (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[11.5px] font-semibold text-accent">
-                  <AtSign size={11} /> {profile.username}
-                </span>
+                <p className="mt-0.5 truncate text-[12.5px] text-muted">@{profile.username}</p>
               ) : (
                 <button
                   onClick={() => setShowUsernameModal(true)}
-                  className="press mt-1 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-[11.5px] font-semibold text-fg"
+                  className="press mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent"
                 >
-                  <AtSign size={11} /> Claim username
+                  Claim username
                 </button>
               )}
             </div>
@@ -189,7 +215,7 @@ export default function Profile() {
 
           {/* Wallet — the brand moment. Green gradient, white type, two pills. */}
           <div
-            className="relative mt-2.5 overflow-hidden rounded-bento p-4 text-onbrand shadow-lift"
+            className="relative mt-2.5 overflow-hidden rounded-[20px] p-4 text-onbrand shadow-lift"
             style={{ background: 'linear-gradient(135deg, rgb(var(--brand)) 0%, rgb(var(--brand-2)) 100%)' }}
           >
             <WalletIcon
@@ -235,18 +261,15 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* Stats — wallet is not repeated here. */}
+          {/* Stats — text only, no icons. */}
           <div className="mt-2.5 grid grid-cols-3 gap-2.5">
             {[
-              { label: 'Orders', value: stats.orders, to: '/orders', icon: Receipt },
-              { label: 'Saved', value: stats.favs, to: '/favorites', icon: Heart },
-              { label: 'Reviews', value: stats.reviews, to: '/my-products', icon: MessageSquare }
+              { label: 'Orders', value: stats.orders, to: '/orders' },
+              { label: 'Saved', value: stats.favs, to: '/favorites' },
+              { label: 'Reviews', value: stats.reviews, to: '/my-products' }
             ].map((s) => (
-              <Link key={s.label} to={s.to} className="press rounded-tile bg-surface p-3 shadow-soft">
-                <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
-                  <s.icon size={11} className="text-accent" />
-                  {s.label}
-                </span>
+              <Link key={s.label} to={s.to} className="press rounded-[20px] border border-hairline/[0.06] bg-surface px-3 py-3">
+                <span className="block text-[11px] font-medium text-muted">{s.label}</span>
                 <p className="tnum mt-1 text-[19px] font-semibold tracking-tight text-fg">{s.value ?? '—'}</p>
               </Link>
             ))}
@@ -263,9 +286,7 @@ export default function Profile() {
                   i !== rows.length - 1 && 'border-b border-hairline/[0.07]'
                 )}
               >
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-accent/10 text-accent">
-                  <r.icon size={16} />
-                </span>
+                <r.icon size={18} className="shrink-0 text-fg" />
                 <span className="flex-1 text-[14.5px] font-medium tracking-tight text-fg">{r.label}</span>
                 <ChevronRight size={16} className="text-faint" />
               </Link>
@@ -316,13 +337,13 @@ export default function Profile() {
 
           <div className="card mt-2.5 overflow-hidden p-0">
             <Link to="/about" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-muted"><Info size={16} /></span>
+              <Info size={18} className="shrink-0 text-fg" />
               <span className="flex-1 text-[14.5px] font-medium text-fg">About Shega</span>
               <ChevronRight size={16} className="text-faint" />
             </Link>
             {isAdmin && (
               <Link to="/admin" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-accent"><Shield size={16} /></span>
+                <Shield size={18} className="shrink-0 text-fg" />
                 <span className="flex-1 text-[14.5px] font-medium text-fg">Admin dashboard</span>
                 <ChevronRight size={16} className="text-faint" />
               </Link>
@@ -331,7 +352,7 @@ export default function Profile() {
               onClick={async () => { await signOut(); nav('/login', { replace: true }); }}
               className="press flex w-full items-center gap-3 px-4 py-3.5 text-left text-danger"
             >
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-danger/10"><LogOut size={16} /></span>
+              <LogOut size={18} className="shrink-0" />
               <span className="flex-1 text-[14.5px] font-medium">Log out</span>
             </button>
           </div>

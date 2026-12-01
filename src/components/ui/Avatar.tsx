@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { initials, cn } from '@/lib/utils';
 
 /**
- * Avatar with a guaranteed fallback.
+ * The one avatar in the app.
  *
- * A broken or missing image URL must never render the browser's broken-image
- * icon: we fall back to the person's initials on a tinted token background,
- * which reads correctly in both themes.
+ * Initials paint immediately on a soft green circle; the photo layers on top
+ * and fades in once it has actually decoded, so a slow R2 URL never shows an
+ * empty hole. A broken or empty URL simply never reveals the image.
  */
 export default function Avatar({
   src,
@@ -23,10 +23,14 @@ export default function Avatar({
   className?: string;
   ring?: boolean;
 }) {
+  const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
 
-  // A new URL deserves a fresh attempt.
-  useEffect(() => { setBroken(false); }, [src]);
+  // A new URL deserves a fresh attempt (and starts hidden again).
+  useEffect(() => {
+    setLoaded(false);
+    setBroken(false);
+  }, [src]);
 
   const showImage = !!src && !broken;
   const label = initials(name, email) || '?';
@@ -34,29 +38,32 @@ export default function Avatar({
   return (
     <span
       className={cn(
-        'relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-accent/12 text-accent',
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-accent/10 text-accent',
         ring && 'ring-1 ring-inset ring-hairline/10',
         className
       )}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      {showImage ? (
+      <span
+        className="font-semibold leading-none tracking-tight"
+        style={{ fontSize: Math.max(10, Math.round(size * 0.36)) }}
+      >
+        {label}
+      </span>
+      {showImage && (
         <img
           src={src as string}
           alt=""
-          loading="lazy"
           decoding="async"
+          fetchPriority="high"
+          onLoad={() => setLoaded(true)}
           onError={() => setBroken(true)}
-          className="h-full w-full object-cover"
+          className={cn(
+            'absolute inset-0 h-full w-full object-cover transition-opacity duration-300',
+            loaded ? 'opacity-100' : 'opacity-0'
+          )}
         />
-      ) : (
-        <span
-          className="font-semibold leading-none tracking-tight"
-          style={{ fontSize: Math.max(10, Math.round(size * 0.36)) }}
-        >
-          {label}
-        </span>
       )}
     </span>
   );

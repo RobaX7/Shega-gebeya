@@ -173,7 +173,7 @@ export default function Login() {
             type="button"
             onClick={loginWithGoogle}
             disabled={loading}
-            className="press flex h-14 w-full items-center justify-center gap-3 rounded-full bg-surface text-[14.5px] font-semibold text-fg shadow-soft disabled:opacity-50"
+            className="press flex h-14 w-full items-center justify-center gap-3 rounded-full bg-surface text-[14.5px] font-semibold text-fg disabled:opacity-50"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
               <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />

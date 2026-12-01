@@ -3,10 +3,9 @@ import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
 /**
- * The brand banner carousel — the original "Shop Smarter. Live Better."
- * artwork, restyled into the new system: 28px radius, soft shadow, no heavy
- * block behind it, pagination as small pills. Native scroll-snap gives the
- * swipe for free; a timer advances it while nobody is touching it.
+ * The brand banner carousel — the original artwork, unchanged. Only the frame
+ * is restyled: a 160px band with a 20px radius, no shadow, no coloured block
+ * behind it, so the first product cards are visible without scrolling.
  */
 const SLIDES = [
   { src: '/hero-1-shop.webp', to: '/categories', label: 'Shop smarter, live better' },
@@ -38,7 +37,7 @@ export default function HeroBanner() {
   };
 
   return (
-    <section aria-label="Featured" className="mt-4 px-4">
+    <section aria-label="Featured" className="mt-4 px-5">
       <div className="relative">
         <div
           ref={trackRef}
@@ -52,13 +51,13 @@ export default function HeroBanner() {
           onPointerUp={() => setPaused(false)}
           onPointerCancel={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-bento shadow-soft"
+          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[20px]"
         >
           {SLIDES.map((s) => (
             <Link
               key={s.src}
               to={s.to}
-              className="relative aspect-[2/1] w-full shrink-0 snap-center overflow-hidden bg-brand2"
+              className="relative h-[160px] w-full shrink-0 snap-center overflow-hidden bg-surface2"
               aria-label={s.label}
             >
               <img
@@ -82,7 +81,7 @@ export default function HeroBanner() {
               aria-current={i === index}
               className={cn(
                 'pointer-events-auto h-1.5 rounded-full transition-all duration-300',
-                i === index ? 'w-5 bg-onink' : 'w-1.5 bg-onink/60'
+                i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60'
               )}
             />
           ))}

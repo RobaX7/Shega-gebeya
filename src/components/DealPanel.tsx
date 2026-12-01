@@ -149,7 +149,7 @@ export default function DealPanel({
   if (offerOpen) {
     return (
       <div className="px-3 pt-2">
-        <div className="max-w-3xl mx-auto rounded-[24px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] shadow-lift p-3.5 sheet-in">
+        <div className="max-w-3xl mx-auto rounded-[20px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] p-3.5 sheet-in">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div className="min-w-0">
               <p className="text-[15px] font-extrabold tracking-tight text-fg">New deal offer</p>
@@ -222,7 +222,7 @@ export default function DealPanel({
   return (
     <div className="px-3 pt-2">
       <div
-        className={`max-w-3xl mx-auto rounded-[24px] bg-surface/95 backdrop-blur ring-1 p-3.5 shadow-lift sheet-in ${
+        className={`max-w-3xl mx-auto rounded-[20px] bg-surface/95 backdrop-blur ring-1 p-3.5 sheet-in ${
           disputed ? 'ring-danger/30' : 'ring-hairline/[0.07]'
         }`}
       >
@@ -245,7 +245,7 @@ export default function DealPanel({
           </div>
           <div className="text-right shrink-0">
             <p className="text-[17px] font-extrabold text-fg tabular-nums leading-none">{birr(value)}</p>
-            <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted mt-1 flex items-center justify-end gap-1">
+            <p className="text-[9.5px] font-bold text-muted mt-1 flex items-center justify-end gap-1">
               <Lock size={9} /> Escrow
             </p>
           </div>

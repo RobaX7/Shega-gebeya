@@ -16,7 +16,6 @@ import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
 import { SectionHead } from '@/components/ui/Screen';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { categoryIcon, categoryTint } from '@/lib/categoryIcons';
 import { Price } from '@/components/ui/Price';
 import { discountPct } from '@/lib/utils';
 import type { Product } from '@/lib/types';
@@ -146,13 +145,12 @@ export default function Home() {
     <Reveal key={g.key} className="mt-7" y={18}>
       <section className="anchor-header">
         <SectionHead
-          caption={`${g.products.length} item${g.products.length === 1 ? '' : 's'}`}
           title={g.name}
           action={
             g.key !== '__uncat__' ? (
               <Link
                 to={`/search?cat=${g.key}`}
-                className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-surface2 px-3.5 text-[12.5px] font-semibold text-fg"
+                className="press inline-flex h-8 shrink-0 items-center gap-1 text-[12.5px] font-semibold text-accent"
               >
                 See all <ArrowUpRight size={13} />
               </Link>
@@ -161,17 +159,15 @@ export default function Home() {
         />
 
         {g.displayMode === 'carousel' ? (
-          <div className="pr-4">
-            <HScroll>
-              {g.products.map((p) => (
-                <div key={p.id} className="w-[154px] shrink-0 lg:w-[200px]">
-                  <ProductCard product={p} />
-                </div>
-              ))}
-            </HScroll>
-          </div>
+          <HScroll>
+            {g.products.map((p) => (
+              <div key={p.id} className="w-[130px] shrink-0 snap-start sm:w-[150px] lg:w-[196px]">
+                <ProductCard product={p} />
+              </div>
+            ))}
+          </HScroll>
         ) : (
-          <div className="grid grid-cols-2 gap-3 px-4 product-grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 px-5 product-grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {g.products.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         )}
@@ -189,59 +185,49 @@ export default function Home() {
         <div className="page-glow" aria-hidden />
 
         <div className="relative">
-          {/* Greeting — sits clear of the sticky header in both themes. */}
-          <div className="px-4 pt-2">
-            <h1 className="text-[27px] font-light leading-[1.1] tracking-tighter text-fg">
+          {/* Greeting — the one place a two-tone light title is allowed. */}
+          <div className="px-5 pt-6">
+            <h1 className="text-[30px] font-semibold leading-[1.1] tracking-tight text-fg">
               {greeting()}{firstName ? `, ${firstName}` : ''}
             </h1>
-            <p className="text-[27px] font-light leading-[1.1] tracking-tighter text-muted lg:text-[21px]">
+            <p className="text-[30px] font-semibold leading-[1.1] tracking-tight text-muted lg:text-[22px]">
               Pick up where you left off
             </p>
           </div>
 
           {/* Search — in normal flow, so it can never cover a section title. */}
-          <div className="mt-3.5 px-4">
+          <div className="mt-4 px-5">
             <button
               type="button"
               onClick={() => nav('/search')}
-              className="press flex h-12 w-full items-center gap-3 rounded-full bg-surface px-4 text-left shadow-soft ring-1 ring-inset ring-hairline/[0.06]"
+              className="press flex h-11 w-full items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left"
             >
-              <Search size={18} className="shrink-0 text-accent" />
-              <span className="flex-1 truncate text-[14.5px] text-muted">Search products, brands…</span>
-              <Camera size={18} className="shrink-0 text-muted" />
-              <Mic size={18} className="shrink-0 text-muted" />
+              <Search size={17} className="shrink-0 text-faint" />
+              <span className="flex-1 truncate text-[14px] text-muted">Search products, brands…</span>
+              <Camera size={17} className="shrink-0 text-muted" />
+              <Mic size={17} className="shrink-0 text-muted" />
             </button>
           </div>
 
-          {/* Category chips — green is the active state, never black. */}
-          <div className="mt-3 px-4">
-            <div className="-mx-4 overflow-x-auto px-4 no-scrollbar">
+          {/* Category shortcuts — text chips, no icons, green active state. */}
+          <div className="mt-3">
+            <div className="-mx-5 overflow-x-auto scroll-pl-5 px-5 no-scrollbar">
               <div className="flex items-center gap-2">
                 <Link
                   to="/categories"
-                  className="press inline-flex h-9 shrink-0 items-center rounded-full bg-solid px-4 text-[13px] font-semibold text-onbrand shadow-soft"
+                  className="press inline-flex h-8 shrink-0 items-center rounded-full bg-solid px-3.5 text-[12.5px] font-semibold text-onbrand"
                 >
                   All
                 </Link>
-                {stripCats.map((c, i) => {
-                  const Icon = categoryIcon(c.name, c.key);
-                  const tint = categoryTint(c.key, i);
-                  return (
-                    <Link
-                      key={c.key}
-                      to={`/search?cat=${c.key}`}
-                      className="press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface pl-1.5 pr-3.5 text-[13px] font-medium text-fg shadow-soft ring-1 ring-inset ring-hairline/[0.05]"
-                    >
-                      <span
-                        className="grid h-6 w-6 place-items-center rounded-full"
-                        style={{ background: tint.bg, color: tint.fg }}
-                      >
-                        <Icon size={13} strokeWidth={2} />
-                      </span>
-                      {c.name}
-                    </Link>
-                  );
-                })}
+                {stripCats.map((c) => (
+                  <Link
+                    key={c.key}
+                    to={`/search?cat=${c.key}`}
+                    className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
@@ -256,26 +242,23 @@ export default function Home() {
           {!loading && newest.length > 0 && (
             <section className="anchor-header mt-6">
               <SectionHead
-                caption="Fresh in the shop"
                 title="New arrivals"
                 action={
                   <Link
                     to="/categories"
-                    className="press inline-flex h-9 items-center gap-1 rounded-full bg-surface2 px-3.5 text-[12.5px] font-semibold text-fg"
+                    className="press inline-flex h-8 items-center gap-1 text-[12.5px] font-semibold text-accent"
                   >
                     Browse <ArrowUpRight size={13} />
                   </Link>
                 }
               />
-              <div className="pr-4">
-                <HScroll>
-                  {newest.map((p) => (
-                    <div key={p.id} className="w-[154px] shrink-0 lg:w-[200px]">
-                      <ProductCard product={p} />
-                    </div>
-                  ))}
-                </HScroll>
-              </div>
+              <HScroll>
+                {newest.map((p) => (
+                  <div key={p.id} className="w-[130px] shrink-0 snap-start sm:w-[150px] lg:w-[196px]">
+                    <ProductCard product={p} />
+                  </div>
+                ))}
+              </HScroll>
             </section>
           )}
 
@@ -284,35 +267,33 @@ export default function Home() {
 
           {/* Deal of the day — one compact promo, kept from the old home */}
           {deal && (
-            <div className="mt-6 px-4">
+            <div className="mt-6 px-5">
               <Link
                 to={`/product/${deal.p.id}`}
-                className="press flex items-center gap-3 overflow-hidden rounded-bento bg-surface p-2.5 shadow-soft"
+                className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-2.5"
               >
-                <div className="img-bed grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-tile">
+                <div className="img-bed grid h-[64px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-[14px]">
                   {deal.p.thumbnail ? (
                     <img src={deal.p.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
                   ) : (
-                    <div className="grid h-full w-full place-items-center text-accent"><Sparkles size={18} /></div>
+                    <div className="grid h-full w-full place-items-center text-faint"><Sparkles size={18} /></div>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-deal">
-                    <span className="rounded-full bg-deal px-1.5 py-0.5 text-ondeal">−{deal.off}%</span>
+                  <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-deal">
+                    <span className="rounded-full bg-deal px-1.5 py-0.5 text-[10px] font-semibold text-ondeal">−{deal.off}%</span>
                     Deal of the day
                   </p>
                   <p className="mt-1 line-clamp-1 text-[14px] font-medium leading-snug text-fg">{deal.p.name}</p>
-                  <div className="mt-0.5"><Price amount={Number(deal.p.price)} size="sm" /></div>
+                  <div className="mt-1"><Price amount={Number(deal.p.price)} size="sm" /></div>
                 </div>
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
-                  <ArrowRight size={16} />
-                </span>
+                <ArrowRight size={16} className="shrink-0 text-faint" />
               </Link>
             </div>
           )}
 
           {loading ? (
-            <div className="mt-7 space-y-8 px-4">
+            <div className="mt-7 space-y-8 px-5">
               {[0, 1].map((s) => (
                 <section key={s}>
                   <div className="mb-3 space-y-2">
@@ -344,14 +325,9 @@ export default function Home() {
               {officialGroups.map((g) => renderGroup(g))}
 
               {sellerGroups.length > 0 && (
-                <div className="mx-4 mt-9 flex items-center gap-2.5">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent">
-                    <Store size={15} />
-                  </span>
-                  <div>
-                    <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-faint">Independent</p>
-                    <p className="text-[17px] font-semibold tracking-tight text-fg">Seller marketplace</p>
-                  </div>
+                <div className="mx-5 mt-9 flex items-center gap-2.5">
+                  <Store size={17} className="shrink-0 text-accent" />
+                  <p className="text-[17px] font-semibold tracking-tight text-fg">Seller marketplace</p>
                 </div>
               )}
 
@@ -360,10 +336,9 @@ export default function Home() {
           )}
 
           {/* Start selling */}
-          <Reveal className="mt-9 px-4" y={16}>
-            <section className="overflow-hidden rounded-bento bg-surface p-5 shadow-soft">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">Open a storefront</p>
-              <h2 className="mt-1.5 text-[22px] font-light leading-tight tracking-tighter text-fg">
+          <Reveal className="mt-9 px-5" y={16}>
+            <section className="overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-5">
+              <h2 className="text-[19px] font-semibold leading-tight tracking-tight text-fg">
                 Have something to sell?
               </h2>
               <p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-relaxed text-muted">

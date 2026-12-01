@@ -2,8 +2,11 @@ import { useRef, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /**
- * Horizontal carousel. Phone: swipe, identical to before.
- * Desktop (lg+): arrow buttons (arrows=true) or click-and-drag + thin scrollbar (arrows=false).
+ * Horizontal carousel.
+ *
+ * The scroll container owns the page gutter as PADDING (never margin), so the
+ * first card lines up exactly with the section title and the last card keeps
+ * 20px of air at the end. Snap is proximity so a short flick still settles.
  */
 export default function HScroll({ children, arrows = true }: { children: ReactNode; arrows?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,11 +50,11 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
       <div
         ref={ref}
         {...dragProps}
-        className={`-mx-4 px-4 overflow-x-auto lg:mx-0 lg:px-0 lg:py-1 ${
+        className={`-mx-5 snap-x snap-proximity overflow-x-auto scroll-pl-5 px-5 lg:mx-0 lg:px-0 lg:py-1 ${
           arrows ? 'no-scrollbar' : 'no-scrollbar lg:[scrollbar-width:thin] lg:[-ms-overflow-style:auto] lg:pt-3 lg:pb-3 lg:cursor-grab'
         }`}
       >
-        <div className="flex gap-3 lg:gap-4">{children}</div>
+        <div className="flex gap-3 pr-5 lg:gap-4 lg:pr-0">{children}</div>
       </div>
       {arrows && (
         <>

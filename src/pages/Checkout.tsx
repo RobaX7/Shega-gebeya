@@ -205,10 +205,10 @@ export default function Checkout() {
     return (
       <div className="min-h-screen bg-canvas">
         <TopBar title="Checkout" onBack={() => nav(-1)} />
-        <div className="space-y-3 px-4 pt-4">
-          <Skeleton className="h-20 w-full rounded-bento" />
-          <Skeleton className="h-40 w-full rounded-bento" />
-          <Skeleton className="h-24 w-full rounded-bento" />
+        <div className="space-y-3 px-5 pt-4">
+          <Skeleton className="h-20 w-full rounded-[20px]" />
+          <Skeleton className="h-40 w-full rounded-[20px]" />
+          <Skeleton className="h-24 w-full rounded-[20px]" />
         </div>
       </div>
     );
@@ -218,7 +218,7 @@ export default function Checkout() {
     <div className="min-h-screen bg-canvas pb-[calc(108px+env(safe-area-inset-bottom))]">
       <TopBar title="Checkout" onBack={() => nav(-1)} />
 
-      <div className="px-4 lg:mx-auto lg:max-w-2xl">
+      <div className="px-5 lg:mx-auto lg:max-w-2xl">
         {/* Steps */}
         <div className="flex items-center gap-2 pt-1">
           {['Details', 'Payment', 'Delivery'].map((step, i) => (
@@ -238,7 +238,7 @@ export default function Checkout() {
 
         {/* Order summary */}
         <section className="card mt-3.5 p-3.5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Order summary</p>
+          <p className="text-[11px] font-semibold text-muted">Order summary</p>
           <div className="mt-3 space-y-2.5">
             {items.map((l) => (
               <div key={l.product_id}>
@@ -268,7 +268,7 @@ export default function Checkout() {
         {/* Delivery details */}
         {(needs.email || needs.phone || needs.telegram || needs.password || needs.nexusFields.length > 0 || needs.vendoriaFields.length > 0) && (
           <section className="card mt-3 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Delivery details</p>
+            <p className="text-[11px] font-semibold text-muted">Delivery details</p>
             <div className="mt-3 space-y-3">
               {needs.email && (
                 <Field icon={<AtSign size={14} />} label="Email">
@@ -331,13 +331,13 @@ export default function Checkout() {
 
         {/* Payment */}
         <section className="mt-3">
-          <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Payment method</p>
+          <p className="px-1 text-[11px] font-semibold text-muted">Payment method</p>
           <div className="mt-2 space-y-2">
             <button
               onClick={() => setPayMethod('wallet')}
               disabled={!canPayWallet}
               className={cn(
-                'press flex w-full items-center gap-3 rounded-bento bg-surface p-3.5 text-left shadow-soft',
+                'press flex w-full items-center gap-3 rounded-[20px] bg-surface p-3.5 text-left',
                 payMethod === 'wallet' && 'ring-2 ring-accent',
                 !canPayWallet && 'opacity-50'
               )}
@@ -359,7 +359,7 @@ export default function Checkout() {
             <button
               onClick={() => setPayMethod('telebirr')}
               className={cn(
-                'press flex w-full items-center gap-3 rounded-bento bg-surface p-3.5 text-left shadow-soft',
+                'press flex w-full items-center gap-3 rounded-[20px] bg-surface p-3.5 text-left',
                 payMethod === 'telebirr' && 'ring-2 ring-accent'
               )}
             >
@@ -406,7 +406,7 @@ export default function Checkout() {
       {/* Floating pay bar */}
       <div className="fixed inset-x-0 bottom-0 z-40">
         <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
-        <div className="glass-strong px-4 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
+        <div className="glass-strong px-5 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
           <button
             disabled={busy || !product}
             onClick={placeOrder}

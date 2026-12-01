@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Heart, Share2, Star, Loader2, MessageCircle, Link2, Zap,
-  Check, Copy, ChevronRight, PackageCheck, RotateCcw, Truck, ShieldCheck, MapPin
+  ArrowLeft, Heart, Share2,   Star, Loader2, MessageCircle, Link2, Zap,
+  Check, Copy, PackageCheck, ShieldCheck
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -91,6 +91,7 @@ export default function ProductDetails() {
   const [buyBusy, setBuyBusy] = useState(false);
   const [msgBusy, setMsgBusy] = useState(false);
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [categoryName, setCategoryName] = useState<string | null>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewLoading, setReviewLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('overview');
@@ -116,6 +117,13 @@ export default function ProductDetails() {
         setFav(!!f);
       }
       if (data?.smm_service_id && data.smm_min) setQty(Math.max(1, data.smm_min));
+
+      if (data?.category_id) {
+        const { data: cat } = await supabase.from('categories').select('name').eq('id', data.category_id).maybeSingle();
+        setCategoryName(cat?.name ?? null);
+      } else {
+        setCategoryName(null);
+      }
 
       if (data?.thumbnail && !data.thumbnail.startsWith('http')) {
         const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: data.thumbnail } });
@@ -244,7 +252,7 @@ export default function ProductDetails() {
               <Skeleton className="h-16 rounded-tile" />
               <Skeleton className="h-16 rounded-tile" />
             </div>
-            <Skeleton className="mt-4 h-28 w-full rounded-bento" />
+            <Skeleton className="mt-4 h-28 w-full rounded-[20px]" />
           </div>
         </div>
       </div>
@@ -286,7 +294,7 @@ export default function ProductDetails() {
         {/* The artwork's dominant colour, faded into the page. Dark mode caps
             it at 20% (see .pdp-wash) so the photo never sits on a bright block. */}
         <div
-          className="pdp-wash relative overflow-hidden rounded-b-[34px] lg:mt-4 lg:rounded-hero"
+          className={cn('relative overflow-hidden rounded-b-[24px] lg:mt-4 lg:rounded-[24px]', tint && 'pdp-wash')}
           style={tint ? ({ '--pdp-tint': tint } as React.CSSProperties) : undefined}
         >
           <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
@@ -303,7 +311,7 @@ export default function ProductDetails() {
             </div>
           </div>
 
-          <div className="flex gap-2.5 px-3 pb-4 pt-16">
+          <div className="flex gap-2.5 px-5 pb-4 pt-14">
             {/* Vertical thumbnail rail (only when there is more than one image) */}
             {images.length > 1 && (
               <div className="flex w-12 shrink-0 flex-col gap-2 self-center">
@@ -329,21 +337,23 @@ export default function ProductDetails() {
             )}
 
             <div className="relative flex min-w-0 flex-1 items-center justify-center">
-              <div className="flex max-h-[42vh] w-full items-center justify-center overflow-hidden rounded-[28px] bg-surface/45 ring-1 ring-inset ring-hairline/[0.06]">
+              {/* Hero: never taller than 36% of the viewport, contained and
+                  centred so nothing is clipped at the right edge. */}
+              <div className="flex h-[min(34vh,300px)] w-full items-center justify-center overflow-hidden rounded-[24px]">
                 {images[gallery] ? (
                   <img
                     src={images[gallery]}
                     alt={product.name}
-                    className="max-h-[42vh] w-full rounded-[28px] object-contain drop-shadow-xl"
+                    className="h-full w-full rounded-[24px] object-contain"
                   />
                 ) : (
-                  <div className="grid aspect-square w-full place-items-center rounded-[28px] bg-surface/60 text-[12px] text-faint">
+                  <div className="grid h-full w-full place-items-center rounded-[24px] bg-surface2 text-[12px] text-faint">
                     No image
                   </div>
                 )}
               </div>
               {off > 0 && (
-                <span className="absolute left-2 top-2 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal shadow-soft">
+                <span className="absolute left-2 top-2 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
                   −{off}%
                 </span>
               )}
@@ -363,40 +373,37 @@ export default function ProductDetails() {
         </div>
 
         {/* ---------------- Detail ---------------- */}
-        <div className="px-4 pt-4 lg:px-0">
+        <div className="px-5 pt-3 lg:px-0">
           <div className="flex items-center justify-between gap-3">
-            <p className="truncate text-[13px] font-semibold text-fg">
-              {sellerName}
-              <span className="ml-2 text-[12px] font-medium text-accent">Visit store</span>
-            </p>
+            <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
             {reviews.length > 0 ? (
               <div className="flex shrink-0 items-center gap-1">
-                <Star size={13} className="fill-warn text-warn" />
-                <span className="tnum text-[13px] font-semibold text-fg">{avgRating.toFixed(1)}</span>
-                <span className="tnum text-[12px] text-faint">({reviews.length})</span>
+                <Star size={12} className="fill-warn text-warn" />
+                <span className="tnum text-[12.5px] font-semibold text-fg">{avgRating.toFixed(1)}</span>
+                <span className="tnum text-[11.5px] text-faint">({reviews.length})</span>
               </div>
             ) : (
-              <span className="text-[12px] text-faint">No reviews yet</span>
+              <span className="text-[11.5px] text-faint">No reviews yet</span>
             )}
           </div>
 
-          <h1 className="mt-2 text-[26px] font-light leading-[1.12] tracking-tighter text-fg">
+          <h1 className="mt-1 line-clamp-2 break-words text-[22px] font-semibold leading-[1.2] tracking-tight text-fg">
             {product.name}
           </h1>
-          {mutedLine && (
-            <p className="mt-0.5 text-[16px] font-light leading-snug tracking-tight text-faint">{mutedLine}</p>
-          )}
+          <p className="mt-1 truncate text-[12px] text-muted">
+            {[categoryName, mutedLine].filter(Boolean).join(' · ')}
+          </p>
 
           {/* Price + quantity */}
-          <div className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+          <div className="mt-2.5 rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
             <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
-            <p className="mt-1.5 text-[12px] text-muted">
+            <p className="mt-1 text-[11.5px] text-muted">
               {product.stock > 0 ? (
                 <><span className="font-medium text-ok">In stock</span>{off > 0 && <> · save {off}%</>}</>
               ) : 'Out of stock'}
             </p>
 
-            <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="mt-2.5 flex items-center justify-between gap-3">
               <span className="text-[12.5px] font-medium text-muted">Quantity</span>
               <QtyStepper value={qty} onChange={setQty} min={minQty} max={maxQty} step={isSmm ? 100 : 1} />
             </div>
@@ -441,16 +448,15 @@ export default function ProductDetails() {
             </button>
           </div>
 
-          {/* Info tiles */}
+          {/* Info tiles — text only, plain bordered tiles. */}
           <div className="mt-2.5 flex gap-2">
-            <InfoTile icon={<Zap size={12} />} label="Delivery" value={isSmm ? 'Instantly' : 'Instant'} />
-            <InfoTile icon={<Truck size={12} />} label="Method" value="In-app" />
-            <InfoTile icon={<RotateCcw size={12} />} label="Support" value="24 hours" />
+            <InfoTile label="Delivery" value={isSmm ? 'Instantly' : 'Instant'} />
+            <InfoTile label="Method" value="In-app" />
+            <InfoTile label="Support" value="24 hours" />
           </div>
 
           {/* Location / account row */}
-          <div className="mt-2.5 flex items-center gap-2 rounded-tile bg-surface px-3.5 py-3 shadow-soft">
-            <MapPin size={15} className="shrink-0 text-accent" />
+          <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-hairline/[0.06] bg-surface px-3.5 py-3">
             <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
               Delivering to Ethiopia · <span className="font-medium text-fg">Shega wallet</span>
             </p>
@@ -476,14 +482,14 @@ export default function ProductDetails() {
 
           {tab === 'overview' && (
             <div className="mt-3 space-y-3">
-              <section className="rounded-bento bg-surface p-4 shadow-soft">
+              <section className="rounded-[20px] bg-surface p-4">
                 <h2 className="text-[15px] font-semibold tracking-tight text-fg">About this product</h2>
                 <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-muted">
                   {product.description || 'No description provided.'}
                 </p>
               </section>
 
-              <section className="rounded-bento bg-surface p-4 shadow-soft">
+              <section className="rounded-[20px] bg-surface p-4">
                 <div className="flex items-center gap-2.5">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent">
                     <ShieldCheck size={15} />
@@ -498,7 +504,7 @@ export default function ProductDetails() {
           )}
 
           {tab === 'specs' && (
-            <section className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+            <section className="mt-3 rounded-[20px] bg-surface p-4">
               <div className="divide-y divide-hairline/[0.07]">
                 {product.sku && <SpecRow label="SKU" value={product.sku} onCopy={copySku} copied={copied} />}
                 <SpecRow label="Type" value={isSmm ? product.smm_type || 'SMM service' : 'Digital product'} />
@@ -510,7 +516,7 @@ export default function ProductDetails() {
           )}
 
           {tab === 'reviews' && (
-            <section className="mt-3 rounded-bento bg-surface p-4 shadow-soft">
+            <section className="mt-3 rounded-[20px] bg-surface p-4">
               {reviewLoading ? (
                 <div className="space-y-3">
                   <Skeleton className="h-12 w-full rounded-tile" />
@@ -569,23 +575,22 @@ export default function ProductDetails() {
         behind them and never overlap anything.
       */}
       <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
-        <div className="pointer-events-none h-8 bg-gradient-to-t from-canvas via-canvas/80 to-transparent" />
-        <div className="nav-glass px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
-          <div className="mx-auto flex max-w-md items-center gap-2">
+        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
+        <div className="nav-glass pb-[calc(12px+env(safe-area-inset-bottom))] pt-2">
+          <div className="mx-auto flex max-w-md items-center gap-3 px-5">
             <button
               onClick={toggleFav}
               aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-              className="press inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-[14px] font-semibold text-fg shadow-soft ring-1 ring-inset ring-hairline/15"
+              className="press grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full border border-hairline/[0.1] bg-surface"
             >
-              <Heart size={18} className={fav ? 'fill-danger text-danger' : 'text-fg'} />
-              Save
+              <Heart size={21} className={fav ? 'fill-danger text-danger' : 'text-fg'} />
             </button>
             <button
               onClick={buyNow}
               disabled={product.stock <= 0 || buyBusy}
-              className="press flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-solid px-3 text-[15px] font-semibold text-onbrand shadow-float disabled:opacity-40"
+              className="press flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-solid px-4 text-[15px] font-semibold text-onbrand disabled:opacity-40"
             >
-              {buyBusy ? <Loader2 size={17} className="animate-spin" /> : <Zap size={17} />}
+              {buyBusy ? <Loader2 size={17} className="animate-spin" /> : null}
               {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
             </button>
           </div>

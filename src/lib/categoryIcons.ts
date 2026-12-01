@@ -1,162 +1,157 @@
 import {
-  Smartphone, Laptop, Headphones, Tv, Camera, Gamepad2, Shirt, ShoppingBag,
-  Sparkles, Gem, Scissors, Brush, Sofa, Utensils, Coffee, Plane, Car, Wrench,
-  BookOpen, GraduationCap, Stethoscope, Dumbbell, Baby, PawPrint, Music, Video,
-  Palette, Code2, MonitorSmartphone, Cloud, ShieldCheck, Megaphone, Send,
-  Instagram, Youtube, Share2, Gift, Ticket, CreditCard, Store, Briefcase,
-  TrendingUp, Layers, Globe, PenTool, FileText, Languages, Package, Rocket,
-  Clapperboard, Cpu, Monitor
+  PenTool, Video, GraduationCap, PlayCircle, BarChart3, Code2, Sparkles, BookOpen,
+  TrendingUp, ShieldCheck, CheckSquare, Wrench, Search, FileText, Handshake,
+  Crown, Briefcase, Wallet, Film, Heart, Activity, Megaphone, Image, Palette,
+  Tag, Utensils, Music, Layers, Store, Package, Globe, Smartphone, Shirt, Plane
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
- * One icon set (Lucide, weight 2) for every category, matched by name.
- * Each category gets its own distinct glyph: keyword match first, then a
- * deterministic allocation that never repeats inside the same screen.
+ * One icon set (Lucide) for every category, matched by NAME or SLUG.
+ * Never by list index: a category must keep the same glyph everywhere, and
+ * an unknown category gets the neutral tag, not a random icon.
  */
-const RULES: Array<[RegExp, LucideIcon]> = [
-  // Social / platforms — checked before the generic "media" rules below.
-  [/tiktok|tik tok/i, Clapperboard],
-  [/telegram/i, Send],
-  [/instagram/i, Instagram],
-  [/youtube|you tube/i, Youtube],
-  [/facebook|meta\b/i, Share2],
-  [/twitter|\bx\b|social/i, Megaphone],
-  [/\bai\b|artificial intelligence|chatgpt|gpt|copilot/i, Cpu],
-  // Software & digital
-  [/software|license|windows|office|antivirus|app\b|application/i, Code2],
-  [/template|theme|ui kit|web ?site|landing/i, Layers],
-  [/hosting|domain|server|vps|cloud/i, Cloud],
-  [/vpn|security|protect/i, ShieldCheck],
-  [/course|class|tutorial|learn|training/i, GraduationCap],
-  [/ebook|e-book|book|novel|pdf/i, BookOpen],
-  [/design|graphic|logo|photo ?shop|editing/i, Palette],
-  [/writing|copy|content|blog/i, PenTool],
-  [/translat|language/i, Languages],
-  [/document|resume|cv\b/i, FileText],
-  [/boost|follower|smm|marketing|ads?\b/i, TrendingUp],
-  [/subscription|streaming|netflix|spotify/i, Tv],
-  // Devices
-  [/\belectronic|gadget|device|appliance/i, Monitor],
-  [/phone|mobile|smartphone|iphone|android|\bsim\b/i, Smartphone],
-  [/laptop|computer|macbook|pc\b|desktop/i, Laptop],
-  [/headphone|earbud|audio|speaker|sound/i, Headphones],
-  [/tv\b|television|screen|monitor/i, MonitorSmartphone],
-  [/camera|lens|photograph/i, Camera],
-  [/game|gaming|console|playstation|xbox|steam/i, Gamepad2],
-  [/watch|wearable/i, Gem],
-  // Fashion & home
-  [/fashion|clothing|cloth|dress|shirt|wear|abaya|habesha/i, Shirt],
-  [/shoe|sneaker|bag|accessor|jewel|gold/i, ShoppingBag],
-  [/beauty|cosmetic|skin|makeup|perfume/i, Sparkles],
-  [/hair|salon|barber|scissor/i, Scissors],
-  [/art|craft|paint|handmade/i, Brush],
-  [/home|furniture|decor|kitchen|sofa|interior/i, Sofa],
-  [/food|restaurant|meal|grocery|snack/i, Utensils],
-  [/drink|coffee|tea|juice|beverage/i, Coffee],
-  [/travel|tour|trip|hotel|ticket to/i, Plane],
-  [/\bcar\b|\bcars\b|vehicle|motorbike|\btyre|spare part/i, Car],
-  [/tool|hardware|repair|construction/i, Wrench],
-  [/health|medical|pharma|clinic|doctor/i, Stethoscope],
-  [/fitness|gym|sport|workout/i, Dumbbell],
-  [/baby|kid|child|toy/i, Baby],
-  [/pet|animal|dog|cat\b/i, PawPrint],
-  [/music|instrument|song|audio file/i, Music],
-  [/video|film|movie|animation/i, Video],
-  [/gift|voucher|card\b/i, Gift],
-  [/event|concert|ticket/i, Ticket],
-  [/finance|bank|money|payment|wallet|loan/i, CreditCard],
-  [/service|repair|install|maintenance/i, Wrench],
-  [/business|agency|consult/i, Briefcase],
-  [/\bjob\b|career|freelance|hire/i, Rocket],
-  [/store|shop|market/i, Store],
-  [/education|school|university/i, GraduationCap],
-  [/digital|download|file|account/i, Package],
-  [/global|international|import/i, Globe]
-];
 
-const FALLBACK: LucideIcon[] = [
-  Package, Layers, Sparkles, Gift, Store, Globe, Rocket, Briefcase,
-  TrendingUp, Palette, Music, Video, ShoppingBag, Cloud, Camera, BookOpen,
-  Utensils, Plane, Wrench, Ticket
-];
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-const hash = (s: string) => {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
+/** Exact (normalised) names and slugs. Checked before any keyword rule. */
+const EXACT: Record<string, LucideIcon> = {
+  design: PenTool,
+  'design and video': Video,
+  'design video': Video,
+  video: Video,
+  education: GraduationCap,
+  'education and learning': GraduationCap,
+  courses: PlayCircle,
+  course: PlayCircle,
+  'online courses': PlayCircle,
+  data: BarChart3,
+  'data and analytics': BarChart3,
+  analytics: BarChart3,
+  software: Code2,
+  'software and apps': Code2,
+  ai: Sparkles,
+  'ai tools': Sparkles,
+  'artificial intelligence': Sparkles,
+  books: BookOpen,
+  book: BookOpen,
+  ebooks: BookOpen,
+  'social media boosting': TrendingUp,
+  'social media': Megaphone,
+  boosting: TrendingUp,
+  smm: TrendingUp,
+  marketing: Megaphone,
+  vpn: ShieldCheck,
+  'vpn and security': ShieldCheck,
+  productivity: CheckSquare,
+  'productivity and education': CheckSquare,
+  tools: Wrench,
+  research: Search,
+  documents: FileText,
+  services: Handshake,
+  memberships: Crown,
+  membership: Crown,
+  business: Briefcase,
+  finance: Wallet,
+  'finance and banking': Wallet,
+  entertainment: Film,
+  lifestyle: Heart,
+  'health and fitness': Activity,
+  health: Activity,
+  fitness: Activity,
+  media: Image,
+  art: Palette,
+  'art and craft': Palette,
+  accounts: Smartphone,
+  fashion: Shirt,
+  travel: Plane,
+  'food and drinks': Utensils,
+  music: Music,
+  templates: Layers,
+  packages: Package
 };
 
-/** Keyword icon for a category, or null when nothing matches. */
+/** Ordered keyword rules for names that are not in EXACT. Specific first. */
+const RULES: Array<[RegExp, LucideIcon]> = [
+  [/graduation|education|school|university|academy|learn/i, GraduationCap],
+  [/course|class|tutorial|training|lesson/i, PlayCircle],
+  [/\bai\b|artificial intelligence|chatgpt|\bgpt\b|prompt/i, Sparkles],
+  [/data|analytic|dashboard|statistic|spreadsheet/i, BarChart3],
+  [/code|software|developer|programming|script|plugin/i, Code2],
+  [/vpn|security|protect|password/i, ShieldCheck],
+  [/boost|follower|smm|social/i, TrendingUp],
+  [/market|ads?\b|advertis|campaign/i, Megaphone],
+  [/productiv|task|planner|notion|organis/i, CheckSquare],
+  [/design|graphic|logo|brand|figma|canva/i, PenTool],
+  [/video|film|movie|animation|youtube|tiktok/i, Video],
+  [/photo|image|stock|picture/i, Image],
+  [/paint|art\b|craft|illustrat/i, Palette],
+  [/document|resume|\bcv\b|pdf|template/i, FileText],
+  [/research|search|lookup/i, Search],
+  [/book|ebook|novel|reading/i, BookOpen],
+  [/member|vip|premium|subscri|crown/i, Crown],
+  [/handshake|service|agency|freelanc|consult|hire/i, Handshake],
+  [/business|company|office|enterprise/i, Briefcase],
+  [/finance|bank|money|payment|wallet|loan|crypto/i, Wallet],
+  [/entertain|stream|netflix|spotify|game/i, Film],
+  [/health|fitness|gym|sport|medical/i, Activity],
+  [/life|beauty|skin|home|decor/i, Heart],
+  [/tool|hardware|repair|wrench/i, Wrench],
+  [/store|shop|marketplace/i, Store],
+  [/phone|mobile|android|iphone|sim\b/i, Smartphone],
+  [/fashion|clothing|cloth|wear|shirt/i, Shirt],
+  [/travel|tour|hotel|flight/i, Plane],
+  [/food|restaurant|grocery|drink|coffee/i, Utensils],
+  [/music|audio|sound|song/i, Music],
+  [/global|international|import|world/i, Globe]
+];
+
 export function matchCategoryIcon(name: string): LucideIcon | null {
+  const key = normalize(name);
+  if (!key) return null;
+  if (EXACT[key]) return EXACT[key];
   for (const [re, Icon] of RULES) if (re.test(name)) return Icon;
   return null;
 }
 
+/** The single icon for a category. Unknown categories get the neutral tag. */
+export function categoryIcon(name: string, id = ''): LucideIcon {
+  return matchCategoryIcon(name) ?? matchCategoryIcon(id) ?? Tag;
+}
+
 /**
- * Icon per category id, guaranteed unique across the given list
- * (as long as the list is no longer than the icon pool).
+ * Icon per category id. Kept for the Browse screen; it is now a pure lookup,
+ * so two similarly named categories may share a glyph instead of one of them
+ * silently receiving an unrelated icon.
  */
 export function assignCategoryIcons(
   cats: Array<{ id: string; name: string }>
 ): Record<string, LucideIcon> {
-  const used = new Set<LucideIcon>();
   const out: Record<string, LucideIcon> = {};
-
-  for (const c of cats) {
-    const matched = matchCategoryIcon(c.name);
-    if (matched && !used.has(matched)) {
-      out[c.id] = matched;
-      used.add(matched);
-    }
-  }
-
-  for (const c of cats) {
-    if (out[c.id]) continue;
-    const start = hash(c.id || c.name) % FALLBACK.length;
-    let icon = FALLBACK[start];
-    for (let step = 0; step < FALLBACK.length && used.has(icon); step++) {
-      icon = FALLBACK[(start + step + 1) % FALLBACK.length];
-    }
-    out[c.id] = icon;
-    used.add(icon);
-  }
-
+  for (const c of cats) out[c.id] = categoryIcon(c.name, c.id);
   return out;
 }
 
-/* ----------------------------------------------------------------
-   Pastel tints. Each category gets one soft, low-saturation circle.
-   Colours are CSS-variable triplets defined in index.css, so the same
-   tint is legible in light and dark without hardcoding a hex here.
-   ---------------------------------------------------------------- */
-const TINT_NAMES = ['green', 'amber', 'blue', 'rose', 'violet', 'teal', 'orange', 'indigo'] as const;
-
+/* ------------------------------------------------------------------
+   One neutral treatment for every category circle: soft green tint
+   fill, green icon, no border. Never a rainbow of pastels.
+   ------------------------------------------------------------------ */
 export interface CategoryTint {
-  /** tinted circle background */
   bg: string;
-  /** icon / accent colour on that circle */
   fg: string;
-  /** very soft wash for larger surfaces */
   wash: string;
 }
 
-/** Stable tint for a category. Pass the list index to guarantee neighbouring variety. */
-export function categoryTint(key: string, index?: number): CategoryTint {
-  const slot = typeof index === 'number'
-    ? ((index % TINT_NAMES.length) + TINT_NAMES.length) % TINT_NAMES.length
-    : hash(key) % TINT_NAMES.length;
-  const v = `var(--tint-${TINT_NAMES[slot]})`;
+export function categoryTint(_key?: string, _index?: number): CategoryTint {
   return {
-    bg: `rgb(${v} / var(--cat-tint-alpha, 0.16))`,
-    fg: `rgb(${v})`,
-    wash: `rgb(${v} / 0.08)`
+    bg: 'rgb(var(--brand) / 0.1)',
+    fg: 'rgb(var(--brand))',
+    wash: 'rgb(var(--brand) / 0.06)'
   };
-}
-
-/** The single icon for a category outside of a list context. */
-export function categoryIcon(name: string, id = ''): LucideIcon {
-  const matched = matchCategoryIcon(name);
-  if (matched) return matched;
-  return FALLBACK[hash(id || name) % FALLBACK.length];
 }

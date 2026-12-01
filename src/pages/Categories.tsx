@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
-import { assignCategoryIcons, categoryTint } from '@/lib/categoryIcons';
+import { assignCategoryIcons } from '@/lib/categoryIcons';
 import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import type { Category } from '@/lib/types';
@@ -32,24 +32,24 @@ export default function Categories() {
 
   useEffect(() => { load(); }, []);
 
-  // One consistent Lucide glyph per category, never repeated on this screen.
+  // One glyph per category, resolved by name/slug — never by list position.
   const icons = useMemo(
     () => assignCategoryIcons(cats.map((c) => ({ id: c.id, name: c.name }))),
     [cats]
   );
 
   return (
-    <Screen>
+    <Screen navSpace>
       <Header />
       <div className="page-glow" aria-hidden />
-      <PageTitle eyebrow="Browse" title="Everything" muted="in one place" className="relative lg:pt-6" />
+      <PageTitle title="Browse" className="relative pt-4 lg:pt-6" />
 
-      <div className="relative px-4 pt-4">
+      <div className="relative px-5 pt-5">
         {loading ? (
-          <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
+          <div className="grid grid-cols-4 gap-x-3 gap-y-6 sm:grid-cols-5 lg:grid-cols-6">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="flex flex-col items-center gap-2">
-                <Skeleton className="h-[70px] w-[70px] rounded-full" />
+                <Skeleton className="h-16 w-16 rounded-full" />
                 <Skeleton className="h-2.5 w-12" />
               </div>
             ))}
@@ -73,17 +73,13 @@ export default function Categories() {
             body="The shop is being set up. Check back soon."
           />
         ) : (
-          <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-6">
-            {cats.map((c, i) => {
+          <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-5 lg:grid-cols-6">
+            {cats.map((c) => {
               const Icon = icons[c.id] ?? LayoutGrid;
-              const tint = categoryTint(c.id, i);
               return (
                 <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
-                  <span
-                    className="grid h-[68px] w-[68px] place-items-center rounded-full ring-1 ring-inset ring-hairline/[0.05]"
-                    style={{ background: tint.bg, color: tint.fg }}
-                  >
-                    <Icon size={25} strokeWidth={1.8} />
+                  <span className="grid h-16 w-16 place-items-center rounded-full bg-accent/10 text-accent">
+                    <Icon size={24} strokeWidth={1.8} />
                   </span>
                   <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
                 </Link>

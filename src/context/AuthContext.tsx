@@ -32,12 +32,40 @@ interface AuthState {
   profile: Profile | null;
   loading: boolean;
   isAdmin: boolean;
+  /** Resolved, displayable avatar URL for the signed-in user (see below). */
+  avatarUrl: string | null;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
+const AVATAR_CACHE_KEY = 'shega_avatar_cache';
+
+/**
+ * Avatar URLs live on R2 as either a key or a public https URL, while the rest
+ * of the profile is on Supabase. Resolving that key needs a signed download
+ * every time, so we resolve it ONCE per profile and remember it locally: no
+ * screen has to fetch the avatar for itself.
+ */
+function readAvatarCache(key: string): string | null {
+  try {
+    const raw = localStorage.getItem(AVATAR_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed[key] ?? null;
+  } catch { return null; }
+}
+
+function writeAvatarCache(key: string, url: string) {
+  try {
+    const raw = localStorage.getItem(AVATAR_CACHE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    parsed[key] = url;
+    localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(parsed));
+  } catch { /* private mode — the in-memory value still works */ }
+}
+
 const Ctx = createContext<AuthState>({
-  session: null, user: null, profile: null, loading: true, isAdmin: false,
+  session: null, user: null, profile: null, loading: true, isAdmin: false, avatarUrl: null,
   refreshProfile: async () => {}, signOut: async () => {}
 });
 export const useAuth = () => useContext(Ctx);
@@ -46,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const channelRef = useRef<any>(null);
 
   const loadProfile = useCallback(async (uid: string) => {
@@ -150,6 +179,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile, subscribeToProfile]);
 
+  // Preload the avatar once, at login or app start, and publish it globally.
+  useEffect(() => {
+    const key = profile?.avatar_url;
+    if (!key) { setAvatarUrl(null); return; }
+    if (/^https?:\/\//i.test(key)) { setAvatarUrl(key); return; }
+
+    const cached = readAvatarCache(key);
+    if (cached) { setAvatarUrl(cached); return; }
+
+    let alive = true;
+    supabase.functions
+      .invoke('r2-download', { body: { fileKey: key } })
+      .then(({ data }) => {
+        const url = (data?.downloadUrl as string) || null;
+        if (!alive || !url) return;
+        writeAvatarCache(key, url);
+        setAvatarUrl(url);
+      })
+      .catch(() => { /* the initials fallback already covers this */ });
+    return () => { alive = false; };
+  }, [profile?.avatar_url]);
+
   const refreshProfile = useCallback(async () => {
     if (session?.user) await loadProfile(session.user.id);
   }, [session, loadProfile]);
@@ -171,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile: MOCK_PROFILE,
         loading: false,
         isAdmin: true,
+        avatarUrl: null,
         refreshProfile: async () => {},
         signOut: async () => {}
       }
@@ -180,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         isAdmin: profile?.role === 'admin',
+        avatarUrl,
         refreshProfile,
         signOut
       };

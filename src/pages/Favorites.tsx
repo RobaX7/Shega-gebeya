@@ -33,7 +33,7 @@ export default function Favorites() {
       <Header />
       <PageTitle eyebrow="Saved" title="Your favourites" muted={`${items.length || 0} saved`} className="lg:pt-6" />
 
-      <div className="px-4 pt-4">
+      <div className="px-5 pt-4">
         {loading ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}

@@ -82,7 +82,7 @@ export default function Notifications() {
 
       <PageTitle title="Updates" muted="and announcements" className="pt-1" />
 
-      <div className="px-4 pt-4 lg:mx-auto lg:max-w-2xl">
+      <div className="px-5 pt-4 lg:mx-auto lg:max-w-2xl">
         {loading ? (
           <div className="space-y-2">
             <SkeletonRow />

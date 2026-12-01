@@ -150,7 +150,7 @@ export default function SellerDashboard() {
       </div>
 
       <div className="px-5 pt-6 max-w-lg mx-auto">
-        <div className="bg-solid rounded-bento p-6 shadow-lift relative overflow-hidden mb-6">
+        <div className="bg-solid rounded-[20px] p-6 shadow-lift relative overflow-hidden mb-6">
           <div className="absolute top-0 right-0 p-4 opacity-10"><TrendingUp size={100} /></div>
           <p className="text-[13px] font-semibold text-onbrand/80 mb-1">Available Balance</p>
           <h2 className="text-[36px] font-extrabold text-onbrand tracking-tight mb-6">{birr(stats.balance)}</h2>
@@ -251,7 +251,7 @@ export default function SellerDashboard() {
       {/* Modals (Withdraw, History, Terms) remain exactly the same */}
       {modal === 'withdraw' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
-          <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl">
+          <div className="bg-surface rounded-[20px] w-full max-w-sm p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Withdraw Funds</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="bg-accent/10 p-4 rounded-xl text-center mb-5"><p className="text-[12px] font-semibold text-accent mb-1">Available Balance</p><p className="text-[24px] font-extrabold text-accent">{birr(stats.balance)}</p></div>
             <label className="block text-[13px] font-bold text-fg mb-2">Amount (ETB)</label>
@@ -267,7 +267,7 @@ export default function SellerDashboard() {
       )}
       {modal === 'history' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
-          <div className="bg-surface rounded-bento w-full max-w-sm p-6 shadow-2xl flex flex-col max-h-[80vh]">
+          <div className="bg-surface rounded-[20px] w-full max-w-sm p-6 shadow-2xl flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Sales History</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-1 space-y-3">
               {recentSales.length === 0 ? <p className="text-center text-muted text-[13px] py-10">No sales yet.</p> : recentSales.map((sale) => (
@@ -282,7 +282,7 @@ export default function SellerDashboard() {
       )}
       {modal === 'terms' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
-          <div className="bg-surface rounded-bento w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[85vh]">
+          <div className="bg-surface rounded-[20px] w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex justify-between items-center mb-4 border-b border-hairline/[0.07] pb-4"><div className="flex items-center gap-2"><ShieldCheck size={20} className="text-accent" /><h3 className="text-[18px] font-extrabold text-fg">Terms & Conditions</h3></div><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-2 text-[13px] text-muted space-y-4 leading-relaxed">
               <p><strong>1. Platform Fees:</strong> Shega Gebeya charges a flat 10% commission on every sale. The remaining 90% is credited to your seller balance.</p>

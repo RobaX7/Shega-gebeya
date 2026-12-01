@@ -28,7 +28,7 @@ function readHidden(): boolean {
 export default function Header({
   showSearch = false, desktopOnly = false
 }: { showSearch?: boolean; desktopOnly?: boolean }) {
-  const { profile, user } = useAuth();
+  const { profile, user, avatarUrl } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
   const [hidden, setHidden] = useState<boolean>(readHidden);
@@ -86,7 +86,7 @@ export default function Header({
         desktopOnly && 'hidden lg:block'
       )}
     >
-      <div className="flex h-14 items-center gap-2.5 px-4 lg:h-16 lg:px-6">
+      <div className="flex h-14 items-center gap-2.5 px-5 lg:h-16 lg:px-6">
         <Link to="/" className="press flex shrink-0 items-center gap-2" aria-label="Shega Gebeya home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
           <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-onink ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
@@ -158,18 +158,16 @@ export default function Header({
                   setHidden(next);
                 }}
                 aria-label={hidden ? 'Show wallet balance' : 'Hide wallet balance'}
-                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-surface2 pl-1 pr-3 text-[12px] font-semibold text-fg shadow-soft"
+                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent/10 pl-2 pr-3 text-[12px] font-semibold text-fg"
               >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-solid text-onbrand">
-                  <Wallet size={13} strokeWidth={2.4} />
-                </span>
+                <Wallet size={14} className="text-accent" strokeWidth={2.2} />
                 <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
                 <span className="hidden text-[10px] font-medium text-muted min-[390px]:inline">ETB</span>
               </button>
 
               <button
                 onClick={() => nav('/notifications')}
-                className="press relative grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg"
+                className="press relative grid h-9 w-9 place-items-center rounded-full text-fg"
                 aria-label="Notifications"
               >
                 <Bell size={17} />
@@ -180,7 +178,7 @@ export default function Header({
 
               <button onClick={() => nav('/profile')} aria-label="Profile" className="press shrink-0 rounded-full">
                 <Avatar
-                  src={profile?.avatar_url}
+                  src={avatarUrl}
                   name={profile?.full_name}
                   email={profile?.email}
                   size={36}

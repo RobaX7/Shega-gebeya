@@ -76,7 +76,7 @@ export default function BecomeSeller() {
         
         {/* Header Graphic */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-20 h-20 bg-solid rounded-bento flex items-center justify-center shadow-float mb-4">
+          <div className="w-20 h-20 bg-solid rounded-[20px] flex items-center justify-center shadow-float mb-4">
             <Store size={36} className="text-onbrand" />
           </div>
           <h2 className="text-[24px] font-extrabold text-fg mb-2">Sell on Shega Gebeya</h2>
@@ -87,7 +87,7 @@ export default function BecomeSeller() {
 
         {/* State: Pending */}
         {appStatus === 'pending' && (
-          <div className="bg-surface rounded-bento p-8 shadow-sm border border-hairline/[0.07] text-center">
+          <div className="bg-surface rounded-[20px] p-8 shadow-sm border border-hairline/[0.07] text-center">
             <div className="w-16 h-16 bg-warn/[var(--status-tint)] rounded-full flex items-center justify-center mx-auto mb-4">
               <Clock size={28} className="text-warn" />
             </div>
@@ -98,7 +98,7 @@ export default function BecomeSeller() {
 
         {/* State: Rejected */}
         {appStatus === 'rejected' && (
-          <div className="bg-danger/[var(--status-tint)] rounded-bento p-6 ring-1 ring-danger/[var(--status-ring)] mb-6 text-center">
+          <div className="bg-danger/[var(--status-tint)] rounded-[20px] p-6 ring-1 ring-danger/[var(--status-ring)] mb-6 text-center">
             <h3 className="text-[16px] font-bold text-danger mb-1">Application Rejected</h3>
             <p className="text-[13px] text-danger">Unfortunately, your application was not approved at this time.</p>
           </div>
@@ -106,7 +106,7 @@ export default function BecomeSeller() {
 
         {/* State: Approved */}
         {appStatus === 'approved' && (
-          <div className="bg-accent/10 rounded-bento p-8 shadow-sm border border-accent/20 text-center">
+          <div className="bg-accent/10 rounded-[20px] p-8 shadow-sm border border-accent/20 text-center">
             <div className="w-16 h-16 bg-surface rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
               <CheckCircle size={32} className="text-accent" />
             </div>
@@ -120,7 +120,7 @@ export default function BecomeSeller() {
 
         {/* State: None or Rejected (Show Form) */}
         {(appStatus === 'none' || appStatus === 'rejected') && (
-          <form onSubmit={handleSubmit} className="bg-surface rounded-bento p-6 shadow-sm border border-hairline/[0.07] space-y-4">
+          <form onSubmit={handleSubmit} className="bg-surface rounded-[20px] p-6 shadow-sm border border-hairline/[0.07] space-y-4">
             
             <div>
               <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Full Name</label>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, Check, CheckCheck, Paperclip, Smile, MoreVertical,
+  ChevronLeft, Send, Loader2, Check, CheckCheck, Plus, Smile, Info,
   BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -299,80 +299,54 @@ export default function ChatRoom() {
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg"
       style={{ height: '100dvh' }}
     >
-      {/* wallpaper */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage:
-            'radial-gradient(70% 45% at 8% 0%, rgb(var(--brand) / 0.13), transparent 62%),' +
-            'radial-gradient(60% 40% at 100% 100%, rgb(var(--brand) / 0.10), transparent 60%),' +
-            'radial-gradient(45% 30% at 100% 0%, rgb(var(--brand) / 0.06), transparent 60%)',
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.35]"
-        style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, rgb(var(--line) / 0.10) 1px, transparent 0)',
-          backgroundSize: '26px 26px',
-          maskImage: 'linear-gradient(to bottom, transparent, black 35%, black 65%, transparent)',
-          WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 35%, black 65%, transparent)',
-        }}
-      />
-
-      {/* HEADER */}
-      <header className="relative shrink-0 bg-surface/80 backdrop-blur-2xl border-b border-hairline/[0.07] shadow-soft safe-top">
-        <div className="flex items-center gap-1 px-1.5 py-2">
+      {/* HEADER — page background, blur, no coloured bar. */}
+      <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
+        <div className="relative flex items-center justify-center px-1.5 py-2">
           <button
             onClick={() => nav('/deals')}
             aria-label="Back"
-            className="w-9 h-10 rounded-full flex items-center justify-center text-fg active:scale-95 active:bg-surface2 transition"
+            className="press absolute left-1 grid h-10 w-10 place-items-center rounded-full text-fg"
           >
             <ChevronLeft size={25} strokeWidth={2.2} />
           </button>
 
           <button
             onClick={() => isRoom && setMembersOpen(true)}
-            className="flex flex-1 min-w-0 items-center gap-2.5 text-left"
+            className="flex max-w-[68%] min-w-0 flex-col items-center"
           >
             <div className="relative shrink-0">
               {avatarUrl ? (
-                <Avatar src={avatarUrl} name={otherUser?.name} size={40} ring />
+                <Avatar src={avatarUrl} name={otherUser?.name} size={28} />
               ) : isRoom ? (
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-solid text-onbrand ring-[1.5px] ring-surface">
-                  {isChannel ? <MegaphoneIcon /> : <Users size={18} />}
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-accent/10 text-accent">
+                  {isChannel ? <MegaphoneIcon /> : <Users size={15} />}
                 </span>
               ) : (
-                <Avatar name={otherUser?.name} size={40} ring />
+                <Avatar name={otherUser?.name} size={28} />
               )}
               {isChannel && (
-                <span className="absolute -right-0.5 -bottom-0.5 w-4 h-4 rounded-full bg-surface flex items-center justify-center shadow-sm">
-                  <Lock size={8} className="text-muted" strokeWidth={2.6} />
+                <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-surface">
+                  <Lock size={7} className="text-muted" strokeWidth={2.6} />
                 </span>
               )}
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1">
-                <p className="font-extrabold text-[15.5px] tracking-tight text-fg truncate">{title}</p>
-                {otherVerified && (
-                  <BadgeCheck size={16} className="text-accent shrink-0" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
-                )}
-              </div>
-              <p className="text-[11.5px] font-semibold text-faint truncate">
-                {subtitle}
-                {isChannel && canPost && <span className="text-faint"> · you can post</span>}
-              </p>
+            <div className="mt-0.5 flex max-w-full items-center gap-1">
+              <p className="min-w-0 truncate text-[13.5px] font-semibold tracking-tight text-fg">{title}</p>
+              {otherVerified && (
+                <BadgeCheck size={13} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+              )}
             </div>
           </button>
 
           <button
             onClick={() => { setMenuOpen((v) => !v); setAttachOpen(false); setEmojiOpen(false); }}
             aria-label="Chat options"
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95 ${
-              menuOpen ? 'bg-accent/12 text-accent' : 'text-fg active:bg-surface2'
+            className={`press absolute right-1 grid h-10 w-10 place-items-center rounded-full ${
+              menuOpen ? 'text-accent' : 'text-fg'
             }`}
           >
-            <MoreVertical size={19} />
+            <Info size={19} />
           </button>
         </div>
       </header>
@@ -388,7 +362,7 @@ export default function ChatRoom() {
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-8">
-            <div className="w-20 h-20 rounded-bento bg-surface/80 backdrop-blur shadow-lift flex items-center justify-center mb-5 ring-1 ring-hairline/10">
+            <div className="w-20 h-20 rounded-[20px] bg-surface/80 backdrop-blur shadow-lift flex items-center justify-center mb-5 ring-1 ring-hairline/10">
               {isRoom ? <Users size={26} className="text-accent" /> : <Sparkles size={26} className="text-accent" />}
             </div>
             <p className="text-[16px] font-extrabold tracking-tight text-fg">
@@ -411,7 +385,7 @@ export default function ChatRoom() {
               const showSender = isRoom && !isMe && firstInRun;
 
               return (
-                <div key={msg.id} className={firstInRun ? 'mt-2.5' : 'mt-[3px]'}>
+                <div key={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
                       <span className="px-3 py-1 rounded-full bg-surface/70 backdrop-blur-md text-[11px] font-bold text-muted ring-1 ring-hairline/[0.06] shadow-sm">
@@ -432,15 +406,11 @@ export default function ChatRoom() {
                     )}
 
                     <div
-                      className={`max-w-[80%] px-3.5 py-2 text-[14.5px] leading-[1.45] transition shadow-soft ${
-                        isMe
-                          ? 'bg-solid text-onbrand'
-                          : 'bg-surface text-fg ring-1 ring-hairline/[0.07]'
-                      } ${
-                        isMe
-                          ? `rounded-[19px] rounded-br-[7px] ${firstInRun ? '' : 'rounded-tr-[7px]'}`
-                          : `rounded-[19px] rounded-bl-[7px] ${firstInRun ? '' : 'rounded-tl-[7px]'}`
-                      } ${msg.pending ? 'opacity-70' : ''}`}
+                      className={`max-w-[75%] rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
+                        isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
+                      } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
+                        msg.pending ? 'opacity-70' : ''
+                      }`}
                     >
                       {showSender && (
                         <p className="text-[11.5px] font-bold text-accent mb-0.5">
@@ -479,7 +449,7 @@ export default function ChatRoom() {
       <div className="relative shrink-0">{activeDealPanel}</div>
 
       {/* COMPOSER */}
-      <div className="relative shrink-0 bg-surface/85 backdrop-blur-2xl border-t border-hairline/[0.07] px-2.5 pt-2 pb-2 safe-bottom">
+      <div className="safe-bottom relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 pb-2 backdrop-blur-2xl">
         {!canPost ? (
           <p className="text-center text-[12px] font-semibold text-faint py-2.5 flex items-center justify-center gap-1.5">
             <Lock size={12} /> Only admins can post in this channel
@@ -493,7 +463,7 @@ export default function ChatRoom() {
                 attachOpen ? 'bg-accent/12 text-accent' : 'text-muted active:bg-surface2'
               }`}
             >
-              <Paperclip size={20} strokeWidth={1.9} />
+              <Plus size={22} strokeWidth={2} />
             </button>
 
             <div className="flex-1 min-w-0 relative">
@@ -518,14 +488,15 @@ export default function ChatRoom() {
               </button>
             </div>
 
-            <button
-              onClick={() => sendMessage()}
-              disabled={!text.trim()}
-              aria-label="Send"
-              className="w-11 h-11 rounded-full flex items-center justify-center text-onbrand bg-solid shadow-float disabled:opacity-35 disabled:shadow-none active:scale-95 transition shrink-0"
-            >
-              {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={2.2} className="-ml-0.5" />}
-            </button>
+            {text.trim() && (
+              <button
+                onClick={() => sendMessage()}
+                aria-label="Send"
+                className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand"
+              >
+                {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={2.2} className="-ml-0.5" />}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -538,7 +509,7 @@ export default function ChatRoom() {
             className="absolute right-2 w-[248px] rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in"
             style={{ top: 'calc(env(safe-area-inset-top) + 58px)' }}
           >
-            <p className="px-3 pt-1.5 pb-2 text-[10.5px] font-bold uppercase tracking-wider text-faint truncate">
+            <p className="px-3 pt-1.5 pb-2 text-[12px] font-medium text-muted truncate">
               {title}
             </p>
             {isRoom && (
@@ -612,7 +583,7 @@ export default function ChatRoom() {
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setEmojiOpen(false)} />
           <div
-            className="absolute left-2 right-2 sm:left-auto sm:w-[340px] rounded-bento bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-2.5 sheet-in"
+            className="absolute left-2 right-2 sm:left-auto sm:w-[340px] rounded-[20px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-2.5 sheet-in"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
             <div className="grid grid-cols-8 gap-0.5">

@@ -104,9 +104,9 @@ export default function OrderDetails() {
         right={order ? <StatusBadge status={order.status} isDigital={isDigitalOrder} /> : null}
       />
 
-      <div className="px-4 pt-4 max-w-lg mx-auto space-y-3">
+      <div className="px-5 pt-4 max-w-lg mx-auto space-y-3">
         {order && (
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-faint">
+          <p className="text-[11px] font-medium text-faint">
             Order #{order.id.slice(0, 8).toUpperCase()}
           </p>
         )}
@@ -152,7 +152,7 @@ export default function OrderDetails() {
             )}
 
             {/* Items Card */}
-            <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+            <div className="bg-surface rounded-[20px] p-5 shadow-sm border border-hairline/[0.07]">
               <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
                 <Package size={16} className="text-accent" /> Items Purchased
               </h3>
@@ -184,7 +184,7 @@ export default function OrderDetails() {
                         <button
                           onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing)}
                           disabled={downloading === it.product_id}
-                          className="w-full h-11 rounded-xl bg-solid text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 shadow-soft active:scale-95 transition"
+                          className="w-full h-11 rounded-xl bg-solid text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition"
                         >
                           {downloading === it.product_id ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                           {product?.disable_sharing && product.file_url.toLowerCase().endsWith('.pdf') ? 'Read Securely' : 'Download File'}
@@ -207,7 +207,7 @@ export default function OrderDetails() {
 
             {/* Delivery Info Card */}
             {(order.contact_email || order.contact_phone || order.contact_telegram || order.contact_account_id) && (
-              <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+              <div className="bg-surface rounded-[20px] p-5 shadow-sm border border-hairline/[0.07]">
                 <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
                   <Mail size={16} className="text-accent" /> Delivery Information
                 </h3>
@@ -222,13 +222,13 @@ export default function OrderDetails() {
 
             {/* Payment Info Card */}
             {order.payment_txn_id && (
-              <div className="bg-surface rounded-bento p-5 shadow-sm border border-hairline/[0.07]">
+              <div className="bg-surface rounded-[20px] p-5 shadow-sm border border-hairline/[0.07]">
                 <h3 className="text-[14px] font-extrabold text-fg mb-4 flex items-center gap-2">
                   <Wallet size={16} className="text-accent" /> Payment Details
                 </h3>
                 <div className="bg-surface2 rounded-xl p-3 flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-bold text-muted uppercase tracking-wide">Transaction ID</p>
+                    <p className="text-[10px] font-bold text-muted tracking-wide">Transaction ID</p>
                     <code className="text-[12px] font-mono text-fg mt-1 block break-all">{order.payment_txn_id}</code>
                   </div>
                   <button onClick={() => copy(order.payment_txn_id)} className="w-8 h-8 rounded-lg bg-surface shadow-sm flex items-center justify-center text-muted shrink-0 active:scale-95 transition">
@@ -239,9 +239,9 @@ export default function OrderDetails() {
             )}
 
             {/* Total Summary */}
-            <div className="bg-inkcard rounded-bento p-5 flex items-center justify-between shadow-lg">
+            <div className="bg-inkcard rounded-[20px] p-5 flex items-center justify-between shadow-lg">
               <div>
-                <p className="text-[12px] font-semibold text-onink/70 uppercase tracking-wide">Total Paid</p>
+                <p className="text-[12px] font-semibold text-onink/70 tracking-wide">Total Paid</p>
                 <p className="text-[11px] text-onink/50 mt-0.5">Includes all taxes</p>
               </div>
               <p className="text-[24px] font-light tracking-tight text-onink">{birr(order.total)}</p>
@@ -253,7 +253,7 @@ export default function OrderDetails() {
       {/* Refund Modal */}
       {refundItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
-          <div className="bg-surface rounded-bento p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="bg-surface rounded-[20px] p-6 w-full max-w-sm shadow-2xl animate-in zoom-in-95 duration-200">
             <h3 className="font-extrabold text-[18px] text-fg mb-1">Request Refund</h3>
             <p className="text-[12px] text-muted mb-4">Why are you requesting a refund for <strong>{refundItem.product_name}</strong>?</p>
             
@@ -291,7 +291,7 @@ function StatusBadge({ status, isDigital }: { status: string, isDigital: boolean
   }
 
   return (
-    <span className={`text-[11px] font-extrabold uppercase tracking-wide px-3 py-1.5 rounded-full shadow-sm ${map[displayStatus] ?? 'bg-surface2 text-muted'}`}>
+    <span className={`text-[11px] font-extrabold px-3 py-1.5 rounded-full shadow-sm ${map[displayStatus] ?? 'bg-surface2 text-muted'}`}>
       {displayLabel}
     </span>
   );
@@ -303,7 +303,7 @@ function InfoRow({ icon, label, value, onCopy }: { icon: React.ReactNode; label:
       <div className="flex items-center gap-3 min-w-0">
         <span className="text-faint shrink-0">{icon}</span>
         <div className="min-w-0">
-          <p className="text-[10px] font-bold text-muted uppercase tracking-wide">{label}</p>
+          <p className="text-[10px] font-bold text-muted tracking-wide">{label}</p>
           <p className="text-[13px] font-semibold text-fg truncate mt-0.5">{value}</p>
         </div>
       </div>

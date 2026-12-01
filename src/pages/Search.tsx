@@ -203,7 +203,7 @@ export default function Search() {
     <Screen>
       {/* Sticky search chrome */}
       <div className="pt-safe glass-strong sticky top-0 z-30 shadow-[0_1px_0_rgb(var(--line)/0.06)]">
-        <div className="flex items-center gap-2 px-3 py-2">
+        <div className="flex items-center gap-2 px-5 py-2">
           <button
             onClick={() => (catId ? exitCategory() : nav(-1))}
             aria-label="Back"
@@ -239,7 +239,7 @@ export default function Search() {
 
         {/* Category shortcut chips */}
         {!catId && topCats.length > 0 && (
-          <div className="overflow-x-auto px-3 pb-2.5 no-scrollbar">
+          <div className="overflow-x-auto px-5 pb-2.5 no-scrollbar">
             <div className="flex items-center gap-2">
               {topCats.slice(0, 14).map((c) => (
                 <button
@@ -257,7 +257,7 @@ export default function Search() {
 
       <OfflineBanner />
 
-      <div className="px-4 pt-3">
+      <div className="px-5 pt-3">
         {catId && !q && (
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -269,14 +269,14 @@ export default function Search() {
                 <button
                   onClick={() => setView('grid')}
                   aria-label="Grid view"
-                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'grid' ? 'bg-surface text-fg shadow-soft' : 'text-muted')}
+                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'grid' ? 'bg-surface text-fg' : 'text-muted')}
                 >
                   <LayoutGrid size={13} />
                 </button>
                 <button
                   onClick={() => setView('list')}
                   aria-label="List view"
-                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'list' ? 'bg-surface text-fg shadow-soft' : 'text-muted')}
+                  className={cn('press grid h-7 w-7 place-items-center rounded-full', view === 'list' ? 'bg-surface text-fg' : 'text-muted')}
                 >
                   <Rows3 size={13} />
                 </button>

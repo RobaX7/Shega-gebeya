@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * Bento info tile: tiny icon + label on top, value underneath.
- * Used for delivery / returns / rating / stock style facts.
+ * Info tile: a plain bordered tile with a small grey label and a bold value.
+ * Text only — no decorative icons.
  */
 export default function InfoTile({
-  icon, label, value, tone = 'neutral', className, onClick
+  label, value, tone = 'neutral', className, onClick
 }: {
+  /** Accepted for compatibility; decorative icons are not rendered. */
   icon?: ReactNode;
   label: string;
   value: string;
@@ -27,15 +28,12 @@ export default function InfoTile({
     <Tag
       onClick={onClick}
       className={cn(
-        'min-w-0 flex-1 rounded-tile bg-surface2 px-3 py-2.5 text-left',
+        'min-w-0 flex-1 rounded-tile border border-hairline/[0.08] px-3 py-2.5 text-left',
         onClick && 'press',
         className
       )}
     >
-      <span className="flex items-center gap-1 text-[11px] font-medium leading-none text-muted">
-        {icon}
-        <span className="truncate">{label}</span>
-      </span>
+      <span className="block truncate text-[11px] font-medium leading-none text-muted">{label}</span>
       <span className={cn('mt-1.5 block truncate text-[13px] font-semibold tracking-tight', toneClass)}>
         {value}
       </span>

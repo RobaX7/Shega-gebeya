@@ -82,7 +82,7 @@ export default function Wallet() {
     <div className="min-h-screen bg-canvas text-fg">
       <Header desktopOnly />
       <header className="sticky lg:static top-0 bg-canvas/85 backdrop-blur-xl z-20 safe-top border-b border-hairline/[0.07]">
-        <div className="px-4 py-3 flex items-center gap-3 lg:max-w-5xl lg:mx-auto">
+        <div className="px-5 py-3 flex items-center gap-3 lg:max-w-5xl lg:mx-auto">
           <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface shadow-sm flex items-center justify-center active:scale-95 transition">
             <ArrowLeft size={16} className="text-fg" />
           </button>
@@ -90,26 +90,26 @@ export default function Wallet() {
         </div>
       </header>
 
-      <div className="nav-space px-4 pt-4 lg:max-w-5xl lg:mx-auto min-[1000px]:grid min-[1000px]:grid-cols-[400px_1fr] lg:gap-6 lg:items-start">
+      <div className="nav-space px-5 pt-4 lg:max-w-5xl lg:mx-auto min-[1000px]:grid min-[1000px]:grid-cols-[400px_1fr] lg:gap-6 lg:items-start">
         <div className="lg:sticky lg:top-28">
           {/* Main Balance Card */}
           <div className="rounded-[32px] p-6 bg-solid text-onbrand shadow-apple-lg relative overflow-hidden">
             <div className="absolute -top-10 -right-10 opacity-10"><WalletIcon size={140} /></div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-onbrand/80">Available Balance</p>
+            <p className="text-[11px] font-bold text-onbrand/80">Available Balance</p>
             <p className="text-[40px] font-bold tracking-tighter mt-1 leading-none">{birr(spendable)}</p>
             
             <div className={`mt-6 pt-5 border-t border-onbrand/20 grid ${escrow.incoming > 0 ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-onbrand/70">Withdrawable</p>
+                <p className="text-[10px] font-bold text-onbrand/70">Withdrawable</p>
                 <p className="text-[16px] font-bold mt-1">{birr(withdrawable)}</p>
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-onbrand/70">In Escrow (Locked)</p>
+                <p className="text-[10px] font-bold text-onbrand/70">In Escrow (Locked)</p>
                 <p className="text-[16px] font-bold mt-1">{birr(locked)}</p>
               </div>
               {escrow.incoming > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-onbrand/70">Incoming Escrow</p>
+                  <p className="text-[10px] font-bold text-onbrand/70">Incoming Escrow</p>
                   <p className="text-[16px] font-bold mt-1">{birr(escrow.incoming)}</p>
                 </div>
               )}
@@ -129,7 +129,7 @@ export default function Wallet() {
             </button>
           </div>
 
-          <div className="mt-4 p-4 rounded-bento bg-surface shadow-apple text-[12px] text-muted leading-relaxed">
+          <div className="mt-4 p-4 rounded-[20px] bg-surface shadow-apple text-[12px] text-muted leading-relaxed">
             <span className="font-bold text-fg">Info:</span> Funds in your Available Balance can be used for 1-Click Buys and Deals. Only refunded money goes to Withdrawable.
           </div>
         </div>
@@ -140,7 +140,7 @@ export default function Wallet() {
           {loading ? (
             <p className="mt-4 text-sm text-muted px-1">Loading…</p>
           ) : activity.length === 0 ? (
-            <div className="mt-4 bg-surface rounded-bento shadow-apple py-12 text-center">
+            <div className="mt-4 bg-surface rounded-[20px] shadow-apple py-12 text-center">
               <WalletIcon size={24} className="text-faint mx-auto mb-2" />
               <p className="font-semibold text-[14px]">No transactions yet</p>
             </div>
@@ -169,7 +169,7 @@ export default function Wallet() {
                             {r.status === 'completed' && <CheckCircle2 size={12} className="text-accent" />}
                             {r.status === 'rejected' && <XCircle size={12} className="text-danger" />}
                             {r.status === 'pending' && <Clock size={12} className="text-warn" />}
-                            <span className={`text-[10px] font-bold uppercase tracking-wider ${r.status === 'completed' ? 'text-accent' : r.status === 'rejected' ? 'text-danger' : 'text-warn'}`}>{r.status}</span>
+                            <span className={`text-[10px] font-bold ${r.status === 'completed' ? 'text-accent' : r.status === 'rejected' ? 'text-danger' : 'text-warn'}`}>{r.status}</span>
                           </div>
                         )}
                       </div>
@@ -293,7 +293,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Amount (ETB)"
-              className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold"
+              className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold"
             />
 
             {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
@@ -305,7 +305,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
         ) : topup && (
           <>
             <div className="rounded-2xl bg-solid text-onbrand p-4">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-onbrand/70">Amount to send</p>
+              <p className="text-[11px] font-bold text-onbrand/70">Amount to send</p>
               <p className="text-[28px] font-bold leading-none mt-1">{birr(topup.amount)}</p>
               <p className="text-[11px] text-onbrand/70 mt-2">
                 Top up #{topup.id.slice(0, 8)} · {topup.method === 'telebirr' ? 'Telebirr' : 'CBE'}
@@ -341,7 +341,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder={topup.method === 'cbe' ? 'Paste CBE Receipt Link (https://mbreciept...)' : 'Telebirr transaction ID (e.g. DIO13ITXCV)'}
-              className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-mono text-sm mt-3"
+              className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-mono text-sm mt-3"
             />
 
             {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
@@ -391,9 +391,9 @@ function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () =
       <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
         <h3 className="font-bold text-[20px] text-center mb-5">Send Money</h3>
         <div className="space-y-3">
-          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-4 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm" />
+          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm" />
           <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-2">
             {busy ? 'Sending...' : 'Send Money Now'}
           </button>

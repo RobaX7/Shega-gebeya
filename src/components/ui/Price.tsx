@@ -14,18 +14,18 @@ export function Price({
   const fixed = Number(amount || 0).toFixed(2);
   const [whole, cents] = fixed.split('.');
   const grouped = Number(whole).toLocaleString('en-US');
-  const text = size === 'lg' ? 'text-[34px]' : size === 'sm' ? 'text-[20px]' : 'text-[26px]';
-  const weight = size === 'sm' ? 'font-bold' : 'font-light';
+  const text = size === 'lg' ? 'text-[32px]' : size === 'sm' ? 'text-[19px]' : 'text-[24px]';
+  const oldText = size === 'lg' ? 'text-[14px]' : 'text-[11.5px]';
 
   return (
-    <span className={cn('inline-flex max-w-full flex-wrap items-baseline gap-x-1.5', className)}>
-      <span className={cn('tnum whitespace-nowrap leading-none tracking-tighter text-accent', weight, text)}>
-        <span className="mr-1 align-super text-[0.42em] font-medium tracking-normal text-muted">ETB</span>
+    <span className={cn('inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0', className)}>
+      <span className={cn('tnum whitespace-nowrap font-bold leading-none tracking-tighter text-accent', text)}>
+        <span className="mr-1 align-super text-[0.42em] font-semibold tracking-normal text-muted">ETB</span>
         {grouped}
-        <sup className="ml-[1px] align-super text-[0.42em] font-medium text-accent/70">{cents}</sup>
+        <sup className="ml-[1px] align-super text-[0.42em] font-semibold text-accent/70">{cents}</sup>
       </span>
       {compareAt && compareAt > amount ? (
-        <span className="whitespace-nowrap text-[13px] font-normal text-muted line-through">{birr(compareAt)}</span>
+        <span className={cn('whitespace-nowrap font-normal text-muted line-through', oldText)}>{birr(compareAt)}</span>
       ) : null}
     </span>
   );

@@ -1,23 +1,29 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Calendar, Shield, LifeBuoy, ChevronRight, Loader2, Eye, X, Gamepad2, XCircle, Download, Star, AlertTriangle, Check } from 'lucide-react';
+import { Package, Loader2, Download, Star, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import Header from '@/components/Header';
 import { useToast } from '@/context/ToastContext';
-import { birr } from '@/lib/utils';
-import { categoryIcon, categoryTint } from '@/lib/categoryIcons';
+import { birr, cn } from '@/lib/utils';
+import { categoryIcon } from '@/lib/categoryIcons';
 
+/**
+ * Library: every purchase is one white card with a hairline border, a 56px
+ * thumbnail, a one-line title, a single grey detail line and — when it
+ * matters — one small text pill for status. Actions are one green pill plus
+ * plain green text links. No coloured status boxes.
+ */
 export default function MyProducts() {
   const { user } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
-  
+
   const [rows, setRows] = useState<any[]>([]);
   const [productsData, setProductsData] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
-  // Thumbnails that 404 (or were never uploaded) fall back to a tinted tile.
+  // Thumbnails that 404 (or were never uploaded) fall back to a neutral tile.
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
 
   const [detailsModal, setDetailsModal] = useState<any | null>(null);
@@ -128,165 +134,148 @@ export default function MyProducts() {
   return (
     <>
       <Header />
-      <div className="nav-space relative px-4 lg:max-w-5xl lg:mx-auto">
+      <div className="nav-space relative lg:mx-auto lg:max-w-3xl">
         <div className="page-glow" aria-hidden />
-        <div className="relative">
-          <p className="pt-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent">Library</p>
-          <h1 className="mt-0.5 text-[28px] font-light leading-tight tracking-tighter text-fg">My products</h1>
-          <p className="mt-1 text-[12.5px] text-muted">Everything you own, ready to download.</p>
+        <div className="relative px-5">
+          <h1 className="pt-4 text-[30px] font-semibold leading-tight tracking-tight text-fg">Library</h1>
+          <p className="mt-1 text-[13px] text-muted">Everything you own, ready to download.</p>
 
-        {loading ? (
-          <p className="mt-6 text-sm text-muted">Loading…</p>
-        ) : rows.length === 0 ? (
-          <div className="mt-16 text-center">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10"><Package size={26} className="text-accent" /></div>
-            <p className="mt-4 font-semibold">Nothing here yet</p>
-            <p className="text-xs text-muted mt-1">Purchases appear here after payment is confirmed.</p>
-          </div>
-        ) : (
-          <div className="mt-4 space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 lg:items-stretch">
-            {rows.map((r) => {
-              const product = productsData[r.product_id];
-              const hasFile = !!product?.file_url;
-              const isFailed = r.item_status === 'refunded';
-              const isArchived = product?.approval_status === 'archived';
-              
-              const isTvr = !!r.toolverio_order_code;
-              const isNexus = !!r.nexus_order_id;
-              
-              // LOGIC FIX: Only show processing if it's NOT a digital file
-              let isPending = false;
-              if (!hasFile) {
-                if (isTvr) isPending = !r.toolverio_order_code;
-                else if (isNexus) isPending = r.nexus_status === 'pending';
-                else isPending = r.item_status === 'pending';
-              }
+          {loading ? (
+            <p className="mt-6 text-sm text-muted">Loading…</p>
+          ) : rows.length === 0 ? (
+            <div className="mt-16 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent/10"><Package size={24} className="text-accent" /></div>
+              <p className="mt-4 font-semibold">Nothing here yet</p>
+              <p className="mt-1 text-xs text-muted">Purchases appear here after payment is confirmed.</p>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-2.5 pb-4">
+              {rows.map((r) => {
+                const product = productsData[r.product_id];
+                const hasFile = !!product?.file_url;
+                const isFailed = r.item_status === 'refunded';
+                const isArchived = product?.approval_status === 'archived';
 
-              const nexusCdKeys = r.nexus_delivery_data?.cdKeys;
-              const hasNexusKeys = isNexus && Array.isArray(nexusCdKeys) && nexusCdKeys.length > 0;
+                const isTvr = !!r.toolverio_order_code;
+                const isNexus = !!r.nexus_order_id;
 
-              let daysLeft = 30;
-              if (isArchived && product.archived_at) {
-                const archivedDate = new Date(product.archived_at);
-                const diffTime = Math.abs(new Date().getTime() - archivedDate.getTime());
-                daysLeft = Math.max(0, 30 - Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-              }
-              
-              const ThumbIcon = categoryIcon(r.product_name || '');
-              const thumbTint = categoryTint(r.product_name || r.id);
-              const showThumb = !!r.product_thumbnail && !brokenThumbs[r.id];
+                // Only show processing if it's NOT a digital file
+                let isPending = false;
+                if (!hasFile) {
+                  if (isTvr) isPending = !r.toolverio_order_code;
+                  else if (isNexus) isPending = r.nexus_status === 'pending';
+                  else isPending = r.item_status === 'pending';
+                }
 
-              return (
-                <div key={r.id} className="card overflow-hidden lg:flex lg:flex-col">
-                  <div className="p-4 flex items-start gap-3">
-                    {/* Tinted placeholder keeps the row readable when a file
-                        thumbnail is missing or the object was deleted. */}
-                    <div
-                      className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile ring-1 ring-inset ring-hairline/[0.06] lg:h-16 lg:w-16"
-                      style={{ background: thumbTint.bg, color: thumbTint.fg }}
-                    >
-                      {showThumb ? (
-                        <img
-                          src={r.product_thumbnail}
-                          alt=""
-                          loading="lazy"
-                          className="h-full w-full bg-surface2/60 object-contain p-1"
-                          onError={() => setBrokenThumbs((b) => ({ ...b, [r.id]: true }))}
-                        />
-                      ) : (
-                        <ThumbIcon size={22} strokeWidth={1.7} aria-hidden />
+                const nexusCdKeys = r.nexus_delivery_data?.cdKeys;
+                const hasNexusKeys = isNexus && Array.isArray(nexusCdKeys) && nexusCdKeys.length > 0;
+                const tvrReady = isTvr && !!r.toolverio_items;
+                const nexusDone = isNexus && r.nexus_status === 'completed';
+
+                let daysLeft = 30;
+                if (isArchived && product.archived_at) {
+                  const archivedDate = new Date(product.archived_at);
+                  const diffTime = Math.abs(new Date().getTime() - archivedDate.getTime());
+                  daysLeft = Math.max(0, 30 - Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+                }
+
+                const ThumbIcon = categoryIcon(r.product_name || '');
+                const showThumb = !!r.product_thumbnail && !brokenThumbs[r.id];
+
+                // One small text pill. Colour carries the status, nothing else.
+                const status = isArchived && !isFailed
+                  ? { label: 'Seller removed file', cls: 'text-warn' }
+                  : isFailed
+                    ? { label: 'Refunded', cls: 'text-muted' }
+                    : hasFile || hasNexusKeys || tvrReady || nexusDone
+                      ? { label: 'Ready', cls: 'text-accent' }
+                      : isPending
+                        ? { label: 'Processing', cls: 'text-muted', spin: true }
+                        : { label: 'Awaiting delivery', cls: 'text-muted' };
+
+                const primary = hasFile
+                  ? { label: 'Get file', onClick: () => handleDownload(r.product_id, product.file_url, product.disable_sharing), busy: downloading === r.product_id }
+                  : (hasNexusKeys || tvrReady)
+                    ? { label: 'See details', onClick: () => handleSeeDetails(r), busy: false }
+                    : null;
+
+                return (
+                  <div key={r.id} className="rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
+                    <div className="flex items-start gap-3">
+                      <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[14px]">
+                        {showThumb ? (
+                          <img
+                            src={r.product_thumbnail}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                            onError={() => setBrokenThumbs((b) => ({ ...b, [r.id]: true }))}
+                          />
+                        ) : (
+                          <ThumbIcon size={20} strokeWidth={1.7} className="text-accent" aria-hidden />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className={cn('truncate text-[14px] font-medium', isFailed ? 'text-muted line-through' : 'text-fg')}>
+                          {r.product_name}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11.5px] text-muted">
+                          {new Date(r.paid_at || r.order_created_at).toLocaleDateString()} · Paid: {birr(Number(r.amount_paid) * r.quantity)}
+                        </p>
+                        <span className={cn(
+                          'mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-[10.5px] font-semibold',
+                          status.cls
+                        )}>
+                          {'spin' in status && status.spin && <Loader2 size={10} className="animate-spin" />}
+                          {status.label}
+                        </span>
+                        {isArchived && !isFailed && (
+                          <p className="mt-1 text-[11px] text-muted">
+                            Download it within {daysLeft} {daysLeft === 1 ? 'day' : 'days'}; it is permanently deleted after that.
+                          </p>
+                        )}
+                        {isFailed && (
+                          <p className="mt-1 text-[11px] text-muted">Your money was refunded.</p>
+                        )}
+                      </div>
+
+                      {primary && (
+                        <button
+                          onClick={primary.onClick}
+                          disabled={primary.busy}
+                          className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-solid px-3 text-[11.5px] font-semibold text-onbrand disabled:opacity-60"
+                        >
+                          {primary.busy ? <Loader2 size={12} className="animate-spin" /> : hasFile ? <Download size={12} /> : null}
+                          {primary.label}
+                        </button>
                       )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-sm font-bold line-clamp-2 ${isFailed ? 'text-muted line-through' : 'text-fg'}`}>{r.product_name}</p>
-                      <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
-                        <span className="flex items-center gap-1"><Calendar size={11} /> {new Date(r.paid_at || r.order_created_at).toLocaleDateString()}</span>
-                      </div>
-                      <p className="mt-1 text-xs"><span className="text-muted">Paid: </span><span className="font-bold text-accent">{birr(Number(r.amount_paid) * r.quantity)}</span></p>
-                    </div>
-                  </div>
 
-                  {isArchived && !isFailed && (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-3 rounded-xl bg-warn/[var(--status-tint)] ring-1 ring-warn/[var(--status-ring)]">
-                      <AlertTriangle size={16} className="text-warn shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-[12px] font-bold text-warn">Seller removed this file</p>
-                        <p className="text-[11px] text-warn mt-0.5">Download it now! It will be permanently deleted in <strong>{daysLeft} days</strong>.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* DELIVERY STATUS BLOCKS */}
-                  {isFailed ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)]">
-                      <XCircle size={14} className="text-danger shrink-0 mt-0.5" />
-                      <div><p className="text-[11px] font-bold text-danger">Failed & Refunded</p><p className="text-[11px] text-danger mt-0.5">Your money was refunded.</p></div>
-                    </div>
-                  ) : hasFile ? (
-                    <div className="mx-4 mb-3 flex items-center gap-2 p-2.5 rounded-xl bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)]">
-                      <Check size={14} className="text-accent shrink-0" />
-                      <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your digital file is ready.</p></div>
-                      <button onClick={() => handleDownload(r.product_id, product.file_url, product.disable_sharing)} disabled={downloading === r.product_id} className="h-8 px-3 rounded-lg bg-solid text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm">
-                        {downloading === r.product_id ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} Get File
+                    <div className="mt-2.5 flex items-center gap-4">
+                      <button onClick={() => nav(`/orders/${r.order_id}`)} className="press text-[12px] font-semibold text-accent">
+                        Order
+                      </button>
+                      <button onClick={() => setReviewItem(r)} className="press text-[12px] font-semibold text-accent">
+                        Rate
+                      </button>
+                      <button onClick={() => support(r)} className="press text-[12px] font-semibold text-accent">
+                        Support
                       </button>
                     </div>
-                  ) : isPending ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-info/[var(--status-tint)] ring-1 ring-info/[var(--status-ring)]">
-                      <Loader2 size={14} className="text-info shrink-0 mt-0.5 animate-spin" />
-                      <div><p className="text-[11px] font-bold text-info">Processing</p><p className="text-[11px] text-info mt-0.5">Your order is being delivered.</p></div>
-                    </div>
-                  ) : hasNexusKeys ? (
-                    <div className="mx-4 mb-3 flex flex-col gap-2">
-                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)]">
-                        <Gamepad2 size={14} className="text-accent shrink-0" />
-                        <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your CD-Keys are ready.</p></div>
-                        <button onClick={() => setDetailsModal(r)} className="h-8 px-3 rounded-lg bg-solid text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
-                      </div>
-                    </div>
-                  ) : isNexus && r.nexus_status === 'completed' ? (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)]">
-                      <Check size={14} className="text-accent shrink-0 mt-0.5" />
-                      <div><p className="text-[11px] font-bold text-ok">Delivered</p><p className="text-[11px] text-ok mt-0.5">Top-up applied to your game account.</p></div>
-                    </div>
-                  ) : isTvr && r.toolverio_items ? (
-                    <div className="mx-4 mb-3 flex flex-col gap-2">
-                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-ok/[var(--status-tint)] ring-1 ring-ok/[var(--status-ring)]">
-                        <Check size={14} className="text-accent shrink-0" />
-                        <div className="flex-1"><p className="text-[11px] font-bold text-ok">Ready</p><p className="text-[11px] text-ok mt-0.5">Your credentials are securely stored.</p></div>
-                        <button onClick={() => handleSeeDetails(r)} className="h-8 px-3 rounded-lg bg-solid text-onbrand text-[11px] font-semibold flex items-center gap-1 shadow-sm"><Eye size={12} /> See details</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mx-4 mb-3 flex items-start gap-2 p-2.5 rounded-xl bg-surface2">
-                      <Package size={14} className="text-muted shrink-0 mt-0.5" />
-                      <p className="text-[11px] text-muted">Check your email for access details.</p>
-                    </div>
-                  )}
-
-                  <div className="px-4 pb-4 flex gap-2 lg:mt-auto">
-                    <button onClick={() => nav(`/orders/${r.order_id}`)} className="flex-1 h-10 rounded-xl bg-surface2 text-fg text-xs font-semibold flex items-center justify-center gap-1">
-                      Order <ChevronRight size={12} />
-                    </button>
-                    <button onClick={() => setReviewItem(r)} className="flex-1 h-10 rounded-xl bg-warn/[var(--status-tint)] text-warn text-xs font-semibold flex items-center justify-center gap-1">
-                      <Star size={12} /> Rate
-                    </button>
-                    <button onClick={() => support(r)} className="flex-1 h-10 rounded-xl bg-info/[var(--status-tint)] text-info text-xs font-semibold flex items-center justify-center gap-1">
-                      <LifeBuoy size={12} /> Support
-                    </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Rating Modal */}
       {reviewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
-          <div className="bg-surface rounded-3xl p-6 w-full max-w-sm shadow-2xl text-center">
-            <h3 className="font-extrabold text-lg text-fg mb-1">Rate this product</h3>
+          <div className="bg-surface rounded-[24px] p-6 w-full max-w-sm shadow-2xl text-center">
+            <h3 className="text-lg font-semibold text-fg mb-1">Rate this product</h3>
             <p className="text-xs text-muted mb-5">How was <strong>{reviewItem.product_name}</strong>?</p>
             <div className="flex justify-center gap-2 mb-6">
               {[1, 2, 3, 4, 5].map((star) => (
@@ -295,11 +284,11 @@ export default function MyProducts() {
                 </button>
               ))}
             </div>
-            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-hairline/10 p-3 rounded-xl text-sm mb-4 outline-none focus:border-warn/60 bg-surface2" placeholder="Leave a comment (optional)..." />
+            <textarea value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={3} className="w-full border border-hairline/10 p-3 rounded-[14px] text-sm mb-4 outline-none focus:border-warn/60 bg-surface2" placeholder="Leave a comment (optional)..." />
             <div className="flex gap-2">
-              <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-xl bg-surface2 font-bold text-sm text-fg">Cancel</button>
-              <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-xl bg-warn-solid text-onbrand font-bold text-sm flex items-center justify-center gap-2">
-                {isRating ? <Loader2 className="animate-spin" size={16} /> : 'Submit Review'}
+              <button onClick={() => { setReviewItem(null); setRating(0); setReviewComment(''); }} className="flex-1 py-3 rounded-full bg-surface2 font-semibold text-sm text-fg">Cancel</button>
+              <button onClick={submitReview} disabled={isRating} className="flex-1 py-3 rounded-full bg-solid text-onbrand font-semibold text-sm flex items-center justify-center gap-2">
+                {isRating ? <Loader2 className="animate-spin" size={16} /> : 'Submit review'}
               </button>
             </div>
           </div>
@@ -309,14 +298,34 @@ export default function MyProducts() {
       {pinPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-scrim/55 backdrop-blur-sm" onClick={() => setPinPrompt(null)} />
-          <div className="relative w-full max-w-sm bg-surface rounded-3xl shadow-2xl p-6 text-center">
-            <h3 className="text-lg font-bold">Secure View</h3>
+          <div className="relative w-full max-w-sm bg-surface rounded-[24px] shadow-2xl p-6 text-center">
+            <h3 className="text-lg font-semibold">Secure view</h3>
             <p className="text-xs text-muted mt-1 mb-4">Enter your account password to reveal credentials.</p>
-            <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Account password" className="w-full h-12 px-4 rounded-xl border border-hairline/10 outline-none text-center" autoFocus />
+            <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Account password" className="inp text-center" autoFocus />
             <div className="mt-4 flex gap-2">
-              <button onClick={() => setPinPrompt(null)} className="flex-1 h-11 rounded-xl bg-surface2 font-semibold">Cancel</button>
-              <button disabled={pinBusy || !pin} onClick={verifyPin} className="flex-1 h-11 rounded-xl bg-solid text-onbrand font-semibold disabled:opacity-50">{pinBusy ? 'Checking…' : 'Unlock'}</button>
+              <button onClick={() => setPinPrompt(null)} className="flex-1 h-11 rounded-full bg-surface2 font-semibold">Cancel</button>
+              <button disabled={pinBusy || !pin} onClick={verifyPin} className="flex-1 h-11 rounded-full bg-solid text-onbrand font-semibold disabled:opacity-50">{pinBusy ? 'Checking…' : 'Unlock'}</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {detailsModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+          <div className="absolute inset-0 bg-scrim/55 backdrop-blur-sm" onClick={() => setDetailsModal(null)} />
+          <div className="relative w-full max-w-sm rounded-[24px] bg-surface p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{detailsModal.product_name}</h3>
+              <button onClick={() => setDetailsModal(null)} aria-label="Close" className="press shrink-0 text-[12px] font-semibold text-accent">Done</button>
+            </div>
+            <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[14px] bg-surface2 p-3 text-[12px] leading-relaxed text-fg">
+              {detailsModal.toolverio_items
+                ? JSON.stringify(detailsModal.toolverio_items, null, 2)
+                : JSON.stringify(detailsModal.nexus_delivery_data, null, 2)}
+            </pre>
+            <button onClick={() => nav(`/orders/${detailsModal.order_id}`)} className="press mt-3 inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent">
+              Open order <ChevronRight size={13} />
+            </button>
           </div>
         </div>
       )}

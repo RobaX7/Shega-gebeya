@@ -94,7 +94,7 @@ export default function Orders() {
         />
       </div>
 
-      <div className="mt-4 px-4 lg:mx-auto lg:max-w-3xl">
+      <div className="mt-4 px-5 lg:mx-auto lg:max-w-3xl">
         {loading ? (
           <div className="space-y-3">
             <SkeletonRow />
@@ -132,7 +132,7 @@ export default function Orders() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
+                    <p className="text-[11px] font-medium text-faint">
                       #{o.id.slice(0, 8)}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2">

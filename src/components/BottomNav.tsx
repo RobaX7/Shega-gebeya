@@ -47,7 +47,7 @@ export default function BottomNav() {
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 lg:hidden">
-      <div className="pb-safe pointer-events-none px-4 pb-3">
+      <div className="pb-safe pointer-events-none px-5 pb-3">
         <div className="mx-auto flex max-w-md items-center gap-2.5">
           <nav className="nav-glass pointer-events-auto flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-22px_rgb(var(--line)/0.5),inset_0_0_0_1px_rgb(var(--line)/0.07)]">
             {tabs.map((t) => {

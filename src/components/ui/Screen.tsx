@@ -4,7 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlassButton from './GlassButton';
 
-/** Page shell: warm canvas, 16px gutters, room for the floating nav. */
+/** Page shell: plain canvas, 20px gutters, room for the floating nav. */
 export function Screen({
   children, className, navSpace = true, wide = false
 }: {
@@ -50,47 +50,43 @@ export function useScrolled(offset = 12) {
 }
 
 /**
- * Two-tone screen title: line 1 dark, line 2 muted grey.
- * `title` is the dark line, `muted` the grey one.
+ * Screen title: iOS large-title style. One colour, 30px, weight 600.
+ * No letter-spaced eyebrow above it — sentence-case titles only.
  */
 export function PageTitle({
-  title, muted, eyebrow, right, className
+  title, muted, right, className
 }: {
   title: string;
   muted?: string;
+  /** Kept for compatibility with existing callers; never rendered. */
   eyebrow?: string;
   right?: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn('flex items-start justify-between gap-3 px-4 pt-2', className)}>
+    <div className={cn('flex items-start justify-between gap-3 px-5 pt-2', className)}>
       <div className="min-w-0">
-        {eyebrow && (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{eyebrow}</p>
-        )}
-        <h1 className="text-[30px] font-light leading-[1.08] tracking-tighter text-fg">{title}</h1>
-        {muted && <p className="text-[30px] font-light leading-[1.08] tracking-tighter text-faint">{muted}</p>}
+        <h1 className="text-[30px] font-semibold leading-[1.1] tracking-tight text-fg">{title}</h1>
+        {muted && <p className="mt-0.5 truncate text-[13px] text-muted">{muted}</p>}
       </div>
       {right}
     </div>
   );
 }
 
-/** Section header with a small action on the right. */
+/** Section header with an optional action on the right. Sentence case only. */
 export function SectionHead({
-  title, caption, action, className
+  title, action, className
 }: {
   title: string;
+  /** Kept for compatibility with existing callers; never rendered. */
   caption?: string;
   action?: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn('mb-3 flex items-end justify-between gap-3 px-4', className)}>
-      <div className="min-w-0">
-        {caption && <p className="mb-0.5 text-[11px] font-medium uppercase tracking-[0.14em] text-faint">{caption}</p>}
-        <h2 className="truncate text-[20px] font-semibold tracking-tight text-fg">{title}</h2>
-      </div>
+    <div className={cn('mb-3 flex items-center justify-between gap-3 px-5', className)}>
+      <h2 className="min-w-0 truncate text-[19px] font-semibold tracking-tight text-fg">{title}</h2>
       {action}
     </div>
   );
@@ -117,14 +113,14 @@ export function TopBar({
     >
       <div className="flex h-14 items-center gap-2 px-3">
         <GlassButton
-          tone={scrolled || !transparentAtTop ? 'light' : 'light'}
+          tone="light"
           onClick={onBack ?? (() => nav(-1))}
           aria-label="Back"
         >
           <ChevronLeft size={21} />
         </GlassButton>
         {title && (
-          <p className={cn('min-w-0 flex-1 truncate text-center text-[15px] font-semibold tracking-tight', scrolled ? 'text-fg' : 'text-fg')}>
+          <p className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold tracking-tight text-fg">
             {title}
           </p>
         )}

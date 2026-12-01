@@ -363,101 +363,89 @@ export default function DealsInbox() {
 
   return (
     <div className="min-h-screen bg-canvas nav-space text-fg">
-      <div
-        className="pointer-events-none fixed inset-x-0 top-0 h-72 -z-0"
-        style={{
-          backgroundImage:
-            'radial-gradient(80% 60% at 10% 0%, rgb(var(--brand) / 0.10), transparent 70%),' +
-            'radial-gradient(60% 50% at 100% 0%, rgb(var(--brand) / 0.06), transparent 70%)',
-        }}
-      />
+      <div className="page-glow" aria-hidden />
       <Header />
 
-      <div className="relative max-w-2xl mx-auto px-4 pt-4">
+      <div className="relative mx-auto max-w-2xl px-5 pt-4">
         {archivedView ? (
-          <div className="flex items-center gap-2 mb-4">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setArchivedView(false)}
               aria-label="Back"
-              className="w-9 h-9 -ml-2 rounded-full flex items-center justify-center text-fg active:bg-surface2"
+              className="press -ml-2 grid h-9 w-9 place-items-center rounded-full text-fg"
             >
               <ChevronLeft size={23} />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-[26px] font-light text-fg tracking-tighter leading-none">Archived</h1>
-              <p className="text-[12px] text-faint font-semibold mt-1">
-                {archivedCount} {archivedCount === 1 ? 'chat' : 'chats'}
-              </p>
-            </div>
+            <h1 className="min-w-0 truncate text-[30px] font-semibold leading-none tracking-tight text-fg">Archived</h1>
           </div>
         ) : (
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-[30px] font-light text-fg tracking-tighter leading-none">Deals</h1>
-              <p className="text-[12.5px] text-muted font-medium mt-1.5">
-                Chats, groups and channels — every deal escrow protected
-              </p>
+              <h1 className="text-[30px] font-semibold leading-none tracking-tight text-fg">Deals</h1>
+              <p className="mt-1 truncate text-[12.5px] text-muted">Chats, groups and channels</p>
             </div>
-            {archivedCount > 0 && (
+            <div className="flex shrink-0 items-center gap-0.5">
+              {archivedCount > 0 && (
+                <button
+                  onClick={() => { setArchivedView(true); setSearch(''); }}
+                  aria-label="Archived chats"
+                  className="press relative grid h-10 w-10 place-items-center rounded-full text-fg"
+                >
+                  <Archive size={18} />
+                  <span className="tnum absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-solid px-1 text-[10px] font-bold text-onbrand">
+                    {archivedCount}
+                  </span>
+                </button>
+              )}
               <button
-                onClick={() => { setArchivedView(true); setSearch(''); }}
-                aria-label="Archived chats"
-                className="relative shrink-0 mt-1 w-10 h-10 rounded-full bg-surface ring-1 ring-hairline/[0.07] text-muted flex items-center justify-center shadow-apple active:scale-95 transition"
+                onClick={() => setSheetOpen(true)}
+                aria-label="New chat"
+                className="press grid h-10 w-10 place-items-center rounded-full text-fg"
               >
-                <Archive size={17} />
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-solid text-onbrand text-[10px] font-bold flex items-center justify-center ring-2 ring-canvas">
-                  {archivedCount}
-                </span>
+                <PenSquare size={19} />
               </button>
-            )}
+            </div>
           </div>
         )}
 
-        {/* search */}
+        {/* search — iOS style field */}
         <div className="relative mt-4">
-          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={archivedView ? 'Search archived chats' : 'Search people, groups or messages'}
-            className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface/90 backdrop-blur ring-1 ring-hairline/[0.07] outline-none focus:ring-2 focus:ring-accent/40 shadow-apple text-[14.5px] placeholder:text-faint transition"
+            placeholder="Search"
+            className="h-9 w-full rounded-[12px] bg-surface2 pl-9 pr-9 text-[14px] text-fg outline-none placeholder:text-faint"
           />
           {search && (
             <button
               onClick={() => setSearch('')}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-surface2 text-muted flex items-center justify-center active:scale-95"
+              className="press absolute right-2.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full bg-surface3 text-muted"
             >
-              <X size={13} />
+              <X size={11} />
             </button>
           )}
         </div>
 
-        {/* filters */}
+        {/* filters — iOS segmented control, white thumb on a grey track */}
         {!archivedView && (
-          <div className="mt-3 flex p-1 rounded-2xl bg-surface/70 backdrop-blur ring-1 ring-hairline/[0.07] shadow-apple">
+          <div className="mt-3 flex rounded-full bg-surface2 p-0.5">
             {TABS.map((t) => {
               const active = scope === t.key;
               return (
                 <button
                   key={t.key}
                   onClick={() => setScope(t.key)}
-                  className={`relative flex-1 h-9 rounded-xl text-[12.5px] font-bold transition flex items-center justify-center gap-1.5 ${
-                    active
-                      ? 'bg-solid text-onbrand shadow-soft'
-                      : 'text-muted active:bg-surface2'
+                  aria-pressed={active}
+                  className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full text-[12.5px] transition-colors duration-200 ${
+                    active ? 'bg-raised font-semibold text-fg shadow-sm' : 'font-medium text-muted'
                   }`}
                 >
                   {t.label}
                   {t.key === 'unread' && unreadTotal > 0 && (
-                    <span
-                      className={`inline-flex min-w-[17px] h-[17px] px-1 items-center justify-center rounded-full text-[10px] leading-none font-bold ${
-                        active ? 'bg-onbrand/25 text-onbrand' : 'bg-solid text-onbrand'
-                      }`}
-                    >
-                      {unreadTotal}
-                    </span>
+                    <span className="tnum text-[10px] font-semibold text-accent">{unreadTotal}</span>
                   )}
                 </button>
               );
@@ -474,7 +462,7 @@ export default function DealsInbox() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="mt-14 text-center px-6">
-            <div className="w-[76px] h-[76px] rounded-bento bg-surface ring-1 ring-hairline/[0.06] shadow-soft flex items-center justify-center mx-auto mb-4">
+            <div className="w-[76px] h-[76px] rounded-[20px] bg-surface ring-1 ring-hairline/[0.06] flex items-center justify-center mx-auto mb-4">
               {archivedView ? <Archive size={30} className="text-accent" /> : <MessageSquare size={30} className="text-accent" />}
             </div>
             <p className="font-extrabold text-fg text-[17px] tracking-tight">{emptyCopy.title}</p>
@@ -490,98 +478,81 @@ export default function DealsInbox() {
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between px-1.5 pb-2">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-faint">
-                {archivedView ? 'Archived' : scope === 'all' ? 'All conversations' : TABS.find((t) => t.key === scope)?.label}
-              </p>
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-faint">
-                {filtered.length} {filtered.length === 1 ? 'chat' : 'chats'}
-              </p>
-            </div>
-
-            <div className="bg-surface rounded-bento ring-1 ring-hairline/[0.06] shadow-lift overflow-hidden">
+            <div>
               {filtered.map((chat, i) => {
                 const name = displayName(chat);
                 const verified = chat.kind === 'direct' && isVerifiedUser(chat.other_username);
                 const unread = chat.unread_count > 0;
 
                 return (
-                  <div key={chat.conversation_id} className={i !== filtered.length - 1 ? 'border-b border-hairline/[0.07]' : ''}>
-                    <div className={`flex items-center transition ${unread ? 'bg-accent/[0.06]' : ''}`}>
+                  <div key={chat.conversation_id}>
+                    <SwipeRow
+                      onDelete={() => { setConfirmDelete(false); openActions(chat); }}
+                      onMute={() => setPref(chat, { muted: !chat.muted })}
+                      onPin={() => setPref(chat, { pinned: !chat.pinned })}
+                      onRead={() => { if (unread) markRead(chat); else markUnread(chat); }}
+                      onLongPress={() => openActions(chat)}
+                    >
                       <button
                         onClick={() => nav(`/chat/${chat.conversation_id}`)}
-                        onPointerDown={() => startPress(chat)}
-                        onPointerUp={cancelPress}
-                        onPointerLeave={cancelPress}
-                        onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); openActions(chat); }}
-                        className="flex-1 min-w-0 flex items-center gap-3.5 py-3 pl-3 pr-1 text-left active:bg-surface2/70"
+                        className="flex w-full min-w-0 items-center gap-3.5 py-2.5 text-left active:bg-surface2/50"
                       >
                         <div className="relative shrink-0">
                           {isRoom(chat) && !avatarUrls[chat.conversation_id] ? (
-                            <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-solid text-onbrand">
-                              {chat.kind === 'channel' ? <Megaphone size={19} /> : <Users size={19} />}
+                            <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-accent/10 text-accent">
+                              {chat.kind === 'channel' ? <Megaphone size={20} /> : <Users size={20} />}
                             </span>
                           ) : (
                             <Avatar src={avatarUrls[chat.conversation_id]} name={name} size={52} />
                           )}
                           {isRoom(chat) && (
-                            <span className="absolute -right-0.5 -bottom-0.5 w-[18px] h-[18px] rounded-full bg-surface flex items-center justify-center shadow-sm ring-1 ring-hairline/10">
+                            <span className="absolute -bottom-0.5 -right-0.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-surface ring-1 ring-hairline/10">
                               {chat.kind === 'channel'
                                 ? <Megaphone size={9} className="text-accent" />
                                 : <Users size={9} className="text-accent" />}
                             </span>
                           )}
-                          {unread && (
-                            <span className="absolute -top-0.5 -left-0.5 w-3 h-3 rounded-full bg-solid ring-2 ring-surface" />
-                          )}
                         </div>
 
-                        <div className="flex-1 min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <p className={`text-[15px] truncate ${unread ? 'font-extrabold text-fg' : 'font-bold text-fg'}`}>
+                            <p className={`min-w-0 truncate text-[16px] tracking-tight ${unread ? 'font-semibold text-fg' : 'font-semibold text-fg'}`}>
                               {name}
                             </p>
                             {verified && (
-                              <BadgeCheck size={15} className="text-accent shrink-0" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                              <BadgeCheck size={14} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                             )}
-                            {chat.pinned && <Pin size={11} className="text-accent/70 shrink-0" fill="currentColor" />}
-                            {chat.muted && <BellOff size={11} className="text-faint shrink-0" />}
+                            {chat.pinned && <Pin size={11} className="shrink-0 text-faint" fill="currentColor" />}
+                            {chat.muted && <BellOff size={11} className="shrink-0 text-faint" />}
                             <span className="flex-1" />
-                            <span className={`text-[10.5px] font-semibold shrink-0 ${unread ? 'text-accent' : 'text-faint'}`}>
+                            <span className="tnum shrink-0 text-[11.5px] text-faint">
                               {inboxTime(chat.last_message_at)}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <p className={`flex-1 min-w-0 text-[13px] truncate ${unread ? 'text-fg font-semibold' : 'text-muted'}`}>
+                          <div className="mt-0.5 flex items-start gap-2">
+                            <p className={`line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug ${unread ? 'text-fg' : 'text-muted'}`}>
                               {chat.last_sender_id === user?.id && chat.last_message ? 'You: ' : ''}
                               {chat.last_message || (isRoom(chat) ? 'No messages yet' : 'Say hello')}
                             </p>
                             {unread && (
-                              <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-solid text-onbrand flex items-center justify-center text-[10.5px] font-bold">
+                              <span className="tnum mt-0.5 grid h-5 min-w-[20px] shrink-0 place-items-center rounded-full bg-solid px-1.5 text-[10.5px] font-bold text-onbrand">
                                 {chat.unread_count > 99 ? '99+' : chat.unread_count}
                               </span>
                             )}
                           </div>
                         </div>
                       </button>
-
-                      <button
-                        onClick={() => openActions(chat)}
-                        aria-label={`Options for ${name}`}
-                        className="w-10 h-11 mr-1 rounded-full flex items-center justify-center text-faint hover:text-muted active:bg-surface2 shrink-0"
-                      >
-                        <MoreVertical size={17} />
-                      </button>
-                    </div>
+                    </SwipeRow>
+                    {i !== filtered.length - 1 && <div className="ml-[72px] h-px bg-hairline/[0.07]" />}
                   </div>
                 );
               })}
             </div>
 
             {archivedView && (
-              <p className="text-center text-[11.5px] text-faint mt-4">
-                Open ⋮ on a chat to restore it to your inbox
+              <p className="mt-4 text-center text-[11.5px] text-faint">
+                Swipe a chat to restore it to your inbox
               </p>
             )}
           </>
@@ -717,6 +688,93 @@ export default function DealsInbox() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * One inbox row with iPhone-style swipe actions.
+ * Swipe left reveals Mute + Delete, swipe right reveals Pin + Read, and a
+ * long press opens the full menu. No three-dot button anywhere.
+ */
+function SwipeRow({
+  children, onDelete, onMute, onPin, onRead, onLongPress
+}: {
+  children: ReactNode;
+  onDelete: () => void;
+  onMute: () => void;
+  onPin: () => void;
+  onRead: () => void;
+  onLongPress: () => void;
+}) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const timer = useRef<number | null>(null);
+  const REVEAL = 148;
+
+  const clearTimer = () => {
+    if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
+  };
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    start.current = { x: t.clientX, y: t.clientY, moved: false };
+    clearTimer();
+    timer.current = window.setTimeout(() => {
+      if (start.current && !start.current.moved) onLongPress();
+    }, 500);
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (!start.current) return;
+    const t = e.touches[0];
+    const moveX = t.clientX - start.current.x;
+    const moveY = t.clientY - start.current.y;
+    if (Math.abs(moveX) > 8 || Math.abs(moveY) > 8) {
+      start.current.moved = true;
+      clearTimer();
+    }
+    if (Math.abs(moveY) > Math.abs(moveX)) return;
+    setDx(Math.max(-REVEAL, Math.min(REVEAL, moveX)));
+  };
+
+  const onTouchEnd = () => {
+    clearTimer();
+    setDx((current) => (current < -60 ? -REVEAL : current > 60 ? REVEAL : 0));
+  };
+
+  const close = () => setDx(0);
+
+  return (
+    <div className="relative overflow-hidden">
+      {/* Revealed on swipe right */}
+      <div className="absolute inset-y-0 left-0 flex items-stretch">
+        <button onClick={() => { close(); onPin(); }} className="w-[74px] text-[12px] font-semibold text-fg">
+          Pin
+        </button>
+        <button onClick={() => { close(); onRead(); }} className="w-[74px] text-[12px] font-semibold text-fg">
+          Read
+        </button>
+      </div>
+      {/* Revealed on swipe left */}
+      <div className="absolute inset-y-0 right-0 flex items-stretch">
+        <button onClick={() => { close(); onMute(); }} className="w-[74px] text-[12px] font-semibold text-fg">
+          Mute
+        </button>
+        <button onClick={() => { close(); onDelete(); }} className="w-[74px] bg-danger-solid text-[12px] font-semibold text-onink">
+          Delete
+        </button>
+      </div>
+      <div
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        style={{ transform: `translateX(${dx}px)` }}
+        className="relative bg-canvas transition-transform duration-200 ease-out"
+      >
+        {children}
+      </div>
     </div>
   );
 }

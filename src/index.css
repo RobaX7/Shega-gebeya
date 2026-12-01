@@ -174,57 +174,52 @@
 
   .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
-  /* Soft brand wash behind the top of a page. Sits above the page background
-     but under the content, so both themes get a green-tinted top. */
+  /* Very faint green tint at the very top of a page. Fades to nothing well
+     inside 120px, so there is no visible edge or "gradient rectangle". */
   .page-glow {
     position: absolute;
     inset: 0 0 auto 0;
-    height: 420px;
+    height: 120px;
     pointer-events: none;
-    background:
-      linear-gradient(180deg, rgb(var(--glow) / 0.16) 0%, rgb(var(--glow) / 0.06) 34%, transparent 62%),
-      radial-gradient(120% 66% at 50% -8%, rgb(var(--glow) / 0.14), transparent 72%);
+    background: linear-gradient(180deg, rgb(var(--glow) / 0.07) 0%, transparent 100%);
   }
   [data-theme='dark'] .page-glow {
-    background:
-      linear-gradient(180deg, rgb(var(--glow) / 0.13) 0%, rgb(var(--glow) / 0.05) 34%, transparent 62%),
-      radial-gradient(120% 66% at 50% -8%, rgb(var(--glow) / 0.12), transparent 72%);
+    background: linear-gradient(180deg, rgb(var(--glow) / 0.05) 0%, transparent 100%);
   }
 
-  /* Neutral bed for product imagery: soft brand wash in light, a plain
-     elevated card in dark so transparent PNGs stay visible. */
-  .img-bed { background: rgb(var(--brand) / 0.07); }
+  /* Neutral bed for product imagery. Never a coloured block. */
+  .img-bed { background: rgb(var(--surface-2)); }
   [data-theme='dark'] .img-bed { background: rgb(var(--surface-2)); }
 
-  /* Product-detail wash: the artwork's dominant colour fading into the page.
-     Dark mode keeps it to 15-20% so the photo never floats on a bright block. */
+  /* Product-detail wash: 10% of the artwork's dominant colour, gone by the time
+     the title starts. Set --pdp-tint to transparent when the colour is dull. */
   .pdp-wash {
     background: linear-gradient(
       180deg,
-      rgb(var(--pdp-tint, var(--brand)) / 0.34) 0%,
-      rgb(var(--pdp-tint, var(--brand)) / 0.12) 58%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.1) 0%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.04) 56%,
       rgb(var(--canvas)) 100%
     );
   }
   [data-theme='dark'] .pdp-wash {
     background: linear-gradient(
       180deg,
-      rgb(var(--pdp-tint, var(--brand)) / 0.2) 0%,
-      rgb(var(--pdp-tint, var(--brand)) / 0.07) 58%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.1) 0%,
+      rgb(var(--pdp-tint, var(--brand)) / 0.03) 56%,
       rgb(var(--canvas)) 100%
     );
   }
 }
 
 /* ---------- Surfaces ---------- */
+/* Cards are a 20px panel with a 1px hairline, not a floating shadow. */
 .card {
   background: rgb(var(--surface));
-  border-radius: 24px;
-  box-shadow: 0 1px 2px rgb(var(--line) / 0.04), 0 10px 30px -20px rgb(var(--line) / 0.28);
+  border-radius: 20px;
+  border: 1px solid rgb(var(--line) / 0.06);
 }
 [data-theme='dark'] .card {
-  border: 1px solid rgb(var(--line) / 0.07);
-  box-shadow: none;
+  border: 1px solid rgb(var(--line) / 0.08);
 }
 .card-flat {
   background: rgb(var(--surface-2));
@@ -245,11 +240,12 @@
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
   backdrop-filter: blur(24px) saturate(1.5);
 }
-/* Bottom navigation: blurred, semi-opaque token surface, solid when unsupported. */
+/* Bottom navigation: 92% opaque so nothing reads through it, blurred, and
+   solid when backdrop-filter is unsupported. */
 .nav-glass {
-  background: rgb(var(--surface) / 0.85);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
+  background: rgb(var(--surface) / 0.92);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
 }
 .glass-strong {
   background: rgb(var(--surface) / 0.94);
@@ -306,7 +302,7 @@ html.lenis, html.lenis body { height: auto; }
   width: 100%;
   height: 52px;
   padding: 0 16px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid rgb(var(--line) / 0.08);
   background: rgb(var(--surface));
   color: rgb(var(--fg));

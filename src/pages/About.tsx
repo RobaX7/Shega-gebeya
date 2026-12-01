@@ -46,7 +46,7 @@ export default function About() {
         </div>
 
         {/* What Makes Us Different */}
-        <div className="w-full bg-surface rounded-bento p-6 shadow-soft border border-hairline/[0.07] mb-6">
+        <div className="w-full bg-surface rounded-[20px] p-6 border border-hairline/[0.07] mb-6">
           <h3 className="font-extrabold text-[17px] text-fg mb-4">What Makes Us Different?</h3>
           
           <div className="space-y-4">
@@ -86,14 +86,14 @@ export default function About() {
 
         {/* Mission & Vision */}
         <div className="w-full space-y-4 mb-8">
-          <div className="bg-surface rounded-bento p-6 shadow-soft border border-hairline/[0.07]">
+          <div className="bg-surface rounded-[20px] p-6 border border-hairline/[0.07]">
             <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Mission</h3>
             <p className="text-[14px] text-muted leading-relaxed">
               To break down international payment barriers and make global products accessible to everyone in Ethiopia.
             </p>
           </div>
           
-          <div className="bg-surface rounded-bento p-6 shadow-soft border border-hairline/[0.07]">
+          <div className="bg-surface rounded-[20px] p-6 border border-hairline/[0.07]">
             <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Vision</h3>
             <p className="text-[14px] text-muted leading-relaxed">
               To become Ethiopia's trusted gateway to the global digital marketplace.
@@ -102,7 +102,7 @@ export default function About() {
         </div>
 
         {/* Developer Card */}
-        <div className="w-full bg-surface rounded-bento p-6 shadow-soft border border-hairline/[0.07] mb-6 text-center">
+        <div className="w-full bg-surface rounded-[20px] p-6 border border-hairline/[0.07] mb-6 text-center">
           <div className="w-14 h-14 bg-accent/10 rounded-full flex items-center justify-center mx-auto mb-3">
             <Code2 size={24} className="text-accent" />
           </div>
