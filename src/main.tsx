@@ -9,9 +9,14 @@ import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
 import { initTheme } from './lib/theme';
+import { initViewportSync } from './lib/viewport';
 
-// Paint the saved/system theme before the first render.
+// Paint the saved theme before the first render.
 initTheme();
+
+// Keep --app-height equal to the visible area (keyboard-aware full-screen
+// layouts, see the chat thread).
+initViewportSync();
 
 // Configure native status bar
 if (Capacitor.isNativePlatform()) {

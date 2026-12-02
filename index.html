@@ -5,7 +5,7 @@
 
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
 
     <!-- SEO -->
@@ -43,15 +43,16 @@
     </style>
     <script>
       // Applied before first paint so there is no light/dark flash.
-      // Light is the default; the old key is migrated once, keeping an explicit
-      // light/dark choice. Mirrors src/lib/theme.ts.
+      // Light is the default. theme_pref_v3 is a fresh key: on the first run of
+      // this build everyone moves to Light once, then their own pick is kept.
+      // Mirrors src/lib/theme.ts.
       (function () {
         try {
-          var choice = localStorage.getItem('theme_pref_v2');
+          var choice = localStorage.getItem('theme_pref_v3');
           if (choice !== 'light' && choice !== 'dark' && choice !== 'system') {
-            var legacy = localStorage.getItem('sg_theme');
-            choice = legacy === 'dark' || legacy === 'light' ? legacy : 'light';
-            localStorage.setItem('theme_pref_v2', choice);
+            choice = 'light';
+            localStorage.setItem('theme_pref_v3', choice);
+            localStorage.removeItem('theme_pref_v2');
             localStorage.removeItem('sg_theme');
           }
           var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);

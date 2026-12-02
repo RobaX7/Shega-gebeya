@@ -18,6 +18,8 @@ export interface Profile {
   member_id?: string | null;
   bio?: string | null;
   username_changed_at?: string | null;
+  /** Settings → "Show my online status and last seen" (default on). */
+  show_online_status?: boolean | null;
   created_at: string;
 }
 

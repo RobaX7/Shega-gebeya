@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Heart, Share2,   Star, Loader2, MessageCircle, Link2, Zap,
@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
 import { Price, QtyStepper } from '@/components/ui/Price';
+import { resolveAllMedia } from '@/lib/media';
 import InfoTile from '@/components/ui/InfoTile';
 import GlassButton from '@/components/ui/GlassButton';
 import Segmented from '@/components/ui/Segmented';
@@ -35,16 +36,14 @@ export default function ProductDetails() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [buyBusy, setBuyBusy] = useState(false);
   const [msgBusy, setMsgBusy] = useState(false);
-  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState<string | null>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewLoading, setReviewLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('overview');
   const [gallery, setGallery] = useState(0);
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const tabsRef = useRef<HTMLDivElement>(null);
-  const touchX = useRef<number | null>(null);
-  // Definite square for the hero artwork: hero height minus 12px top/bottom.
-  const artBox = { width: 'calc(min(36vh, 320px) - 24px)', height: 'calc(min(36vh, 320px) - 24px)' };
+  const scrollerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -71,13 +70,6 @@ export default function ProductDetails() {
         setCategoryName(null);
       }
 
-      if (data?.thumbnail && !data.thumbnail.startsWith('http')) {
-        const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: data.thumbnail } });
-        if (r2Data?.downloadUrl) setThumbUrl(r2Data.downloadUrl);
-      } else if (data?.thumbnail) {
-        setThumbUrl(data.thumbnail);
-      }
-
       setLoading(false);
 
       setReviewLoading(true);
@@ -99,24 +91,33 @@ export default function ProductDetails() {
   }, [id, user]);
 
   const isSmm = !!product?.smm_service_id;
-  const images = useMemo(() => {
-    if (!product) return [] as string[];
-    // The 1024 master comes first (product page), the card thumbnail last.
-    const list = [...(product.images ?? []), thumbUrl].filter(Boolean) as string[];
-    return Array.from(new Set(list));
-  }, [product, thumbUrl]);
 
-  // Swipe the hero when a product has more than one photo.
-  const onHeroTouchStart = (e: React.TouchEvent) => {
-    touchX.current = e.touches[0]?.clientX ?? null;
-  };
-  const onHeroTouchEnd = (e: React.TouchEvent) => {
-    const start = touchX.current;
-    touchX.current = null;
-    if (start === null || images.length < 2) return;
-    const dx = (e.changedTouches[0]?.clientX ?? start) - start;
-    if (Math.abs(dx) < 40) return;
-    setGallery((i) => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
+  // Every stored reference is either an https URL or a bare R2 key. Raw keys in
+  // an <img src> 404, which is why the master photo used to never appear. Sign
+  // them once, master first, the card thumbnail last.
+  useEffect(() => {
+    let alive = true;
+    if (!product) { setGalleryImages([]); return; }
+    const refs = Array.from(new Set(
+      [...(product.images ?? []), product.thumbnail].filter(Boolean) as string[]
+    ));
+    resolveAllMedia(refs).then((urls) => {
+      if (!alive) return;
+      setGalleryImages(Array.from(new Set(urls.filter(Boolean) as string[])));
+      setGallery(0);
+    });
+    return () => { alive = false; };
+  }, [product]);
+
+  const images = galleryImages;
+
+  // The hero is a native horizontal scroller with scroll-snap: swiping it is
+  // the browser's own gesture, so it cannot fight the page's vertical scroll.
+  const onGalleryScroll = () => {
+    const el = scrollerRef.current;
+    if (!el || images.length < 2) return;
+    const index = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+    setGallery(Math.min(images.length - 1, Math.max(0, index)));
   };
 
   const toggleFav = async () => {
@@ -251,28 +252,44 @@ export default function ProductDetails() {
       <div className="lg:mx-auto lg:max-w-[1120px] lg:px-6 lg:pt-4">
 
         {/* ---------------- Hero ---------------- */}
-        {/* Full width, edge to edge, up under the status bar and the glass
-            controls. Height is capped so the price and the Buy bar stay on the
-            first screen. */}
+        {/* Airbnb-style: the photo is the hero. Full width, edge to edge, up
+            under the status bar, no radius, no shadow, no frame and no scrim.
+            Height is clamped so the price and the Buy bar stay on the first
+            screen at 360px and 430px. */}
         <section
-          className="relative w-full overflow-hidden lg:rounded-[24px]"
-          style={{ height: 'min(36vh, 320px)' }}
-          onTouchStart={onHeroTouchStart}
-          onTouchEnd={onHeroTouchEnd}
+          className="relative w-full overflow-hidden bg-surface2 lg:rounded-[24px]"
+          style={{ height: 'clamp(260px, 38vh, 340px)' }}
         >
-          {/* The same artwork, blurred and scaled, fills the whole area: no
-              tint block and no flat bars behind the photo, in either theme. */}
-          {images[gallery] && (
+          {images.length > 0 ? (
             <div
-              aria-hidden
-              className="absolute -inset-6 scale-[1.2] bg-cover bg-center blur-[24px]"
-              style={{ backgroundImage: `url(${images[gallery]})` }}
-            />
+              ref={scrollerRef}
+              onScroll={onGalleryScroll}
+              className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
+            >
+              {images.map((src, i) => (
+                <div key={src} className="h-full w-full shrink-0 snap-center snap-always">
+                  <img
+                    src={src}
+                    alt={i === 0 ? product.name : `${product.name} — photo ${i + 1}`}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-full object-cover object-center"
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid h-full w-full place-items-center bg-surface2 text-faint">
+              <ImageOff size={30} strokeWidth={1.5} aria-hidden />
+            </div>
           )}
-          {/* Soft fade at the bottom, into the page background. */}
-          <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-canvas" />
 
-          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),10px)]">
+          {/* White glass controls, 12px below the safe-area top. */}
+          <div
+            className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4"
+            style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}
+          >
             <button
               onClick={() => nav(-1)}
               aria-label="Back"
@@ -298,44 +315,31 @@ export default function ProductDetails() {
             </div>
           </div>
 
-          {/* The artwork itself: square, whole, never cropped, 24px smaller
-              than the hero so it never touches the edges unevenly. Both sides
-              use the hero height directly, so the square can never overflow. */}
-          <div className="absolute inset-0 z-10 grid place-items-center">
-            {images[gallery] ? (
-              <img
-                src={images[gallery]}
-                alt={product.name}
-                className="rounded-[24px] object-contain shadow-[0_20px_48px_-28px_rgb(var(--scrim)/0.55)]"
-                style={artBox}
-              />
-            ) : (
-              <div className="grid place-items-center rounded-[24px] bg-surface2 text-faint" style={artBox}>
-                <ImageOff size={30} strokeWidth={1.5} aria-hidden />
-              </div>
-            )}
-          </div>
-
-          {off > 0 && (
-            <span className="absolute bottom-5 left-5 z-20 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
-              −{off}%
-            </span>
-          )}
-
+          {/* Dot pill, above the sheet overlap (the sheet covers 24px). */}
           {images.length > 1 && (
-            <div className="absolute inset-x-0 bottom-2 z-20 flex justify-center gap-1.5">
-              {images.map((src, i) => (
-                <span
-                  key={src}
-                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-chip/90' : 'w-1.5 bg-chip/40')}
-                />
-              ))}
+            <div
+              className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
+              style={{ bottom: 'calc(24px + 10px)' }}
+            >
+              <span className="flex items-center gap-1.5 rounded-full bg-scrim/25 px-2 py-1.5">
+                {images.map((src, i) => (
+                  <span
+                    key={src}
+                    className={cn(
+                      'h-1.5 rounded-full transition-all',
+                      i === gallery ? 'w-4 bg-chip' : 'w-1.5 bg-chip/50'
+                    )}
+                  />
+                ))}
+              </span>
             </div>
           )}
         </section>
 
-        {/* ---------------- Detail ---------------- */}
-        <div className="px-5 pt-3 lg:px-0">
+        {/* ---------------- Sheet ---------------- */}
+        {/* Everything below rides on a sheet that overlaps the photo by 24px
+            and scrolls with the page. */}
+        <div className="relative -mt-6 rounded-t-[28px] bg-canvas px-5 pt-5 lg:mt-3 lg:rounded-none lg:bg-transparent lg:px-0 lg:pt-3">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
             {reviews.length > 0 ? (
@@ -358,7 +362,16 @@ export default function ProductDetails() {
 
           {/* Price + quantity */}
           <div className="mt-2.5 rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
-            <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
+            {/* The discount pill lives in the price card now — nothing overlaps
+                the photo edge. */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="lg" />
+              {off > 0 && (
+                <span className="rounded-full bg-deal px-2 py-0.5 text-[11px] font-semibold text-ondeal">
+                  −{off}%
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-[11.5px] text-muted">
               {product.stock > 0 ? (
                 <><span className="font-medium text-ok">In stock</span>{off > 0 && <> · save {off}%</>}</>

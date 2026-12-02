@@ -226,6 +226,24 @@ export async function buildSquareImages(img: HTMLImageElement) {
   return { full, thumb, autoRect, bg };
 }
 
+/** Re-render an already-square blob at another size (avatar thumbnails). */
+export async function resizeSquareBlob(source: Blob, size: number, quality = 0.85): Promise<Blob> {
+  try {
+    const img = await decodeImage(source);
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return source;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, size, size);
+    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+    return out ?? source;
+  } catch {
+    return source;
+  }
+}
+
 /** Tiny content hash, so the same picture always gets the same object name. */
 export async function blobHash(blob: Blob): Promise<string> {
   try {

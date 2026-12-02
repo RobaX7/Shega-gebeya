@@ -1,6 +1,6 @@
 # Shega Gebeya — UI redesign notes
 
-Last updated: 2026-11-30 (visual-bug fix pass)
+Last updated: 2026-12-02 (image reliability, hero v2, presence, upload, keyboard)
 
 ---
 
@@ -1102,3 +1102,225 @@ Still not verified: the real database path (the project still points at
 `https://demo.supabase.co`), so live product files, favourite writes and the
 placeholder/no-image states were not exercised against real data, and the
 migrations still need a staging run.
+
+---
+
+## 12. Image reliability, product hero v2, real presence, upload and keyboard pass (2026-12-02)
+
+Every item below starts from the root cause, not the symptom. Nothing outside the
+named areas was restyled, and every colour still comes from a token.
+
+### A. Home product images failing to load
+
+Three separate causes, all in the shared image path:
+
+1. **R2 keys were used as `src`.** A stored reference is either an https URL or a
+   bare key like `<uuid>/products/<hash>-512.webp`. Only `Home` resolved keys via
+   `r2-download`; `ProductCard` (used by Search, Favourites, Deals), the Search
+   list rows and the product hero passed the raw key. The browser then resolved it
+   against the current page and 404'd, which is why the same product could look
+   broken in a list and fine somewhere else. Resolution now lives in one place,
+   `src/lib/media.ts` (`resolveMediaUrl`, memoised + de-duplicated per session), and
+   `ProductImage` / the hero sign keys themselves.
+2. **The image was hidden until `onLoad`, and `onLoad` never fires for an
+   already-complete image.** A cached or previously-decoded file (opening a product
+   and coming back) mounted with `img.complete === true`, so `opacity-0` was never
+   lifted: a blank box. `ProductImage` now checks `img.complete && naturalWidth > 0`
+   on mount, and it never hides the photo: a shimmer sits *behind* it and the photo
+   paints over the shimmer when it decodes.
+3. **Resolution was serial.** Home awaited one `r2-download` call per product in a
+   `for` loop (up to 500 products) before painting. That loop is gone; images start
+   immediately and resolve in parallel through the shared cache.
+
+Also fixed while there:
+
+* `onError` falls back to the original full-size file, then to the neutral
+  placeholder with the category icon. Never a broken-image box.
+* `loading="lazy"` is gone from carousels and the first eight cards (`eager` prop →
+  `loading="eager"` + `fetchPriority="high"`), `decoding="async"` everywhere.
+* Sold-out cards keep the identical full-bleed image plus the 12% dim.
+
+### B. Card artwork fills its square
+
+`ProductImage` is now `object-fit: cover; object-position: center` on an
+`aspect-square` box that is flush to the card's top, left and right edges. The
+blurred-copy backdrop, the `object-contain` fallback, the padding/inner-box and the
+`img-bed` bed are gone, so a wide file (the Muse artwork) is cropped at the sides
+and no band can appear under any image. One component drives Home grid, carousels,
+Search, Favourites, Browse and Deal of the Day.
+
+### C. Product detail hero (Airbnb style)
+
+* Photo: full width, edge to edge, starts at y=0 under the status bar,
+  `height: clamp(260px, 38vh, 340px)`, `cover`, no radius, no shadow, no frame, no
+  blurred copy, no colour tint, no gradient scrim over it.
+* Controls: 40×40 white-glass circles at `calc(env(safe-area-inset-top) + 12px)`,
+  ink icons, red filled heart when saved.
+* Sheet: the page background, `border-top-radius: 28px`, `margin-top: -24px`
+  (measured overlap exactly 24px), 20px side padding, scrolls with the page.
+* Multiple photos: a native horizontal scroller with `snap-x snap-mandatory` and
+  `snap-center` slides (so the swipe is the browser's own gesture and cannot fight
+  the vertical scroll), with a dot pill 34px from the hero bottom, i.e. above the
+  24px sheet overlap.
+* The discount pill moved out of the photo into the price card, next to the price.
+* Title, seller row, price card, quantity, info tiles and the fixed Buy bar are
+  unchanged.
+
+### D. Profile picture upload — "failed to fetch"
+
+**Root cause:** the browser PUT the file straight to R2 with a pre-signed URL.
+Without a matching bucket CORS rule the browser blocks that request and `fetch`
+throws a bare `TypeError: Failed to fetch`; no amount of error handling in the app
+can fix that. Fixed at the source:
+
+* `supabase/functions/r2-upload` now accepts the bytes (`fileBase64`) and writes the
+  object to R2 server-side with the AWS signer, returning `fileKey` plus a 15-minute
+  GET URL. Browser → R2 CORS is no longer in the path. The old pre-signed PUT is
+  still returned for a client that sends no bytes, and the app falls back to it if
+  it is talking to an older deployment.
+* The photo is cropped to a square, then rendered to **512×512 WebP in the browser**
+  (`resizeSquareBlob`) and a **128px thumbnail** is generated and uploaded next to it
+  (best effort — a failed thumbnail never fails the photo).
+* After the profile row is updated, `AuthContext.applyAvatar(key, url)` writes the
+  new value into the global store, so header, chat lists, thread and profile show
+  the new picture immediately, with no reload.
+* Errors are human: no connection / file too large / unsupported file / try again.
+  The real error is always logged to the console, and the inline error card has a
+  **Retry** button that re-runs the same upload.
+* `ChatDetails` group/channel photos use the same server-side path.
+
+### E. Member ID
+
+`formatMemberId` no longer inserts a space: the ID is one plain six-digit number
+(`123462`). Every screen that shows it (Profile, Edit profile, user profile, chat
+details) uses that one function, and copy writes the same raw value.
+
+### F. Light mode still opening dark
+
+**Root causes:** (1) the service worker served `/index.html` **cache-first**, so a
+device kept the first shell it ever cached — the old pre-paint theme script and old
+bundle — no matter what shipped afterwards; (2) the Android theme inherited
+`Theme.AppCompat.DayNight`, which lets the OS force-dark a light app.
+
+Fixes:
+
+* `public/sw.js`: navigations and HTML are **network-first** (cache only as the
+  offline fallback), hashed assets stay cache-first, cache bumped to `shega-v2`.
+* `theme_pref_v3` is the new key. On the first run of this build everybody moves to
+  **Light** once and both older keys (`theme_pref_v2`, `sg_theme`) are deleted.
+  From then on the Settings picker is stored and respected.
+* Dark tokens apply only under `[data-theme='dark']`; no `prefers-color-scheme:
+  dark` block exists in CSS, so nothing can darken by itself. `color-scheme` is set
+  on the root (`light`/`dark`) from the same state, and the only media query left is
+  the pre-paint script resolving an explicit "System" choice.
+* Android: `Theme.AppCompat.Light.NoActionBar` + `android:forceDarkAllowed=false`
+  on every theme, `WebView.setForceDarkAllowed(false)` in `MainActivity`, window
+  background set to the light canvas token, PWA `background_color` matched.
+* `theme-color`, the iOS status-bar style and the native `StatusBar` style still
+  follow the active theme, applied before first paint.
+
+### G. Real online status
+
+* New migration `supabase/migrations/20261203000000_presence.sql`:
+  `profiles.show_online_status` (default true) and
+  `user_presence(user_id, last_seen_at)` with RLS. The timestamp lives in its own
+  table on purpose: `profiles` is readable by every signed-in user, so a column
+  there could only be hidden in the UI. With RLS, a hidden user's row is unreadable
+  through the API; `get_user_presence()` is the only reader and returns no timestamp
+  when sharing is off. `touch_presence()` stamps the time server-side (a client
+  cannot forge it) and `set_online_status()` is the Settings toggle. The
+  self-update guard's allow-list now includes `show_online_status`.
+* `src/lib/presence.ts`: Supabase Realtime Presence on one shared channel plus a
+  30-second heartbeat that also writes `last_seen_at`; untrack + a `keepalive`
+  write on `visibilitychange → hidden`, `pagehide` and sign-out. A user is online
+  only if presence is active **or** `last_seen_at` is under 70 seconds old.
+* Chat header subline: `online`, `last seen just now`, `last seen 5 minutes ago`,
+  `last seen today at 3:42 PM`, `last seen yesterday at 3:42 PM`, `last seen Nov 29`,
+  or `last seen a long time ago` when there is no timestamp. Groups still show
+  "N members" and channels "N subscribers" — never "online".
+* Settings → "Show my online status and last seen" (on by default). When it is off,
+  others see "last seen recently" **and** the user cannot read anyone else's exact
+  status either.
+
+### H. Chat keyboard white screen / page drag
+
+* The thread is a locked full-screen layout: `flex` column at
+  `100dvh` → `var(--app-height)` (fallback), header fixed in the column, message list
+  `flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain`, input bar
+  a normal flex child (not `position: fixed` relative to the layout viewport).
+* While the route is open, `html` and `body` get `app-locked` (overflow hidden,
+  `position: fixed`, width/height 100%, `overscroll-behavior: none`) and are released
+  on the way out.
+* Viewport meta now includes `interactive-widget=resizes-content`;
+  `src/lib/viewport.ts` tracks `visualViewport` resize/scroll into `--app-height` and
+  forces the page back to 0,0 if a locked route is ever panned.
+* Safe-area padding on the input bar applies only while the keyboard is closed, so
+  the bar sits directly on the keyboard. Opening the keyboard scrolls the list to the
+  newest message (the list scrolls, never the document).
+* Capacitor Keyboard `resize: 'body'` configured; `Sheet` now sizes to
+  `--app-height`, so sheets with text fields stay above the keyboard too.
+
+### I. Keyboard closing after send
+
+* The send button has `tabIndex={-1}` and cancels `pointerdown`/`mousedown`, so it can
+  never take focus from the input; attach and emoji do the same, as do the "+" menu
+  rows, so returning from the attachment menu keeps the keyboard up.
+* After sending, the value is cleared and `input.focus()` is called again, both
+  immediately and after the async send resolves.
+* The composer is a memoised `Composer` component with stable handlers and the same
+  input element (no key changes, no conditional swap), so adding a message does not
+  re-render or re-focus it; the sent message is inserted optimistically.
+* The keyboard closes only on a tap outside (the conversation), or by leaving the
+  chat. No `blur()` is called anywhere in the send, offer or attachment path.
+
+### J. QA performed
+
+Rendered in the cloud browser at 360×800 and 430×932 against the dev server, with a
+temporary local data stub (square, wide 1200×600, tall 600×1200, no-image and
+sold-out products; one direct chat with three messages). The stub and the temporary
+mock profile were removed before the final build; `src/lib/supabase.ts` is unchanged.
+
+Measured results:
+
+* Home, fresh install with empty storage: 14 images, every card photo `object-fit:
+  cover`, `opacity: 1`, `complete: true`, `loading="eager"`, 1px card border inside
+  the card (dx = dy = 1), no bars. Cold reload paints them all on the first frame.
+* Fallback chain: a deliberately broken thumbnail swapped itself to the original
+  file and showed fully; a product with no image showed the category icon and no
+  `<img>`; opening a product and coming back (the cached-image case) left the card
+  visible with no stuck shimmer.
+* Product hero 360: from y=0, 304px (38vh), radius 0, no shadow, `cover`; sheet top
+  280 = 24px overlap, 28px radius, canvas background, 20px padding; back button
+  40×40 at top 12 with `rgba(255,255,255,0.85)`; discount pill inside the price card;
+  price card bottom 636 < Buy bar top 704. At 430: hero 340px, radius 0, price card
+  still fully above the Buy bar, desktop Buy button hidden.
+* Theme: fresh install on an emulated dark phone → `data-theme="light"`,
+  `theme_pref_v3="light"`, `theme-color: rgb(246, 245, 242)`, status bar `default`.
+  Picking Dark stores `dark` and survives a reload; picking Light restores it.
+* Profile: member ID renders `123462` (no space); online-status switch on by default.
+* Chat: `html`/`body` locked (`position: fixed`, `overflow: hidden`), `--app-height:
+  800px`, screen 0–800, list 62–739 (`overflow-y: auto`, `overscroll-behavior:
+  contain`), composer 739–800 as a flex child, document not scrollable, `scrollY` 0.
+  Subline renders the real label ("last seen 5 minutes ago").
+* Keyboard/send: focus stays on the message input after each send, the field clears,
+  three messages in a row all appear, the list ends pinned to the newest message
+  (scroll delta 0) and the document never scrolls; tapping the conversation is what
+  dismisses focus.
+
+Deployment steps this code needs:
+
+1. Run `supabase/migrations/20261203000000_presence.sql`.
+2. Redeploy the `r2-upload` edge function (the server-side upload path and the
+   human error messages live in it).
+3. Optionally add the bucket CORS rule for the legacy pre-signed path: origins
+   `https://shegagebeya.com`, `https://localhost`, `capacitor://localhost`,
+   `http://localhost`, `http://localhost:5173`; methods GET/PUT/POST/HEAD; headers
+   `Content-Type` and `x-amz-*`; expose `ETag`; max age 3600. Not required for the
+   new path.
+4. Rebuild the Android app for the theme forced-dark change.
+
+Still not verified here: the project points at `https://demo.supabase.co`, so real
+R2 uploads, two-account presence, favourite writes and the migrations themselves
+could not be executed — they need a staging run with the steps above. The keyboard
+was verified structurally (locked layout, measured `--app-height`, flex geometry,
+focus retention) rather than with a real on-screen keyboard in this environment.

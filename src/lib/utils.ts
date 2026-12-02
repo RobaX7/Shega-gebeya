@@ -28,9 +28,12 @@ export const usernameError = (value: string): string | null => {
   return null;
 };
 
-/** Member IDs are always six digits, no leading zero: 100000–999999. */
-export const formatMemberId = (id?: string | null) =>
-  !id || id.length !== 6 ? (id || '') : `${id.slice(0, 3)} ${id.slice(3)}`;
+/**
+ * Member IDs are always six digits, no leading zero: 100000–999999.
+ * Shown as one plain number ("123462") — never spaced or dashed, so what the
+ * screen shows is exactly what the copy button puts on the clipboard.
+ */
+export const formatMemberId = (id?: string | null) => id || '';
 
 export const discountPct = (price: number, compare: number | null) => {
   if (!compare || compare <= price) return 0;

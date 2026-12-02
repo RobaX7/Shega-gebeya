@@ -142,6 +142,26 @@
   }
   html, body, #root { height: 100%; }
 
+  /* Document lock, used by the chat thread while it is open. The page itself
+     stops scrolling, so the browser has nothing to pan and cannot show a white
+     gap or drag the chrome around behind the keyboard. */
+  html.app-locked,
+  html.app-locked body {
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  /* Full-screen layout that shrinks with the keyboard (see lib/viewport.ts). */
+  .app-screen {
+    height: 100dvh;
+    height: var(--app-height, 100dvh);
+    overscroll-behavior: none;
+  }
+
   body {
     margin: 0;
     background: rgb(var(--canvas));

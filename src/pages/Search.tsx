@@ -189,10 +189,12 @@ export default function Search() {
       {[...official, ...sellers].map((p) => (
         <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
           <ProductImage
-            src={p.thumbnail}
+            src={p.thumbnail || p.images?.[0] || null}
+            fallbackSrc={p.images?.[0] || null}
             icon={categoryIcon(p.name || '')}
             className="h-16 w-16 shrink-0"
             rounded="rounded-tile"
+            eager
           />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-fg">{p.name}</p>

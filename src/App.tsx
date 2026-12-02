@@ -55,6 +55,7 @@ import ChatRoom from '@/pages/ChatRoom'; // We will build this next!
 import EditProfile from '@/pages/EditProfile';
 import UserProfile from '@/pages/UserProfile';
 import ChatDetails from '@/pages/ChatDetails';
+import { startPresence, stopPresence, leavePresence } from '@/lib/presence';
 
 function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   const loc = useLocation();
@@ -70,6 +71,30 @@ function LoginRequiredBridge() {
     window.addEventListener(LOGIN_EVENT, open);
     return () => window.removeEventListener(LOGIN_EVENT, open);
   }, [nav]);
+  return null;
+}
+
+/**
+ * Keeps the signed-in user's presence alive while the app is in the foreground
+ * and honours the "Show my online status" setting. Rendered once, app-wide, so
+ * every chat header can see the same online set.
+ */
+function PresenceHeartbeat() {
+  const { user, profile } = useAuth();
+  const enabled = !!user && (profile?.show_online_status ?? true);
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId || !enabled) {
+      stopPresence();
+      return;
+    }
+    startPresence(userId);
+    return () => stopPresence();
+  }, [userId, enabled]);
+
+  useEffect(() => () => { void leavePresence(); }, []);
+
   return null;
 }
 
@@ -104,6 +129,7 @@ export default function App() {
   return (
     <VersionGate>
       {user && <NotificationBridge />}
+      <PresenceHeartbeat />
       <LoginRequiredBridge />
       <BackButtonHandler />
       <div className="relative min-h-screen w-full bg-canvas text-fg">

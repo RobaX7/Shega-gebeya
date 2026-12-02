@@ -28,6 +28,19 @@ export default function Profile() {
   });
   const [hidden, setHidden] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [savingOnline, setSavingOnline] = useState(false);
+
+  const onlineOn = profile?.show_online_status !== false;
+
+  const toggleOnline = async () => {
+    const next = !onlineOn;
+    setSavingOnline(true);
+    const { data, error } = await supabase.rpc('set_online_status', { p_show: next });
+    setSavingOnline(false);
+    const failure = error?.message || (data as { error?: string } | null)?.error;
+    if (failure) { push(failure, 'error'); return; }
+    await refreshProfile();
+  };
 
   useEffect(() => {
     try { setHidden(localStorage.getItem(HIDE_KEY) === '1'); } catch { /* ignore */ }
@@ -256,6 +269,36 @@ export default function Profile() {
                 onChange={setTheme}
                 className="-mx-0 px-0"
               />
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-hairline/[0.07] pt-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium text-fg">Show my online status and last seen</p>
+                <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
+                  {onlineOn
+                    ? 'Others see when you are online.'
+                    : 'Others only see "last seen recently", and you cannot see theirs either.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={onlineOn}
+                aria-label="Show my online status and last seen"
+                disabled={savingOnline}
+                onClick={toggleOnline}
+                className={cn(
+                  'press relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50',
+                  onlineOn ? 'bg-solid' : 'bg-surface3'
+                )}
+              >
+                <span
+                  className={cn(
+                    'absolute left-1 top-1 h-5 w-5 rounded-full bg-raised shadow-soft transition-transform',
+                    onlineOn ? 'translate-x-5' : 'translate-x-0'
+                  )}
+                />
+              </button>
             </div>
           </div>
 

@@ -1,81 +1,138 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImageOff, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import Skeleton from './Skeleton';
+import { resolveMediaUrl } from '@/lib/media';
 
 /**
  * THE product image box.
  *
  * Every list (home rails, grids, favourites, search, deal of the day) and the
  * product hero use this exact component, so the same file looks identical
- * everywhere.
+ * everywhere: a 1:1 square, flush to the card's top, left and right edges, with
+ * `object-fit: cover` so the picture is zoomed until it touches all four
+ * borders. There is no padding, no inner panel, no blurred backdrop and no
+ * letterboxing — nothing can show a band under an image.
  *
- * The artwork fills the square edge to edge, flush with the card's top, left
- * and right sides: no padding, no inner panel, no inner radius.
+ * Loading is deliberately defensive, because this is what used to leave grey
+ * boxes:
  *
- * Squares (every new upload is square) are simply contained, which fills the
- * box exactly. Old non-square files are contained too, and the empty space is
- * filled with a blurred, slightly scaled copy of the same image — never a
- * beige or grey bar, and never a stretched picture.
+ * - `src` may be an https URL *or* a bare R2 key; keys are signed here, once,
+ *   through `resolveMediaUrl`, instead of being dropped into `src` raw.
+ * - an image that is already cached and complete on mount never fires `onLoad`,
+ *   so `img.complete` is checked as well.
+ * - the photo is never hidden while loading: a shimmer sits *behind* it and the
+ *   photo simply paints over the shimmer when it decodes.
+ * - a failed thumbnail falls back to the original file, then to the neutral
+ *   placeholder with the category icon.
+ * - `loading="lazy"` is opt-out (`eager`) for carousels and the first cards.
  */
 export default function ProductImage({
   src,
+  fallbackSrc,
   alt = '',
   icon: Icon,
   className,
   imageClassName,
-  rounded = 'rounded-[20px]'
+  rounded = 'rounded-[20px]',
+  eager = false
 }: {
   src?: string | null;
+  /** Original (full size) file, tried automatically when `src` fails. */
+  fallbackSrc?: string | null;
   alt?: string;
   icon?: LucideIcon;
   className?: string;
   imageClassName?: string;
   rounded?: string;
+  /** Load immediately (carousels, first screen). Never lazy there. */
+  eager?: boolean;
 }) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [primary, setPrimary] = useState<string | null>(null);
+  const [original, setOriginal] = useState<string | null>(null);
+  const [usingOriginal, setUsingOriginal] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState(false);
 
+  // Resolve the primary reference (URL or R2 key).
   useEffect(() => {
+    let alive = true;
+    setPrimary(null);
+    setOriginal(null);
+    setUsingOriginal(false);
     setLoaded(false);
-    setBroken(false);
-  }, [src]);
+    setFailed(false);
+    resolveMediaUrl(src).then((url) => {
+      if (!alive) return;
+      if (url) setPrimary(url);
+      else if (fallbackSrc) setUsingOriginal(true);
+      else setFailed(true);
+    });
+    return () => { alive = false; };
+  }, [src, fallbackSrc]);
 
-  const showImage = !!src && !broken;
+  // Resolve the original only when we actually need it.
+  useEffect(() => {
+    if (!usingOriginal || original) return;
+    let alive = true;
+    resolveMediaUrl(fallbackSrc).then((url) => {
+      if (!alive) return;
+      if (url) setOriginal(url);
+      else setFailed(true);
+    });
+    return () => { alive = false; };
+  }, [usingOriginal, fallbackSrc, original]);
+
+  const current = usingOriginal ? original : primary;
+
+  // Cached / already-decoded files finish before React can attach onLoad.
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+  }, [current]);
+
   const Placeholder = Icon ?? ImageOff;
+  const showPlaceholder = failed || (!src && !fallbackSrc);
+
+  const onError = () => {
+    if (!usingOriginal && fallbackSrc && fallbackSrc !== src) {
+      setLoaded(false);
+      setUsingOriginal(true);
+      return;
+    }
+    setFailed(true);
+  };
 
   return (
     <div className={cn('relative aspect-square w-full overflow-hidden bg-surface', rounded, className)}>
-      {showImage && (
-        /* The blurred copy of the same file: fills whatever the contained
-           artwork leaves empty, so there is only ever one image on screen. */
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -inset-4 scale-[1.2] bg-cover bg-center blur-[24px]"
-          style={{ backgroundImage: `url(${src as string})` }}
-        />
-      )}
-
-      {showImage && !loaded && <Skeleton className="absolute inset-0 rounded-none" />}
-
-      {showImage ? (
-        <img
-          src={src as string}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => { setBroken(true); setLoaded(true); }}
-          className={cn(
-            'relative h-full w-full object-contain transition-opacity duration-300',
-            loaded ? 'opacity-100' : 'opacity-0',
-            imageClassName
-          )}
-        />
-      ) : (
-        <div className="relative grid h-full w-full place-items-center text-faint" aria-hidden>
+      {current && !failed ? (
+        <>
+          {/* Behind the photo, never instead of it: the artwork paints over
+              the shimmer as soon as it decodes. */}
+          {!loaded && <span aria-hidden className="skeleton absolute inset-0" />}
+          <img
+            key={current}
+            ref={imgRef}
+            src={current}
+            alt={alt}
+            decoding="async"
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : 'auto'}
+            draggable={false}
+            onLoad={() => setLoaded(true)}
+            onError={onError}
+            className={cn(
+              'absolute inset-0 h-full w-full object-cover object-center',
+              imageClassName
+            )}
+          />
+        </>
+      ) : showPlaceholder ? (
+        <div className="relative grid h-full w-full place-items-center bg-surface2 text-faint" aria-hidden>
           <Placeholder size={26} strokeWidth={1.6} />
         </div>
+      ) : (
+        <span aria-hidden className="skeleton absolute inset-0" />
       )}
     </div>
   );

@@ -18,11 +18,14 @@ import { categoryIcon } from '@/lib/categoryIcons';
 export default function ProductCard({
   product,
   onFavChange,
-  initialFav
+  initialFav,
+  eager = false
 }: {
   product: Product;
   onFavChange?: () => void;
   initialFav?: boolean;
+  /** First screen / carousels: load immediately, never lazy. */
+  eager?: boolean;
 }) {
   const { user } = useAuth();
   const [fav, setFav] = useState(!!initialFav);
@@ -72,10 +75,12 @@ export default function ProductCard({
         {/* Full-bleed artwork: flush to the card's top, left and right edges.
             The card's own radius does the clipping. */}
         <ProductImage
-          src={product.thumbnail}
+          src={product.thumbnail || product.images?.[0] || null}
+          fallbackSrc={product.images?.[0] || null}
           alt={cleanName}
           icon={CategoryIcon}
           rounded="rounded-none"
+          eager={eager}
         />
 
         {/* Sold out never shrinks or moves the picture: a 12% dim and a pill. */}

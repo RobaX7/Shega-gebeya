@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
 import { chatDay, chatTime, isVerifiedUser, resolveAvatar } from '@/lib/chat';
+import { usePresenceLabel } from '@/lib/presence';
 import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -60,7 +61,7 @@ export default function ChatRoom() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { push } = useToast();
 
   const [messages, setMessages] = useState<Message[]>([]);
@@ -84,6 +85,8 @@ export default function ChatRoom() {
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const firstLoad = useRef(true);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const kind = conv?.kind || 'direct';
   const isRoom = kind === 'group' || kind === 'channel';
@@ -211,15 +214,62 @@ export default function ChatRoom() {
     })();
   }, [messages, isRoom, senderNames]);
 
+  /**
+   * Scroll the message list itself (never the document) to the newest message.
+   * `scrollIntoView` here could pan the page, which is exactly the white gap
+   * this layout exists to prevent.
+   */
+  const pinToLatest = useCallback((smooth = false) => {
+    const el = listRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 280;
     if (firstLoad.current || nearBottom) {
-      bottomRef.current?.scrollIntoView({ behavior: firstLoad.current ? 'auto' : 'smooth', block: 'end' });
+      pinToLatest(!firstLoad.current);
       firstLoad.current = false;
     }
-  }, [messages]);
+  }, [messages, pinToLatest]);
+
+  // The thread is a locked, full-screen layout: the document itself must never
+  // scroll while this route is open, or the browser can drag the page around
+  // behind the keyboard. Released on the way out.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('app-locked');
+    document.body.classList.add('app-locked');
+    window.scrollTo(0, 0);
+    return () => {
+      root.classList.remove('app-locked');
+      document.body.classList.remove('app-locked');
+    };
+  }, []);
+
+  // Track the keyboard through the visual viewport (Android Chrome + iOS).
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const inset = window.innerHeight - vv.height - vv.offsetTop;
+      setKeyboardOpen(inset > 80);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  // Opening the keyboard keeps the last message above the input bar.
+  useEffect(() => {
+    if (keyboardOpen) pinToLatest(false);
+  }, [keyboardOpen, pinToLatest]);
 
   // Opening/closing the offer composer scrolls it into view instead of leaving
   // it below the fold.
@@ -242,6 +292,8 @@ export default function ChatRoom() {
     if (raw === undefined) setText('');
     setEmojiOpen(false);
     setAttachOpen(false);
+    // Keep the keyboard up: the input keeps focus through the send.
+    inputRef.current?.focus({ preventScroll: true });
 
     const temp: Message = {
       id: `temp-${Date.now()}`,
@@ -259,6 +311,7 @@ export default function ChatRoom() {
       p_content: body,
     });
     setSending(false);
+    inputRef.current?.focus({ preventScroll: true });
 
     const res = data as { error?: string; id?: string; created_at?: string } | null;
     const failure = error?.message || res?.error;
@@ -280,11 +333,14 @@ export default function ChatRoom() {
 
   const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading…';
   const memberCount = members.length || 1;
+  // Hiding your own status also hides everyone else's from you.
+  const sharesPresence = profile?.show_online_status !== false;
+  const directStatus = usePresenceLabel(isRoom ? null : otherUser?.id ?? null, sharesPresence);
   const subtitle = isRoom
     ? isChannel
       ? `${memberCount} ${memberCount === 1 ? 'subscriber' : 'subscribers'}`
       : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
-    : 'online';
+    : directStatus;
   const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
 
   const filteredMembers = members.filter((m) => {
@@ -314,11 +370,25 @@ export default function ChatRoom() {
     }
   }, [params, conv]);
 
+  // Stable handlers for the memoised composer: a new message must not change
+  // these identities, or the input bar would re-render (and could lose focus).
+  const sendRef = useRef(sendMessage);
+  useEffect(() => { sendRef.current = sendMessage; });
+  const handleSend = useCallback(() => { void sendRef.current(); }, []);
+  const handleAttach = useCallback(() => {
+    setAttachOpen((v) => !v);
+    setEmojiOpen(false);
+    setMenuOpen(false);
+  }, []);
+  const handleEmoji = useCallback(() => {
+    setEmojiOpen((v) => !v);
+    setAttachOpen(false);
+    setMenuOpen(false);
+  }, []);
+  const handleFocus = useCallback(() => pinToLatest(false), [pinToLatest]);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg"
-      style={{ height: '100dvh' }}
-    >
+    <div className="app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg">
       {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
           left-aligned. The avatar + name open the chat details page. */}
       <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
@@ -377,6 +447,11 @@ export default function ChatRoom() {
       <div
         ref={listRef}
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
+        /* Tapping the conversation dismisses the keyboard; sending never does. */
+        onPointerDown={() => {
+          const el = document.activeElement;
+          if (el instanceof HTMLInputElement) el.blur();
+        }}
       >
         {loading ? (
           <div className="mx-auto max-w-3xl space-y-2.5 pt-2">
@@ -477,59 +552,22 @@ export default function ChatRoom() {
         {!loading && <div className="mx-auto max-w-3xl">{activeDealPanel}</div>}
       </div>
 
-      {/* COMPOSER */}
-      <div className="safe-bottom relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 pb-2 backdrop-blur-2xl">
-        {!canPost ? (
-          <p className="text-center text-[12px] font-semibold text-faint py-2.5 flex items-center justify-center gap-1.5">
-            <Lock size={12} /> Only admins can post in this channel
-          </p>
-        ) : (
-          <div className="flex items-end gap-1.5 max-w-3xl mx-auto">
-            <button
-              onClick={() => { setAttachOpen((v) => !v); setEmojiOpen(false); setMenuOpen(false); }}
-              aria-label="Attach"
-              className={`w-10 h-10 rounded-full flex items-center justify-center transition active:scale-95 shrink-0 ${
-                attachOpen ? 'bg-accent/12 text-accent' : 'text-muted active:bg-surface2'
-              }`}
-            >
-              <Plus size={22} strokeWidth={2} />
-            </button>
-
-            <div className="flex-1 min-w-0 relative">
-              <input
-                type="text"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
-                }}
-                placeholder="Message"
-                className="w-full h-11 pl-4 pr-11 rounded-full bg-surface2 ring-1 ring-hairline/[0.06] focus:ring-2 focus:ring-accent/40 focus:bg-surface outline-none text-[15px] text-fg placeholder:text-faint transition"
-              />
-              <button
-                onClick={() => { setEmojiOpen((v) => !v); setAttachOpen(false); setMenuOpen(false); }}
-                aria-label="Emoji"
-                className={`absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center transition ${
-                  emojiOpen ? 'text-accent bg-accent/12' : 'text-faint active:bg-surface2'
-                }`}
-              >
-                <Smile size={19} strokeWidth={1.9} />
-              </button>
-            </div>
-
-            {text.trim() && (
-              <button
-                onClick={() => sendMessage()}
-                aria-label="Send"
-                disabled={sending}
-                className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand disabled:opacity-60"
-              >
-                <Send size={18} strokeWidth={2.2} className="-ml-0.5" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {/* COMPOSER — memoised, so adding a message never re-renders (or
+          re-focuses) the input. */}
+      <Composer
+        text={text}
+        onTextChange={setText}
+        onSend={handleSend}
+        onFocus={handleFocus}
+        sending={sending}
+        canPost={canPost}
+        attachOpen={attachOpen}
+        emojiOpen={emojiOpen}
+        keyboardOpen={keyboardOpen}
+        inputRef={inputRef}
+        onAttach={handleAttach}
+        onEmoji={handleEmoji}
+      />
 
       {/* ---------- portalled popovers (never clipped or overlapped by the thread) ---------- */}
       {menuOpen && createPortal(
@@ -614,6 +652,7 @@ export default function ChatRoom() {
                 <button
                   key={e}
                   onClick={() => setText((t) => t + e)}
+                  onPointerDown={keepKeyboard}
                   className="h-10 rounded-xl text-[21px] active:bg-surface2 transition"
                 >
                   {e}
@@ -698,6 +737,106 @@ export default function ChatRoom() {
   );
 }
 
+/** Never let a composer button take focus (and the keyboard) off the input. */
+const keepKeyboard = (e: React.SyntheticEvent) => e.preventDefault();
+
+/**
+ * The message bar.
+ *
+ * Memoised on purpose: sending a message updates the thread, not the composer,
+ * so this subtree does not re-render and the focused <input> is never swapped
+ * or blurred — the keyboard stays open, Telegram-style.
+ */
+const Composer = memo(function Composer({
+  text, onTextChange, onSend, onFocus, sending, canPost,
+  attachOpen, emojiOpen, keyboardOpen, inputRef, onAttach, onEmoji,
+}: {
+  text: string;
+  onTextChange: (value: string) => void;
+  onSend: () => void;
+  onFocus: () => void;
+  sending: boolean;
+  canPost: boolean;
+  attachOpen: boolean;
+  emojiOpen: boolean;
+  keyboardOpen: boolean;
+  inputRef: React.RefObject<HTMLInputElement>;
+  onAttach: () => void;
+  onEmoji: () => void;
+}) {
+  return (
+    <div
+      className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
+      /* Safe-area padding only while the keyboard is closed: the input bar sits
+         directly on the keyboard when it is open. */
+      style={{ paddingBottom: keyboardOpen ? 8 : 'calc(8px + env(safe-area-inset-bottom))' }}
+    >
+      {!canPost ? (
+        <p className="flex items-center justify-center gap-1.5 py-2.5 text-center text-[12px] font-semibold text-faint">
+          <Lock size={12} /> Only admins can post in this channel
+        </p>
+      ) : (
+        <div className="mx-auto flex max-w-3xl items-end gap-1.5">
+          <button
+            type="button"
+            onClick={onAttach}
+            onPointerDown={keepKeyboard}
+            aria-label="Attach"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${
+              attachOpen ? 'bg-accent/12 text-accent' : 'text-muted active:bg-surface2'
+            }`}
+          >
+            <Plus size={22} strokeWidth={2} />
+          </button>
+
+          <div className="relative min-w-0 flex-1">
+            <input
+              ref={inputRef}
+              type="text"
+              value={text}
+              onChange={(e) => onTextChange(e.target.value)}
+              onFocus={onFocus}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); onSend(); }
+              }}
+              placeholder="Message"
+              enterKeyHint="send"
+              autoComplete="off"
+              className="h-11 w-full rounded-full bg-surface2 pl-4 pr-11 text-[15px] text-fg outline-none ring-1 ring-hairline/[0.06] transition placeholder:text-faint focus:bg-surface focus:ring-2 focus:ring-accent/40"
+            />
+            <button
+              type="button"
+              onClick={onEmoji}
+              onPointerDown={keepKeyboard}
+              aria-label="Emoji"
+              className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full transition ${
+                emojiOpen ? 'bg-accent/12 text-accent' : 'text-faint active:bg-surface2'
+              }`}
+            >
+              <Smile size={19} strokeWidth={1.9} />
+            </button>
+          </div>
+
+          {text.trim() && (
+            <button
+              type="button"
+              onClick={onSend}
+              onPointerDown={keepKeyboard}
+              onMouseDown={keepKeyboard}
+              tabIndex={-1}
+              aria-label="Send"
+              disabled={sending}
+              className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand disabled:opacity-60"
+            >
+              <Send size={18} strokeWidth={2.2} className="-ml-0.5" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+
 function MegaphoneIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -718,6 +857,7 @@ function MenuRow({
   return (
     <button
       onClick={onClick}
+      onPointerDown={keepKeyboard}
       className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-2xl text-left active:bg-accent/10 transition"
     >
       <span className="w-8 h-8 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0">

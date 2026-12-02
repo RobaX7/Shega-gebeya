@@ -35,6 +35,11 @@ interface AuthState {
   /** Resolved, displayable avatar URL for the signed-in user (see below). */
   avatarUrl: string | null;
   refreshProfile: () => Promise<void>;
+  /**
+   * Publish a freshly uploaded picture everywhere at once (header, chat lists,
+   * thread, profile) without waiting for a reload or a signed download.
+   */
+  applyAvatar: (key: string, url: string | null) => void;
   signOut: () => Promise<void>;
 }
 
@@ -66,7 +71,7 @@ function writeAvatarCache(key: string, url: string) {
 
 const Ctx = createContext<AuthState>({
   session: null, user: null, profile: null, loading: true, isAdmin: false, avatarUrl: null,
-  refreshProfile: async () => {}, signOut: async () => {}
+  refreshProfile: async () => {}, applyAvatar: () => {}, signOut: async () => {}
 });
 export const useAuth = () => useContext(Ctx);
 
@@ -205,6 +210,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session?.user) await loadProfile(session.user.id);
   }, [session, loadProfile]);
 
+  const applyAvatar = useCallback((key: string, url: string | null) => {
+    if (url) writeAvatarCache(key, url);
+    setAvatarUrl(url);
+    setProfile((prev) => (prev ? { ...prev, avatar_url: key } : prev));
+  }, []);
+
   const signOut = useCallback(async () => {
     if (channelRef.current) {
       try { supabase.removeChannel(channelRef.current); } catch {}
@@ -224,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: true,
         avatarUrl: null,
         refreshProfile: async () => {},
+        applyAvatar: () => {},
         signOut: async () => {}
       }
     : {
@@ -234,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: profile?.role === 'admin',
         avatarUrl,
         refreshProfile,
+        applyAvatar,
         signOut
       };
 

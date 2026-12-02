@@ -31,7 +31,12 @@ export default function Sheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center">
+    // Height follows the visible area, so a sheet with a text field stays above
+    // the keyboard instead of being covered by it.
+    <div
+      className="fixed inset-x-0 top-0 z-[60] flex items-end justify-center"
+      style={{ height: 'var(--app-height, 100dvh)' }}
+    >
       <div className="fade-in absolute inset-0 bg-scrim/55" onClick={onClose} aria-hidden />
       <div
         role="dialog"
@@ -56,7 +61,9 @@ export default function Sheet({
             </button>
           </div>
         )}
-        <div className="max-h-[70vh] overflow-y-auto overscroll-contain">{children}</div>
+        <div className="max-h-[min(70vh,calc(var(--app-height,100dvh)-72px))] overflow-y-auto overscroll-contain">
+          {children}
+        </div>
         {footer && <div className="mt-4">{footer}</div>}
       </div>
     </div>

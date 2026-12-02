@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Camera, Check, Copy, ImagePlus, Loader2, Trash2, UserRound, X, AlertCircle
+  Camera, Check, Copy, ImagePlus, Loader2, Trash2, UserRound, X, AlertCircle, RefreshCw
 } from 'lucide-react';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
@@ -12,8 +12,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useTheme } from '@/lib/theme';
 import { cn, formatMemberId, usernameError } from '@/lib/utils';
-import { validateImageFile } from '@/lib/image';
-import { uploadBlobToR2 } from '@/lib/imageUpload';
+import { resizeSquareBlob, validateImageFile } from '@/lib/image';
+import { humanUploadError, uploadBlobToR2 } from '@/lib/imageUpload';
+import { resolveMediaUrl } from '@/lib/media';
 import { hapticSuccess, hapticTap } from '@/lib/haptics';
 
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
@@ -29,7 +30,7 @@ const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
  */
 export default function EditProfile() {
   const nav = useNavigate();
-  const { profile, user, refreshProfile, avatarUrl } = useAuth();
+  const { profile, user, refreshProfile, avatarUrl, applyAvatar } = useAuth();
   const { push } = useToast();
   const { choice } = useTheme();
 
@@ -51,6 +52,7 @@ export default function EditProfile() {
   const [photoMenu, setPhotoMenu] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<{ message: string; retry: (() => void) | null } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const libraryRef = useRef<HTMLInputElement>(null);
@@ -108,19 +110,50 @@ export default function EditProfile() {
 
   const saveAvatar = async ({ full }: { full: Blob }) => {
     if (!user) return;
+    // Close the cropper first: the progress lives on the avatar itself, and a
+    // retry has to be tappable.
+    setCropFile(null);
+    setPhotoError(null);
     setUploading(true);
     try {
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await full.arrayBuffer())).slice(0, 6))
+      // 512×512 WebP made in the browser: small to send, crisp at every avatar
+      // size the app draws.
+      const square = await resizeSquareBlob(full, 512);
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await square.arrayBuffer())).slice(0, 6))
         .map((b) => b.toString(16).padStart(2, '0')).join('');
-      const key = await uploadBlobToR2(full, `${user.id}/avatar-${hash}.webp`, 'image/webp');
-      const { error: dbError } = await supabase.from('profiles').update({ avatar_url: key }).eq('id', user.id);
-      if (dbError) throw dbError;
+      const base = `${user.id}/avatar-${hash}`;
+
+      const uploaded = await uploadBlobToR2(square, `${base}-512.webp`, 'image/webp');
+
+      // The 128px thumbnail is best effort: it must never fail the photo.
+      resizeSquareBlob(square, 128)
+        .then((thumb) => uploadBlobToR2(thumb, `${base}-128.webp`, 'image/webp'))
+        .catch((e) => console.warn('[avatar] thumbnail upload skipped', e));
+
+      const { error: dbError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: uploaded.fileKey })
+        .eq('id', user.id);
+      if (dbError) {
+        console.error('[avatar] saving the key failed', dbError);
+        throw new Error('Your photo uploaded but could not be saved. Try again.');
+      }
+
+      // Publish it immediately: header, chat lists, thread and profile all read
+      // the same value from the auth store.
+      const url = uploaded.downloadUrl || (await resolveMediaUrl(uploaded.fileKey));
+      applyAvatar(uploaded.fileKey, url);
       await refreshProfile();
-      setCropFile(null);
       hapticSuccess();
       push('Profile picture updated', 'success');
     } catch (e: any) {
-      push(e?.message || 'Could not save that photo', 'error');
+      // The real error always goes to the console; the UI gets plain words.
+      console.error('[avatar] upload failed', e);
+      const message = /uploaded but could not be saved/i.test(e?.message || '')
+        ? e.message
+        : humanUploadError(e);
+      setPhotoError({ message, retry: () => { void saveAvatar({ full }); } });
+      push(message, 'error');
     } finally {
       setUploading(false);
     }
@@ -189,8 +222,26 @@ export default function EditProfile() {
             onClick={() => setPhotoMenu(true)}
             className="press mt-2 text-[12.5px] font-semibold text-accent"
           >
-            Change photo
+            {uploading ? 'Uploading…' : 'Change photo'}
           </button>
+
+          {photoError && (
+            <div className="mt-3 w-full rounded-[16px] bg-danger/[var(--status-tint)] p-3 text-left ring-1 ring-danger/[var(--status-ring)]">
+              <p className="flex items-start gap-1.5 text-[12.5px] font-medium leading-relaxed text-danger">
+                <AlertCircle size={14} className="mt-0.5 shrink-0" /> {photoError.message}
+              </p>
+              {photoError.retry && (
+                <button
+                  type="button"
+                  onClick={() => photoError.retry?.()}
+                  disabled={uploading}
+                  className="press mt-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12.5px] font-semibold text-fg disabled:opacity-50"
+                >
+                  <RefreshCw size={13} className={uploading ? 'animate-spin' : ''} /> Retry
+                </button>
+              )}
+            </div>
+          )}
           <input
             ref={libraryRef}
             type="file"
@@ -355,7 +406,7 @@ export default function EditProfile() {
         <ImageCropper
           file={cropFile}
           title="Crop photo"
-          outputSize={256}
+          outputSize={512}
           round
           onCancel={() => setCropFile(null)}
           onSave={saveAvatar}

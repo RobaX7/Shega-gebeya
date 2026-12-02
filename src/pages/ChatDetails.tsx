@@ -170,7 +170,7 @@ export default function ChatDetails() {
     if (!details || !user) return;
     setBusy('photo');
     try {
-      const key = await uploadBlobToR2(full, `${user.id}/rooms/${Date.now()}-photo.webp`, 'image/webp');
+      const { fileKey: key } = await uploadBlobToR2(full, `${user.id}/rooms/${Date.now()}-photo.webp`, 'image/webp');
       const { data, error: rpcError } = await supabase.rpc('update_chat_details', {
         p_conversation: details.id,
         p_avatar_key: key

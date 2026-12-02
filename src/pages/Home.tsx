@@ -84,21 +84,10 @@ export default function Home() {
       .order('created_at', { ascending: false })
       .limit(500);
 
-    const enrichedProds: Product[] = [];
-    for (const p of ((prods as Product[]) ?? [])) {
-      if (p.thumbnail && !p.thumbnail.startsWith('http')) {
-        try {
-          const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: p.thumbnail } });
-          if (data?.downloadUrl) {
-            enrichedProds.push({ ...p, thumbnail: data.downloadUrl });
-            continue;
-          }
-        } catch (err) {
-          console.error('Failed to load thumbnail', err);
-        }
-      }
-      enrichedProds.push(p);
-    }
+    // References (https URL or R2 key) are resolved once, inside the shared
+    // ProductImage. Resolving them here, one product at a time, was what made
+    // a cold Home paint grey boxes for seconds.
+    const enrichedProds: Product[] = (prods as Product[]) ?? [];
 
     const offBuckets = new Map<string, Group>();
     const sellBuckets = new Map<string, Group>();
@@ -164,13 +153,13 @@ export default function Home() {
           <HScroll>
             {g.products.map((p) => (
               <div key={p.id} className="rail-item snap-start">
-                <ProductCard product={p} />
+                <ProductCard product={p} eager />
               </div>
             ))}
           </HScroll>
         ) : (
           <div className="grid grid-cols-2 gap-3 px-5 product-grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {g.products.map((p) => <ProductCard key={p.id} product={p} />)}
+            {g.products.map((p, i) => <ProductCard key={p.id} product={p} eager={i < 8} />)}
           </div>
         )}
       </section>
@@ -257,7 +246,7 @@ export default function Home() {
               <HScroll>
                 {newest.map((p) => (
                   <div key={p.id} className="rail-item snap-start">
-                    <ProductCard product={p} />
+                    <ProductCard product={p} eager />
                   </div>
                 ))}
               </HScroll>
@@ -275,10 +264,12 @@ export default function Home() {
                 className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-2.5"
               >
                 <ProductImage
-                  src={deal.p.thumbnail}
+                  src={deal.p.thumbnail || deal.p.images?.[0] || null}
+                  fallbackSrc={deal.p.images?.[0] || null}
                   icon={categoryIcon(deal.p.name || '')}
                   className="h-[64px] w-[64px] shrink-0"
                   rounded="rounded-[14px]"
+                  eager
                 />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-deal">

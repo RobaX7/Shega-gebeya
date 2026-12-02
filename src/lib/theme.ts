@@ -3,16 +3,22 @@ import { useEffect, useState } from 'react';
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
 /**
- * New storage key, so "never chose" can be told apart from a real choice.
+ * Theme state.
  *
- * Light is the default for a fresh install, whatever the phone is set to.
- * The one-time migration from the old `sg_theme` key keeps an explicit
- * Dark/Light choice; the old build wrote `system` for anyone who never picked
- * anything, and that value cannot be told apart from a deliberate "System"
- * selection, so it moves to Light once and is then a real stored choice.
+ * Light is the default and the ONE source of truth: `data-theme` on <html> is
+ * the only thing that can turn the dark tokens on. No `prefers-color-scheme`
+ * block anywhere can darken the app by itself, and "System" only follows the
+ * phone when the user actually picked it.
+ *
+ * `theme_pref_v3` is a new key: on the first run of this build everyone is
+ * moved to Light once, whatever the old keys said (the old build wrote
+ * `system` for anyone who had never chosen, so those old values cannot be
+ * trusted as a deliberate choice). From then on the picker in Settings writes
+ * v3 and that choice is respected.
  */
-const KEY = 'theme_pref_v2';
-const LEGACY_KEY = 'sg_theme';
+const KEY = 'theme_pref_v3';
+/** Keys written by earlier builds; read only to be discarded. */
+const LEGACY_KEYS = ['theme_pref_v2', 'sg_theme'];
 const MQ = '(prefers-color-scheme: dark)';
 
 function readStored(): ThemeChoice | null {
@@ -23,19 +29,17 @@ function readStored(): ThemeChoice | null {
   return null;
 }
 
-function migrateLegacy(): ThemeChoice {
-  let next: ThemeChoice = 'light';
+/** One-time reset to Light for everybody, then a real stored choice. */
+function migrateToLight(): ThemeChoice {
   try {
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy === 'dark' || legacy === 'light') next = legacy;
-    localStorage.setItem(KEY, next);
-    localStorage.removeItem(LEGACY_KEY);
+    localStorage.setItem(KEY, 'light');
+    for (const legacy of LEGACY_KEYS) localStorage.removeItem(legacy);
   } catch { /* storage blocked — light is still the safe default */ }
-  return next;
+  return 'light';
 }
 
 export function readThemeChoice(): ThemeChoice {
-  return readStored() ?? migrateLegacy();
+  return readStored() ?? migrateToLight();
 }
 
 export function systemTheme(): 'light' | 'dark' {
@@ -86,7 +90,7 @@ export function initTheme() {
   applyTheme(readThemeChoice());
 }
 
-/** Theme state + setter, synced with the system setting while on "system". */
+/** Theme state + setter, synced with the system setting only while on "system". */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readThemeChoice);
   const [resolved, setResolved] = useState<'light' | 'dark'>(() => resolvedTheme(readThemeChoice()));
@@ -101,7 +105,7 @@ export function useTheme() {
     const mq = window.matchMedia?.(MQ);
     if (!mq) return;
     const onChange = () => {
-      if (readThemeChoice() !== 'system') return;
+      if (readStored() !== 'system') return;
       applyTheme('system');
       setResolved(systemTheme());
     };
