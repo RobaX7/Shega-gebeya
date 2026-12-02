@@ -36,6 +36,9 @@ export default {
         'info-solid': 'rgb(var(--info-solid) / <alpha-value>)',
         scrim: 'rgb(var(--scrim) / <alpha-value>)',
         inkcard: 'rgb(var(--ink-card) / <alpha-value>)',
+        // White glass that stays white in both themes (controls on artwork).
+        chip: 'rgb(var(--chip) / <alpha-value>)',
+        onchip: 'rgb(var(--on-chip) / <alpha-value>)',
 
         // ---- Legacy scales (kept so untouched admin screens still compile) ----
         // Legacy fixed scales: only the admin tool still uses them. Admin is a

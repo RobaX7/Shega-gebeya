@@ -279,7 +279,6 @@ export default function Home() {
                   icon={categoryIcon(deal.p.name || '')}
                   className="h-[64px] w-[64px] shrink-0"
                   rounded="rounded-[14px]"
-                  padding="p-1"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-deal">

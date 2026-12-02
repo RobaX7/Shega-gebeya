@@ -66,16 +66,22 @@ export default function ProductCard({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press relative flex h-full flex-col overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface"
+      className="press relative flex h-full flex-col overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface"
     >
       <div className="relative">
+        {/* Full-bleed artwork: flush to the card's top, left and right edges.
+            The card's own radius does the clipping. */}
         <ProductImage
           src={product.thumbnail}
           alt={cleanName}
           icon={CategoryIcon}
           rounded="rounded-none"
-          padding="p-2.5"
         />
+
+        {/* Sold out never shrinks or moves the picture: a 12% dim and a pill. */}
+        {product.stock <= 0 && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 bg-scrim/[0.12]" />
+        )}
 
         {product.stock <= 0 ? (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-fg backdrop-blur-sm">
@@ -90,10 +96,10 @@ export default function ProductCard({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-chip/80 shadow-soft backdrop-blur-md ring-1 ring-onchip/10"
+          className="press absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
         >
           <Heart
-            size={15}
+            size={16}
             strokeWidth={2}
             className={cn(
               fav ? 'fill-danger-solid text-danger-solid' : 'text-onchip',

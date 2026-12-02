@@ -43,15 +43,25 @@
     </style>
     <script>
       // Applied before first paint so there is no light/dark flash.
+      // Light is the default; the old key is migrated once, keeping an explicit
+      // light/dark choice. Mirrors src/lib/theme.ts.
       (function () {
         try {
-          var choice = localStorage.getItem('sg_theme') || 'system';
+          var choice = localStorage.getItem('theme_pref_v2');
+          if (choice !== 'light' && choice !== 'dark' && choice !== 'system') {
+            var legacy = localStorage.getItem('sg_theme');
+            choice = legacy === 'dark' || legacy === 'light' ? legacy : 'light';
+            localStorage.setItem('theme_pref_v2', choice);
+            localStorage.removeItem('sg_theme');
+          }
           var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
           var canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim().split(/\s+/);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta && canvas.length === 3) meta.setAttribute('content', 'rgb(' + canvas.join(', ') + ')');
+          var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (bar) bar.setAttribute('content', dark ? 'black-translucent' : 'default');
         } catch (e) {}
       })();
     </script>
@@ -60,7 +70,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
+      content="default"
     />
 
     <link rel="manifest" href="/manifest.webmanifest" />

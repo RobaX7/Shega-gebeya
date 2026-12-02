@@ -1006,3 +1006,99 @@ Not verified, and why:
 * The offer card sits at the end of the thread (it scrolls with the messages)
   rather than interleaved at the exact message that created it; a `deal` message
   type would be needed for true inline positioning.
+
+## 11. Fourth pass — full-bleed artwork, the product hero, light-first theme
+
+### A. Product card
+
+* `ProductImage` no longer has a padded inner panel. The artwork is flush with
+  the card's top, left and right edges (verified: image offset 1px from the card
+  border, image width = card width − 2px borders), the card's own 24px radius
+  clips it, and the 1:1 box never shows a second grey: there is no `img-bed`
+  fill behind the picture any more.
+* Square files (all new uploads) fill the box exactly through `object-contain`.
+  Old non-square files stay whole and the empty space is filled by a blurred,
+  scaled copy of the same file (`background-image` + `blur(24px)` +
+  `scale(1.2)`, overscanned with `-inset-4` so the blur never fades to the page
+  colour at the edges). No beige or grey bars anywhere.
+* Sold out is the same full-bleed image with a 12% `--scrim` dim and the "Sold
+  out" pill. The Gemini card no longer shrinks or shifts its picture.
+* **Heart ring bug.** The ring was `ring-1 ring-onchip/10`, but `chip`/`onchip`
+  were never declared in `tailwind.config.js`, so no ring colour was emitted and
+  Tailwind's default blue ring showed on every heart. Both tokens are now real
+  colours, the ring is gone, and the only outline is
+  `focus-visible:ring-2 ring-brand/70`. The button is a 36px white glass circle
+  (`bg-chip/85` + `blur(12px)` + soft shadow), ink outline heart, red
+  `--danger-solid` fill when saved — it stays visible on the black Claude art.
+* One component everywhere: Home grid, both carousel styles, Search (grid and
+  list), Favourites, Browse and Deal of the Day all render `ProductCard` /
+  `ProductImage`.
+
+### B. Product detail hero
+
+* The hero is full width at the very top of the page, edge to edge, drawn under
+  the status bar and the controls, `height: min(36vh, 320px)`.
+* Behind the artwork is the same image, blurred 24px and scaled 1.2, fading into
+  the page through a bottom gradient. The old dominant-colour `pdp-wash` tint
+  block and its canvas colour sampler are deleted.
+* The artwork is a definite square of `min(36vh, 320px) − 24px` (264px at 360,
+  296px at 430), centred, `object-contain`, 24px radius, soft scrim shadow. It
+  never crops and never touches an edge unevenly — measured inside the hero and
+  exactly centred at both widths.
+* The discount badge is an orange `--deal` pill 20px from the hero's left and
+  bottom edges.
+* Back / heart / share are 40px white glass circles (`--chip` at 85%, 12px
+  blur) with ink icons and a red filled heart when saved.
+* Title, price card and Buy bar are untouched; at 360×800 the price card starts
+  at 381px and the Buy bar ends at 788px, and at 430×900 at 888px — both on the
+  first screen without scrolling.
+* More than one photo adds a swipe gesture (40px threshold) and a dot indicator;
+  the vertical thumbnail rail is gone.
+
+### C. Light is the default
+
+* New key `theme_pref_v2` in `src/lib/theme.ts` and the pre-paint script in
+  `index.html`. With no stored value the app starts in **light**, whatever the
+  phone's system theme is (checked with the browser emulating a dark phone while
+  storage was empty: `data-theme="light"`, `theme-color: rgb(246, 245, 242)`,
+  status-bar style `default`).
+* One-time migration from the old `sg_theme` key: an explicit `light` or `dark`
+  is kept (verified: legacy `dark` → dark), an old `system` or an empty value
+  moves to light once (verified). The old build wrote `system` for everyone who
+  never picked anything, so a deliberate "System" choice made before this update
+  is indistinguishable from that default and also lands on Light; the user can
+  pick System again and it is stored as a real choice from then on.
+* `<html data-theme>`, `color-scheme`, the `theme-color` meta and the iOS
+  status-bar style are all set before first paint, so there is no dark flash.
+  The splash/window background is the light canvas.
+* Settings → Appearance shows Light selected by default (verified in the
+  browser); the caption now reads "Light by default. Pick dark or follow your
+  phone."
+* `chip` and `onchip` were added as real Tailwind tokens so every white-glass
+  control resolves to a themed colour instead of an implicit default.
+
+### D. QA performed
+
+Rendered in the cloud browser against the dev server with a temporary local data
+stub (flat-colour SVG product photos: square, 900×500 non-square, out-of-stock,
+and a three-image product) so real cards and the hero could be measured; the stub
+was removed before building and the real `src/lib/supabase.ts` is unchanged.
+
+* Home 360 light and dark, Home 430 light; Search 360 dark; Favourites 430 dark;
+  product detail 360 dark, 360 light, 430 light (non-square artwork) and 430
+  dark (three images).
+* No horizontal overflow on any screen (`scrollWidth === clientWidth`).
+* Card artwork flush to the card edges; out-of-stock artwork the same size as
+  every other card; no beige or grey bars on the 900×500 file in either theme.
+* Hearts: 36×36, `rgba(255,255,255,0.85)`, no ring, no outline in the resting
+  state, readable on the black artwork.
+* Hero: artwork square, centred, inside the hero at both widths; badge 20px from
+  the left and bottom; controls 40×40 white glass with 12px blur; Buy bar on the
+  first screen.
+* Fresh install (empty storage, dark phone) opens light; legacy `sg_theme=dark`
+  is preserved; legacy `sg_theme=system` moves to light; Appearance shows Light.
+
+Still not verified: the real database path (the project still points at
+`https://demo.supabase.co`), so live product files, favourite writes and the
+placeholder/no-image states were not exercised against real data, and the
+migrations still need a staging run.

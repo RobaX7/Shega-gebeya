@@ -238,7 +238,7 @@ export default function Profile() {
             <div className="mt-1 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[13px] font-medium text-fg">Appearance</p>
-                <p className="text-[11.5px] text-muted">Follows your phone unless you pick one.</p>
+                <p className="text-[11.5px] text-muted">Light by default. Pick dark or follow your phone.</p>
               </div>
               <span className="flex items-center gap-1 text-[11px] text-faint">
                 {choice === 'dark' ? <Moon size={11} /> : choice === 'light' ? <Sun size={11} /> : <Smartphone size={11} />}

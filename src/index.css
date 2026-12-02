@@ -217,24 +217,6 @@
   .img-bed { background: rgb(var(--surface-2)); }
   [data-theme='dark'] .img-bed { background: rgb(var(--surface-2)); }
 
-  /* Product-detail wash: 10% of the artwork's dominant colour, gone by the time
-     the title starts. Set --pdp-tint to transparent when the colour is dull. */
-  .pdp-wash {
-    background: linear-gradient(
-      180deg,
-      rgb(var(--pdp-tint, var(--brand)) / 0.1) 0%,
-      rgb(var(--pdp-tint, var(--brand)) / 0.04) 56%,
-      rgb(var(--canvas)) 100%
-    );
-  }
-  [data-theme='dark'] .pdp-wash {
-    background: linear-gradient(
-      180deg,
-      rgb(var(--pdp-tint, var(--brand)) / 0.1) 0%,
-      rgb(var(--pdp-tint, var(--brand)) / 0.03) 56%,
-      rgb(var(--canvas)) 100%
-    );
-  }
 }
 
 /* ---------- Surfaces ---------- */
@@ -284,6 +266,17 @@
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
+/* White glass control that sits on artwork (heart, back, share). Stays white in
+   both themes so it reads over black packaging too. */
+.glass-chip {
+  background: rgb(var(--chip) / 0.85);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+@supports not ((-webkit-backdrop-filter: blur(8px)) or (backdrop-filter: blur(8px))) {
+  .glass-chip { background: rgb(var(--chip) / 0.97); }
+}
+
 @supports not ((-webkit-backdrop-filter: blur(8px)) or (backdrop-filter: blur(8px))) {
   .glass { background: rgb(var(--surface) / 0.97); }
   .glass-strong, .nav-glass { background: rgb(var(--surface)); }

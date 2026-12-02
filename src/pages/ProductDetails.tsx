@@ -20,61 +20,6 @@ import EmptyState from '@/components/ui/EmptyState';
 
 type Tab = 'overview' | 'specs' | 'reviews';
 
-/**
- * Pulls a soft tint out of the product photo.
- *
- * The dominant colour is lightened toward white before use, so it reads as a
- * pastel wash (never muddy brown or grey). Dark or dull photos fall back to
- * the brand green tint.
- */
-function useProductTint(src?: string | null) {
-  const [tint, setTint] = useState<string | null>(null);
-  useEffect(() => {
-    if (!src) { setTint(null); return; }
-    let alive = true;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const size = 24;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, size, size);
-        const { data } = ctx.getImageData(0, 0, size, size);
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] < 160) continue;
-          const max = Math.max(data[i], data[i + 1], data[i + 2]);
-          const min = Math.min(data[i], data[i + 1], data[i + 2]);
-          if (max - min < 14) continue; // skip greys / studio white
-          r += data[i]; g += data[i + 1]; b += data[i + 2]; n += 1;
-        }
-        if (n === 0 || !alive) return;
-
-        const R = r / n / 255, G = g / n / 255, B = b / n / 255;
-        const hi = Math.max(R, G, B);
-        const lo = Math.min(R, G, B);
-        const l = (hi + lo) / 2;
-        const s = hi === lo ? 0 : l > 0.5 ? (hi - lo) / (2 - hi - lo) : (hi - lo) / (hi + lo);
-
-        // Too dark or too grey would turn into mud on screen → brand green.
-        if (l < 0.3 || s < 0.22) { setTint(null); return; }
-
-        // Lighten toward white so the wash stays pastel in both themes.
-        const k = Math.min(0.8, Math.max(0, (0.76 - l) / (1 - l)));
-        const mix = (c: number) => Math.round((c + (1 - c) * k) * 255);
-        setTint(`${mix(R)} ${mix(G)} ${mix(B)}`);
-      } catch { /* tainted canvas / CORS — keep the neutral tint */ }
-    };
-    img.src = src;
-    return () => { alive = false; };
-  }, [src]);
-  return tint;
-}
-
 export default function ProductDetails() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -97,8 +42,9 @@ export default function ProductDetails() {
   const [tab, setTab] = useState<Tab>('overview');
   const [gallery, setGallery] = useState(0);
   const tabsRef = useRef<HTMLDivElement>(null);
-
-  const tint = useProductTint(thumbUrl);
+  const touchX = useRef<number | null>(null);
+  // Definite square for the hero artwork: hero height minus 12px top/bottom.
+  const artBox = { width: 'calc(min(36vh, 320px) - 24px)', height: 'calc(min(36vh, 320px) - 24px)' };
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -159,6 +105,19 @@ export default function ProductDetails() {
     const list = [...(product.images ?? []), thumbUrl].filter(Boolean) as string[];
     return Array.from(new Set(list));
   }, [product, thumbUrl]);
+
+  // Swipe the hero when a product has more than one photo.
+  const onHeroTouchStart = (e: React.TouchEvent) => {
+    touchX.current = e.touches[0]?.clientX ?? null;
+  };
+  const onHeroTouchEnd = (e: React.TouchEvent) => {
+    const start = touchX.current;
+    touchX.current = null;
+    if (start === null || images.length < 2) return;
+    const dx = (e.changedTouches[0]?.clientX ?? start) - start;
+    if (Math.abs(dx) < 40) return;
+    setGallery((i) => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
+  };
 
   const toggleFav = async () => {
     if (!product) return;
@@ -289,89 +248,91 @@ export default function ProductDetails() {
 
   return (
     <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
-      <div className="pt-safe lg:mx-auto lg:max-w-[1120px] lg:px-6">
+      <div className="lg:mx-auto lg:max-w-[1120px] lg:px-6 lg:pt-4">
 
         {/* ---------------- Hero ---------------- */}
-        {/* The artwork's dominant colour, faded into the page. Dark mode caps
-            it at 20% (see .pdp-wash) so the photo never sits on a bright block. */}
-        <div
-          className={cn('relative overflow-hidden rounded-b-[24px] lg:mt-4 lg:rounded-[24px]', tint && 'pdp-wash')}
-          style={tint ? ({ '--pdp-tint': tint } as React.CSSProperties) : undefined}
+        {/* Full width, edge to edge, up under the status bar and the glass
+            controls. Height is capped so the price and the Buy bar stay on the
+            first screen. */}
+        <section
+          className="relative w-full overflow-hidden lg:rounded-[24px]"
+          style={{ height: 'min(36vh, 320px)' }}
+          onTouchStart={onHeroTouchStart}
+          onTouchEnd={onHeroTouchEnd}
         >
-          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
-            <GlassButton onClick={() => nav(-1)} aria-label="Back" tone="ink">
+          {/* The same artwork, blurred and scaled, fills the whole area: no
+              tint block and no flat bars behind the photo, in either theme. */}
+          {images[gallery] && (
+            <div
+              aria-hidden
+              className="absolute -inset-6 scale-[1.2] bg-cover bg-center blur-[24px]"
+              style={{ backgroundImage: `url(${images[gallery]})` }}
+            />
+          )}
+          {/* Soft fade at the bottom, into the page background. */}
+          <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-canvas" />
+
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),10px)]">
+            <button
+              onClick={() => nav(-1)}
+              aria-label="Back"
+              className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+            >
               <ArrowLeft size={20} />
-            </GlassButton>
+            </button>
             <div className="flex items-center gap-2">
-              <GlassButton onClick={toggleFav} aria-label="Save" tone="ink">
-                <Heart size={19} className={fav ? 'fill-danger text-danger' : 'text-onink'} />
-              </GlassButton>
-              <GlassButton onClick={share} aria-label="Share" tone="ink">
+              <button
+                onClick={toggleFav}
+                aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+                className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+              >
+                <Heart size={19} className={fav ? 'fill-danger-solid text-danger-solid' : 'text-onchip'} />
+              </button>
+              <button
+                onClick={share}
+                aria-label="Share"
+                className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+              >
                 <Share2 size={18} />
-              </GlassButton>
+              </button>
             </div>
           </div>
 
-          <div className="flex gap-2.5 px-5 pb-4 pt-14">
-            {/* Vertical thumbnail rail (only when there is more than one image) */}
-            {images.length > 1 && (
-              <div className="flex w-12 shrink-0 flex-col gap-2 self-center">
-                {images.slice(0, 4).map((src, i) => (
-                  <button
-                    key={src}
-                    onClick={() => setGallery(i)}
-                    aria-label={`Photo ${i + 1}`}
-                    className={cn(
-                      'press h-12 w-12 overflow-hidden rounded-2xl bg-surface/70 p-0.5 ring-1',
-                      gallery === i ? 'ring-accent/60' : 'ring-transparent'
-                    )}
-                  >
-                    <img src={src} alt="" className="img-bed h-full w-full rounded-[14px] object-contain" />
-                  </button>
-                ))}
-                {images.length > 4 && (
-                  <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface/70 text-[12px] font-semibold text-fg">
-                    +{images.length - 4}
-                  </span>
-                )}
+          {/* The artwork itself: square, whole, never cropped, 24px smaller
+              than the hero so it never touches the edges unevenly. Both sides
+              use the hero height directly, so the square can never overflow. */}
+          <div className="absolute inset-0 z-10 grid place-items-center">
+            {images[gallery] ? (
+              <img
+                src={images[gallery]}
+                alt={product.name}
+                className="rounded-[24px] object-contain shadow-[0_20px_48px_-28px_rgb(var(--scrim)/0.55)]"
+                style={artBox}
+              />
+            ) : (
+              <div className="grid place-items-center rounded-[24px] bg-surface2 text-faint" style={artBox}>
+                <ImageOff size={30} strokeWidth={1.5} aria-hidden />
               </div>
             )}
-
-            <div className="relative flex min-w-0 flex-1 items-center justify-center">
-              {/* Hero: never taller than 36% of the viewport, contained and
-                  centred so nothing is clipped at the right edge. */}
-              <div className="flex h-[min(34vh,300px)] w-full items-center justify-center overflow-hidden rounded-[24px]">
-                {images[gallery] ? (
-                  <img
-                    src={images[gallery]}
-                    alt={product.name}
-                    className="h-full w-full rounded-[24px] object-contain"
-                  />
-                ) : (
-                  <div className="img-bed grid h-full w-full place-items-center rounded-[24px] text-faint">
-                    <ImageOff size={30} strokeWidth={1.5} aria-hidden />
-                  </div>
-                )}
-              </div>
-              {off > 0 && (
-                <span className="absolute left-2 top-2 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
-                  −{off}%
-                </span>
-              )}
-            </div>
           </div>
 
+          {off > 0 && (
+            <span className="absolute bottom-5 left-5 z-20 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
+              −{off}%
+            </span>
+          )}
+
           {images.length > 1 && (
-            <div className="flex justify-center gap-1.5 pb-4">
+            <div className="absolute inset-x-0 bottom-2 z-20 flex justify-center gap-1.5">
               {images.map((src, i) => (
                 <span
                   key={src}
-                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-solid' : 'w-1.5 bg-fg/20')}
+                  className={cn('h-1.5 rounded-full transition-all', i === gallery ? 'w-4 bg-chip/90' : 'w-1.5 bg-chip/40')}
                 />
               ))}
             </div>
           )}
-        </div>
+        </section>
 
         {/* ---------------- Detail ---------------- */}
         <div className="px-5 pt-3 lg:px-0">
