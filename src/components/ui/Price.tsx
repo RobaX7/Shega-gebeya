@@ -1,8 +1,14 @@
 import { Minus, Plus } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { birr } from '@/lib/utils';
+import { cn, birr, formatEtb } from '@/lib/utils';
 
-/** Big price with small superscript cents: 1,299⁰⁰ ETB */
+/**
+ * One price rule for the whole app.
+ *
+ * - Always two decimals.
+ * - 1 and above: bold green whole number with small superscript cents.
+ * - Below 1 (e.g. 0.05): rendered plainly as "ETB 0.05" — never "0" with a
+ *   tiny "05" hanging off it.
+ */
 export function Price({
   amount, compareAt, size = 'md', className
 }: {
@@ -11,7 +17,8 @@ export function Price({
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
-  const fixed = Number(amount || 0).toFixed(2);
+  const value = Number(amount) || 0;
+  const fixed = value.toFixed(2);
   const [whole, cents] = fixed.split('.');
   const grouped = Number(whole).toLocaleString('en-US');
   const text = size === 'lg' ? 'text-[32px]' : size === 'sm' ? 'text-[19px]' : 'text-[24px]';
@@ -19,13 +26,22 @@ export function Price({
 
   return (
     <span className={cn('inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0', className)}>
-      <span className={cn('tnum whitespace-nowrap font-bold leading-none tracking-tighter text-accent', text)}>
-        <span className="mr-1 align-super text-[0.42em] font-semibold tracking-normal text-muted">ETB</span>
-        {grouped}
-        <sup className="ml-[1px] align-super text-[0.42em] font-semibold text-accent/70">{cents}</sup>
-      </span>
-      {compareAt && compareAt > amount ? (
-        <span className={cn('whitespace-nowrap font-normal text-muted line-through', oldText)}>{birr(compareAt)}</span>
+      {value >= 1 ? (
+        <span className={cn('tnum whitespace-nowrap font-bold leading-none tracking-tighter text-accent', text)}>
+          <span className="mr-1 align-super text-[0.42em] font-semibold tracking-normal text-muted">ETB</span>
+          {grouped}
+          <sup className="ml-[1px] align-super text-[0.42em] font-semibold text-accent/70">{cents}</sup>
+        </span>
+      ) : (
+        <span className={cn('tnum whitespace-nowrap font-semibold leading-none tracking-tight text-fg', text)}>
+          <span className="mr-1 text-[0.68em] font-medium tracking-normal text-muted">ETB</span>
+          {fixed}
+        </span>
+      )}
+      {compareAt && compareAt > value ? (
+        <span className={cn('whitespace-nowrap font-normal text-muted line-through', oldText)}>
+          {value >= 1 ? birr(compareAt) : formatEtb(compareAt)}
+        </span>
       ) : null}
     </span>
   );

@@ -38,6 +38,12 @@
     --scrim: 0 0 0;
     /* Deliberately dark card / tooltip surface that stays dark in both themes. */
     --ink-card: 17 17 19;
+    /* Glass chip that stays white in both themes (photo controls on artwork). */
+    --chip: 255 255 255;
+    --on-chip: 17 17 19;
+    /* Bottom-nav selection capsule: green tint in light, white tint in dark. */
+    --nav-pill: 20 122 68;
+    --nav-pill-a: 0.12;
     /* Green used for the soft wash at the top of a page (brighter than the
        functional brand green, so it reads as mint rather than grey-green). */
     --glow: 31 180 98;
@@ -108,6 +114,8 @@
     --danger-solid: 152 40 44;
     --info-solid: 36 92 160;
     --ink-card: 27 34 30;
+    --nav-pill: 255 255 255;
+    --nav-pill-a: 0.1;
     --glow: 47 191 113;
     --cat-tint-alpha: 0.2;
     --status-tint: 0.14;
@@ -185,6 +193,24 @@
   }
   [data-theme='dark'] .page-glow {
     background: linear-gradient(180deg, rgb(var(--glow) / 0.05) 0%, transparent 100%);
+  }
+
+  /* The page gutter. One value, used by every screen (20px). */
+  .gutter { padding-left: 20px; padding-right: 20px; }
+
+  /* Horizontal rail item: about 2.3 cards per viewport, so the next card
+     peeks in and the first card lines up with the section title. */
+  .rail-item { width: clamp(128px, calc((100vw - 64px) / 2.3), 196px); flex: 0 0 auto; }
+  @media (min-width: 1024px) { .rail-item { width: 196px; } }
+
+  /* Sliding nav selection capsule. Only transform and width animate. */
+  .nav-capsule {
+    background: rgb(var(--nav-pill) / var(--nav-pill-a));
+    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, width;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-capsule { transition: none; }
   }
 
   /* Neutral bed for product imagery. Never a coloured block. */

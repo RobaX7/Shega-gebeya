@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Home, LayoutGrid, Package, User, MessageSquare } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
+import { hapticTap } from '@/lib/haptics';
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home },
@@ -15,12 +16,43 @@ const tabs = [
 /**
  * Floating pill navigation + one separate circular action (Deals).
  * Sits above the home indicator, never touches the screen edges.
+ *
+ * One selection capsule slides behind the active tab. It is a single element
+ * that only animates transform and width, so the tab labels never reflow.
  */
 export default function BottomNav() {
   const { user } = useAuth();
   const location = useLocation();
   const nav = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [capsule, setCapsule] = useState<{ x: number; w: number } | null>(null);
+
+  const activeTo = tabs.find((t) =>
+    t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)
+  )?.to;
+
+  const measure = useCallback(() => {
+    const el = activeTo ? itemRefs.current[activeTo] : null;
+    if (!el) { setCapsule(null); return; }
+    setCapsule({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [activeTo]);
+
+  useLayoutEffect(() => { measure(); }, [measure]);
+
+  useEffect(() => {
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => measure())
+      : null;
+    ro?.observe(document.body);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [measure]);
 
   useEffect(() => {
     if (!user) return;
@@ -49,17 +81,30 @@ export default function BottomNav() {
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 lg:hidden">
       <div className="pb-safe pointer-events-none px-5 pb-3">
         <div className="mx-auto flex max-w-md items-center gap-2.5">
-          <nav className="nav-glass pointer-events-auto flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-22px_rgb(var(--line)/0.5),inset_0_0_0_1px_rgb(var(--line)/0.07)]">
+          <nav className="nav-glass pointer-events-auto relative flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-22px_rgb(var(--line)/0.5),inset_0_0_0_1px_rgb(var(--line)/0.07)]">
+            {capsule && (
+              <span
+                aria-hidden
+                className="nav-capsule pointer-events-none absolute left-0 top-1/2 h-[52px] -translate-y-1/2 rounded-full"
+                style={{
+                  width: capsule.w,
+                  transform: `translate3d(${capsule.x}px, -50%, 0)`
+                }}
+              />
+            )}
             {tabs.map((t) => {
-              const isActive = t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to);
+              const isActive = t.to === activeTo;
               return (
                 <NavLink
                   key={t.to}
                   to={t.to}
+                  ref={(el) => { itemRefs.current[t.to] = el; }}
                   aria-label={t.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => hapticTap()}
                   className={cn(
-                    'press flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1',
-                    isActive ? 'bg-accent/12 text-accent' : 'text-muted'
+                    'press relative z-10 flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-3 transition-[transform,color] duration-200 active:scale-[0.96]',
+                    isActive ? 'text-accent' : 'text-muted'
                   )}
                 >
                   <t.icon size={21} strokeWidth={isActive ? 2.5 : 2} />
@@ -71,12 +116,12 @@ export default function BottomNav() {
             })}
           </nav>
 
-          {/* On the Deals screen that screen owns the one floating action
-              (compose), so the circular shortcut steps aside. */}
+          {/* On the Deals screen that screen owns the compose action, so the
+              circular shortcut steps aside. */}
           {!dealsActive && (
             <button
               type="button"
-              onClick={() => nav('/deals')}
+              onClick={() => { hapticTap(); nav('/deals'); }}
               aria-label={unreadCount > 0 ? `Deals, ${unreadCount} unread` : 'Deals and messages'}
               className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-solid text-onbrand shadow-float"
             >

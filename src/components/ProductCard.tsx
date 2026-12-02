@@ -7,13 +7,13 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { Price } from '@/components/ui/Price';
-import Skeleton from '@/components/ui/Skeleton';
+import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
 
 /**
- * Product tile: square artwork, title, seller line, price. The whole card is
- * the tap target that opens the product page — there is no Buy button here.
- * Favourite / SMM logic is unchanged.
+ * Product tile: square artwork, title, seller line, price pinned to the bottom.
+ * The whole card is the tap target that opens the product page — there is no
+ * Buy button here. Favourite / SMM logic is unchanged.
  */
 export default function ProductCard({
   product,
@@ -26,8 +26,6 @@ export default function ProductCard({
 }) {
   const { user } = useAuth();
   const [fav, setFav] = useState(!!initialFav);
-  const [loaded, setLoaded] = useState(false);
-  const [broken, setBroken] = useState(false);
   const [popping, setPopping] = useState(false);
   const CategoryIcon = categoryIcon(product.name || '');
 
@@ -70,26 +68,14 @@ export default function ProductCard({
       aria-label={cleanName}
       className="press relative flex h-full flex-col overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface"
     >
-      <div className="img-bed relative aspect-square overflow-hidden">
-        {product.thumbnail && !broken && !loaded && <Skeleton className="absolute inset-0 rounded-none" />}
-        {product.thumbnail && !broken ? (
-          <img
-            src={product.thumbnail}
-            alt={cleanName}
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setLoaded(true)}
-            onError={() => { setBroken(true); setLoaded(true); }}
-            className={cn(
-              'h-full w-full object-contain transition-opacity duration-500',
-              loaded ? 'opacity-100' : 'opacity-0'
-            )}
-          />
-        ) : (
-          <div className="grid h-full w-full place-items-center text-faint" aria-hidden>
-            <CategoryIcon size={28} strokeWidth={1.6} />
-          </div>
-        )}
+      <div className="relative">
+        <ProductImage
+          src={product.thumbnail}
+          alt={cleanName}
+          icon={CategoryIcon}
+          rounded="rounded-none"
+          padding="p-2.5"
+        />
 
         {product.stock <= 0 ? (
           <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-fg backdrop-blur-sm">
@@ -104,11 +90,15 @@ export default function ProductCard({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-white/85 shadow-soft backdrop-blur-md"
+          className="press absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-chip/80 shadow-soft backdrop-blur-md ring-1 ring-onchip/10"
         >
           <Heart
             size={15}
-            className={cn(fav ? 'fill-danger text-danger' : 'text-inkcard', popping && 'heart-pop')}
+            strokeWidth={2}
+            className={cn(
+              fav ? 'fill-danger-solid text-danger-solid' : 'text-onchip',
+              popping && 'heart-pop'
+            )}
           />
         </button>
       </div>
@@ -118,7 +108,7 @@ export default function ProductCard({
           {cleanName}
         </h3>
         <p className="mt-1 truncate text-[11px] text-muted">{seller}</p>
-        <div className="mt-auto pt-1.5">
+        <div className="mt-auto pt-2">
           <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="sm" />
         </div>
       </div>

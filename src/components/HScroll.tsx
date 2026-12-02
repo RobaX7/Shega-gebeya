@@ -4,9 +4,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 /**
  * Horizontal carousel.
  *
- * The scroll container owns the page gutter as PADDING (never margin), so the
- * first card lines up exactly with the section title and the last card keeps
- * 20px of air at the end. Snap is proximity so a short flick still settles.
+ * The scroll container owns the page gutter as PADDING — 20px inline and 20px
+ * scroll-padding — with no negative margins anywhere. That is what makes the
+ * first card line up with the section title instead of touching the screen
+ * edge, and leaves 20px of air after the last card. Snap is proximity so a
+ * short flick still settles.
  */
 export default function HScroll({ children, arrows = true }: { children: ReactNode; arrows?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,11 +52,11 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
       <div
         ref={ref}
         {...dragProps}
-        className={`-mx-5 snap-x snap-proximity overflow-x-auto scroll-pl-5 px-5 lg:mx-0 lg:px-0 lg:py-1 ${
-          arrows ? 'no-scrollbar' : 'no-scrollbar lg:[scrollbar-width:thin] lg:[-ms-overflow-style:auto] lg:pt-3 lg:pb-3 lg:cursor-grab'
+        className={`snap-x snap-proximity overflow-x-auto px-5 scroll-pl-5 no-scrollbar ${
+          arrows ? 'py-1' : 'lg:[scrollbar-width:thin] lg:[-ms-overflow-style:auto] lg:pt-3 lg:pb-3 lg:cursor-grab'
         }`}
       >
-        <div className="flex gap-3 pr-5 lg:gap-4 lg:pr-0">{children}</div>
+        <div className="flex items-stretch gap-3 lg:gap-4">{children}</div>
       </div>
       {arrows && (
         <>
@@ -62,7 +64,7 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
             type="button"
             onClick={() => by(-1)}
             aria-label="Scroll left"
-            className="hidden lg:flex absolute left-0 top-1/3 -translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
+            className="hidden lg:flex absolute left-1 top-1/3 -translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
           >
             <ChevronLeft size={18} />
           </button>
@@ -70,7 +72,7 @@ export default function HScroll({ children, arrows = true }: { children: ReactNo
             type="button"
             onClick={() => by(1)}
             aria-label="Scroll right"
-            className="hidden lg:flex absolute right-0 top-1/3 translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
+            className="hidden lg:flex absolute right-1 top-1/3 translate-x-1/2 w-10 h-10 rounded-full bg-surface text-fg shadow-float border border-hairline/[0.07] items-center justify-center hover:bg-surface2 transition z-10"
           >
             <ChevronRight size={18} />
           </button>

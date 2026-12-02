@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Sparkles, Store } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-react';
 import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import HScroll from '@/components/HScroll';
@@ -13,6 +13,8 @@ import useSmoothScroll from '@/hooks/useSmoothScroll';
 import OfflineBanner from '@/components/OfflineBanner';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
+import ProductImage from '@/components/ui/ProductImage';
+import { categoryIcon } from '@/lib/categoryIcons';
 import { SectionHead } from '@/components/ui/Screen';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -161,7 +163,7 @@ export default function Home() {
         {g.displayMode === 'carousel' ? (
           <HScroll>
             {g.products.map((p) => (
-              <div key={p.id} className="w-[130px] shrink-0 snap-start sm:w-[150px] lg:w-[196px]">
+              <div key={p.id} className="rail-item snap-start">
                 <ProductCard product={p} />
               </div>
             ))}
@@ -211,7 +213,7 @@ export default function Home() {
 
           {/* Category shortcuts — text chips, no icons, green active state. */}
           <div className="mt-3">
-            <div className="-mx-5 overflow-x-auto scroll-pl-5 px-5 no-scrollbar">
+            <div className="overflow-x-auto px-5 scroll-pl-5 no-scrollbar">
               <div className="flex items-center gap-2">
                 <Link
                   to="/categories"
@@ -254,7 +256,7 @@ export default function Home() {
               />
               <HScroll>
                 {newest.map((p) => (
-                  <div key={p.id} className="w-[130px] shrink-0 snap-start sm:w-[150px] lg:w-[196px]">
+                  <div key={p.id} className="rail-item snap-start">
                     <ProductCard product={p} />
                   </div>
                 ))}
@@ -272,13 +274,13 @@ export default function Home() {
                 to={`/product/${deal.p.id}`}
                 className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-2.5"
               >
-                <div className="img-bed grid h-[64px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-[14px]">
-                  {deal.p.thumbnail ? (
-                    <img src={deal.p.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
-                  ) : (
-                    <div className="grid h-full w-full place-items-center text-faint"><Sparkles size={18} /></div>
-                  )}
-                </div>
+                <ProductImage
+                  src={deal.p.thumbnail}
+                  icon={categoryIcon(deal.p.name || '')}
+                  className="h-[64px] w-[64px] shrink-0"
+                  rounded="rounded-[14px]"
+                  padding="p-1"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-deal">
                     <span className="rounded-full bg-deal px-1.5 py-0.5 text-[10px] font-semibold text-ondeal">−{deal.off}%</span>

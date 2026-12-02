@@ -20,8 +20,8 @@ export default function CategoryStrip({ cats }: { cats: StripCat[] }) {
         </Link>
       </div>
 
-      <div className="-mx-5 overflow-x-auto scroll-pl-5 px-5 no-scrollbar">
-        <div className="flex gap-3 pr-5">
+      <div className="overflow-x-auto px-5 scroll-pl-5 no-scrollbar">
+        <div className="flex gap-3">
           {cats.map((c) => {
             const Icon = categoryIcon(c.name, c.key);
             return (

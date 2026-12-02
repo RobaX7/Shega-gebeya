@@ -7,8 +7,8 @@ const items = ['Instant delivery', 'Escrow protected', 'Telebirr · CBE', '24h s
 export default function HomeHighlights() {
   return (
     <section aria-label="Why shop here" className="mt-5">
-      <div className="-mx-5 overflow-x-auto scroll-pl-5 px-5 no-scrollbar">
-        <div className="flex items-center gap-2 pr-5">
+      <div className="overflow-x-auto px-5 scroll-pl-5 no-scrollbar">
+        <div className="flex items-center gap-2">
           {items.map((label) => (
             <span
               key={label}
