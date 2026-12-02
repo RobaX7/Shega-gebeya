@@ -23,13 +23,19 @@ create index if not exists deals_conversation_status_idx on public.deals(convers
 
 -- Older offers keep working: stamp their creator (the seller, historically) and
 -- give pending rows a fresh 48-hour window so nothing expires retroactively.
-update public.deals
-   set created_by = coalesce(created_by, seller_id)
- where created_by is null;
+do $$
+begin
+  -- The deals write guard only allows changes made by the deal RPCs.
+  perform set_config('shega.deal_rpc', '1', true);
 
-update public.deals
-   set expires_at = coalesce(expires_at, created_at + interval '48 hours')
- where expires_at is null;
+  update public.deals
+     set created_by = coalesce(created_by, seller_id)
+   where created_by is null;
+
+  update public.deals
+     set expires_at = coalesce(expires_at, created_at + interval '48 hours')
+   where expires_at is null;
+end $$;
 
 -- Expire stale pending offers. Safe to call at any time.
 create or replace function public.expire_deal_offers()
