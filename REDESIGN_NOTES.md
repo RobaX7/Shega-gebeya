@@ -810,3 +810,199 @@ for text and `#1F9D57` for solid buttons all come from the existing tokens.
   Checkout, Deals rows, chat thread) still need a pass on a device or a signed-in preview.
   Older card screenshots (`artifacts/card-v3-*`) predate this pass and no longer represent the
   card.
+
+---
+
+## 10. Visual-bug pass and the A–H platform work (2 Dec 2026)
+
+This pass fixed the reported layout bugs at their cause and added the missing
+product-level features. Everything below is in the app; the database half is in
+four new idempotent migrations.
+
+### A. Home, rails and product cards
+
+* **Carousel gutter — real cause.** `HScroll`, the category strip, the home
+  highlight strip and the home category chips all used `-mx-5 … px-5`. The
+  negative margin moved the scroll container 20px past the page edge, so its
+  padding put the first card back at x=0. Those negative margins are gone: the
+  scroll container now owns the gutter as `px-5` + `scroll-pl-5`, with no
+  negative margin and no clipping parent. The last card gets its 20px from the
+  container's inline padding.
+* **Card peek.** Rail items use one shared `.rail-item` width:
+  `clamp(128px, calc((100vw - 64px) / 2.3), 196px)` — about 2.3 cards at every
+  phone width, so the next card peeks in.
+* **20px page margin.** Page shells and every top-level content column use
+  `px-5` (20px). The product page's loading state and Pay order were still on
+  `px-4`; both fixed. Deals list was `px-4`; now `px-5`, so its rows line up
+  with the title and the header logo.
+* **One image box.** New `src/components/ui/ProductImage.tsx`: 1:1 square,
+  `object-contain`, neutral `img-bed` token, shimmer while loading and a
+  category-icon placeholder when there is no image (never "No image"). Used by
+  `ProductCard` (rails, grids, favourites), the home deal-of-the-day row, the
+  search list and the product page hero/thumbnails.
+* **Equal heights.** Rail content is `items-stretch`, each `rail-item` is a flex
+  child, and `ProductCard` is `h-full` with the price block `mt-auto`, so the
+  price row sits on the same baseline in every card of a row.
+* **Price rule.** One `Price` component (plus `formatEtb`/`priceParts` in
+  `lib/utils`): always two decimals; ≥ 1 shows a bold green grouped number with
+  superscript cents; < 1 renders plainly as `ETB 0.05`. The old "0 with tiny 05"
+  case cannot occur.
+* **Heart.** White glass circle (`bg-chip/80`, blur, hairline ring) with an ink
+  outline heart, red filled when saved. The tokens `--chip` / `--on-chip` stay
+  white in both themes, so the control reads on any artwork.
+* **Bottom nav** stays `nav-glass`: surface at 92% + 24px blur, with a solid
+  fallback where backdrop-filter is unsupported.
+
+### B. Bottom-nav selection capsule
+
+`BottomNav` renders one absolutely positioned 52px capsule behind the active
+tab. Its position is measured from the active link (`offsetLeft`/`offsetWidth`),
+and only `transform` and `width` animate (300ms,
+`cubic-bezier(0.22, 1, 0.36, 1)`); reduced-motion removes the transition. Light
+uses brand green at 12% (`--nav-pill`), dark uses white at 10%. Active icon and
+label are `text-accent`; inactive stay muted. Tabs press to 0.96 and fire a
+light haptic through `lib/haptics` (`@capacitor/haptics`, browser fallback).
+
+### C. Image normalisation pipeline
+
+* `lib/image.ts` — validation (image only, ≤ 10 MB), decoded preview, corner
+  background sampling, uniform-border trim, and square rendering at any size.
+* `components/ui/ImageCropper.tsx` — full-screen crop with an automatic first
+  guess (trim → centre → pad with sampled background), drag, pinch/scroll zoom,
+  Auto/Fit/Fill and Save. Avatars use the same screen with a round mask.
+* Products emit `1024×1024` WebP (q85) plus a `512×512` thumbnail. Cards point at
+  the 512, the product page at the 1024; the original product file is untouched.
+* Seller upload (`UploadProduct`) and admin edit (`AdminProductEdit`) both go
+  through the cropper. `r2-upload` now rejects non-images and images over 10 MB
+  server-side (`kind: 'image'`, content type + size), so a client that skips the
+  UI still cannot store a bad photo.
+* `scripts/square-product-images.mjs` backfills existing pictures
+  non-destructively (writes `-square.webp` and `-square-512.webp`, never touches
+  the original). Commands are in §10.1 below.
+
+### D. Profile, Shega ID, member ID
+
+* The `@` is now a fixed prefix in a flex row, outside the input, which has its
+  own padding — it can no longer overlap the first letter. `autocapitalize`,
+  `autocorrect` and `spellcheck` are off.
+* Validation: `^[a-z][a-z0-9_]{2,19}$`. Availability is debounced (420ms) against
+  `check_username_available`, with checking/available/taken/invalid states, and
+  Save stays disabled until the server says it is available.
+* New full **Edit profile** screen at `/profile/edit`, opened from the profile
+  card chevron and the avatar camera badge: photo sheet (Take photo / Choose
+  from library / Remove) → circular crop → shared Avatar/cached URL; display
+  name (2–40); Shega ID with the 30-day note and locked input; bio (160, live
+  counter); read-only member ID; Save disabled until something changes with a
+  loading state and toasts.
+* **Member ID** (migration `20261202010000_profile_identity.sql`): `member_id
+  text` defaulting to a random 100000–999999 value, unique and not null, with a
+  collision-retry generator, a one-time backfill for existing rows, and a
+  BEFORE UPDATE trigger that raises for *every* role if `member_id` changes. The
+  profile card shows `ID 482 193` with a copy icon, a "Copied" toast and a
+  light haptic.
+* Public profiles come from `get_public_profile`, which returns only avatar,
+  display name, username, member ID and bio. No email, wallet, role or
+  timestamps leave the database.
+
+### E. Deals and chat
+
+* Swipe rows are gone. Swiping the Deals page moves All → Unread → Groups →
+  Channels (and back), with the segmented capsule sliding; gestures that start
+  in a horizontal scroller, are mostly vertical, or are shorter than 40px are
+  ignored.
+* Pin, Mute, Archive and Delete live in the long-press action sheet, with a
+  confirmation step for Delete/Leave. "Mark as unread" is removed everywhere.
+* The green floating compose button is removed; only the top-right compose icon
+  remains.
+* No spinners in chat: the thread shows shimmer message bubbles of different
+  widths, and the inbox shows shimmer rows. The send button no longer spins.
+* Telegram-style header: back arrow, 40px avatar, 17px/600 name with a grey
+  subline ("online", "N members", "N subscribers"), left-aligned, one tappable
+  area that opens chat details, three-dot menu on the right, no lock badge.
+
+### F. Details pages
+
+`/chat/:id/details` handles all three kinds from one `get_chat_details` call:
+
+* Direct: large avatar (tap for full size), name, @username, member ID (copy),
+  bio, Message, Send offer, Mute, Block, Report.
+* Group: photo, name, description, member count, roster (each opens `/u/:id`),
+  Leave; owner/admins also get change photo, edit name/description, add and
+  remove members.
+* Channel: photo, name, @handle, description, subscriber count, Mute, Leave;
+  owner/admins also get photo/name/description.
+
+Room photos use the same circular crop → WebP → R2 path. Authorisation is in the
+database: `update_chat_details`, `add_conversation_members` and
+`remove_conversation_member` all call `can_manage_conversation` (owner, room
+admin, or platform admin). Hiding the button is not the control.
+
+### G. Two-sided custom offers
+
+* `create_deal_offer` accepts offers from either participant (still private
+  chats only), with title, description, price, delivery days and an optional
+  linked product. Server validation: price 0–10,000,000, title 2–120, note ≤600,
+  delivery 1–365, product must belong to that seller.
+* Offers render as an inline card in the thread (title, price, delivery, status
+  line, progress). The recipient gets Accept & pay, Decline and Counter; the
+  creator gets Withdraw. Counter prefills the form and marks the previous offer
+  `superseded`. You cannot accept an offer you created.
+* The buyer always pays. `accept_deal` is unchanged: it locks the deal row,
+  checks the buyer's wallet, and moves the amount into the existing escrow flow.
+  A low balance returns a clear message with a Top up action and leaves the
+  status alone. Expired offers can never be paid (trigger + sweep).
+* Statuses: Offer sent, Funded in escrow, Delivered, Released, Declined,
+  Expired, Superseded, Disputed/Refunded. Pending offers expire after 48 hours
+  (`expire_deal_offers`). Sending, declining and accepting all write a
+  notification for the other person.
+
+### 10.1 Migrations and the one-time image backfill
+
+Apply in order (any of: `supabase db push`, the dashboard SQL editor, or your
+usual migration runner). They are additive and idempotent — no table or row is
+dropped, and existing values are only filled when empty:
+
+1. `supabase/migrations/20261202010000_profile_identity.sql` —
+   member IDs, bio, username rules/30-day window, public profile RPC.
+2. `supabase/migrations/20261202020000_user_safety.sql` — blocks and reports.
+3. `supabase/migrations/20261202030000_two_sided_offers.sql` — offer fields,
+   expiry, counter/supersede, decline notification, expired-accept guard.
+4. `supabase/migrations/20261202040000_chat_details_management.sql` —
+   descriptions, channel handles, details/management RPCs.
+
+R2 function: redeploy `r2-upload` to pick up the image type/size checks.
+
+Existing product pictures (optional, keeps originals):
+
+```bash
+npm i -D sharp
+node scripts/square-product-images.mjs ./path/to/images --out ./images-square
+# upload images-square/* to R2 or the product-images bucket, then point rows at
+# the new files; the old objects are still there.
+```
+
+### 10.2 What was verified, and what was not
+
+Verified:
+
+* `npx tsc --noEmit` exits 0 and `npx vite build` succeeds after every section.
+* The app was rendered in the cloud browser against the dev server at 360px and
+  430px, light and dark: Home, You/Profile, Edit profile and the Deals inbox all
+  paint with the correct tokens, no horizontal overflow (`scrollWidth ===
+  clientWidth` at both widths), the logo/brand colours/home banner are intact,
+  the `@` sits outside the username field, and the nav capsule is visible behind
+  the active tab.
+
+Not verified, and why:
+
+* The project points at `https://demo.supabase.co`, so no products, conversations
+  or profiles exist. Card rails, heart states, price rendering, chat bubbles,
+  details pages, admin/seller upload and the offer/escrow flows could not be
+  exercised end-to-end. Their logic was typechecked and built, not observed.
+* The four migrations were not run against a live database from here (no
+  project keys), so RLS/trigger behaviour needs a pass on staging.
+* Presence is not implemented, so a private chat's subline reads "online" rather
+  than a real "last seen …".
+* The offer card sits at the end of the thread (it scrolls with the messages)
+  rather than interleaved at the exact message that created it; a `deal` message
+  type would be needed for true inline positioning.

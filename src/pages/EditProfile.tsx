@@ -162,6 +162,7 @@ export default function EditProfile() {
     if (!profile?.member_id) return;
     navigator.clipboard?.writeText(profile.member_id).catch(() => {});
     hapticTap();
+    push('Copied', 'success');
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
@@ -319,7 +320,7 @@ export default function EditProfile() {
           type="button"
           onClick={save}
           disabled={!canSave}
-          className="press mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-solid text-[15px] font-semibold text-onbrand disabled:opacity-40"
+          className="press mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-solid text-[15px] font-semibold text-onbrand disabled:bg-surface2 disabled:text-faint"
         >
           {saving ? <Loader2 size={17} className="animate-spin" /> : null}
           {saving ? 'Saving…' : 'Save changes'}
@@ -354,7 +355,7 @@ export default function EditProfile() {
         <ImageCropper
           file={cropFile}
           title="Crop photo"
-          outputSize={512}
+          outputSize={256}
           round
           onCancel={() => setCropFile(null)}
           onSave={saveAvatar}

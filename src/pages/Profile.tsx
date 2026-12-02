@@ -49,6 +49,7 @@ export default function Profile() {
     if (!profile?.member_id) return;
     navigator.clipboard?.writeText(profile.member_id).catch(() => {});
     hapticTap();
+    push('Copied', 'success');
     setCopiedId(true);
     window.setTimeout(() => setCopiedId(false), 1600);
   };

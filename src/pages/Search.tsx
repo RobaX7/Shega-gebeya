@@ -4,6 +4,8 @@ import { Search as SearchIcon, X, ChevronLeft, Folder, Package, SlidersHorizonta
 import { supabase } from '@/lib/supabase';
 import type { Product, Category } from '@/lib/types';
 import ProductCard from '@/components/ProductCard';
+import ProductImage from '@/components/ui/ProductImage';
+import { categoryIcon } from '@/lib/categoryIcons';
 import { Price } from '@/components/ui/Price';
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
@@ -186,9 +188,13 @@ export default function Search() {
     <div className="space-y-2">
       {[...official, ...sellers].map((p) => (
         <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
-          <div className="img-bed grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-tile">
-            {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain p-1" />}
-          </div>
+          <ProductImage
+            src={p.thumbnail}
+            icon={categoryIcon(p.name || '')}
+            className="h-16 w-16 shrink-0"
+            rounded="rounded-tile"
+            padding="p-1"
+          />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-[13.5px] font-medium leading-snug text-fg">{p.name}</p>
             <p className="mt-0.5 truncate text-[11.5px] text-muted">{p.brand || 'Digital product'}</p>

@@ -41,6 +41,9 @@ as $$
 declare
   v_count int;
 begin
+  -- The deals write guard only allows changes made by the deal RPCs.
+  perform set_config('shega.deal_rpc', '1', true);
+
   with expired as (
     update public.deals
        set status = 'expired', closed_at = now(), updated_at = now()

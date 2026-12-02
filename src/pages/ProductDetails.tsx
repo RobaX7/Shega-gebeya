@@ -242,7 +242,7 @@ export default function ProductDetails() {
   if (loading) {
     return (
       <div className="min-h-screen bg-canvas">
-        <div className="px-4 pt-safe">
+        <div className="px-5 pt-safe">
           <Skeleton className="mt-4 h-[46vh] w-full rounded-hero" />
           <div className="mt-5 space-y-3">
             <Skeleton className="h-3 w-24" />

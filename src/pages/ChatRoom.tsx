@@ -469,9 +469,12 @@ export default function ChatRoom() {
               );
             })}
             <div ref={bottomRef} className="h-2" />
-            {activeDealPanel}
           </div>
         )}
+
+        {/* The offer card lives in the thread itself, so it scrolls with the
+            messages instead of pinning above the composer. */}
+        {!loading && <div className="mx-auto max-w-3xl">{activeDealPanel}</div>}
       </div>
 
       {/* COMPOSER */}

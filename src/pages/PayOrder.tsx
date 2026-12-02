@@ -143,7 +143,7 @@ export default function PayOrder() {
 
   if (paid) {
     return (
-      <div className="min-h-screen bg-surface px-4 pt-16">
+      <div className="min-h-screen bg-surface px-5 pt-16">
         <div className="max-w-sm mx-auto text-center">
           <div className="w-20 h-20 rounded-3xl bg-accent/12 text-accent flex items-center justify-center mx-auto">
             <CheckCircle2 size={40} />
@@ -173,7 +173,7 @@ export default function PayOrder() {
     <div className="min-h-screen bg-surface">
       <Header desktopOnly />
       <header className="sticky lg:static top-0 bg-surface/95 backdrop-blur z-20 safe-top">
-        <div className="px-4 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
+        <div className="px-5 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
           <button
             onClick={() => nav(-1)}
             className="w-9 h-9 rounded-full bg-surface2 flex items-center justify-center"
@@ -184,7 +184,7 @@ export default function PayOrder() {
         </div>
       </header>
 
-      <div className="px-4 pb-32 lg:max-w-3xl lg:mx-auto">
+      <div className="px-5 pb-32 lg:max-w-3xl lg:mx-auto">
         <div className="mt-4 bg-solid text-onbrand rounded-3xl p-5">
           <p className="text-xs opacity-80">Amount to send</p>
           <p className="text-3xl font-bold mt-1">
