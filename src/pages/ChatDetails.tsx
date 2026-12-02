@@ -307,7 +307,8 @@ export default function ChatDetails() {
   const isChannel = details.kind === 'channel';
   const roomName = details.other?.full_name || details.title || (isChannel ? 'Channel' : 'Group');
   const other = details.other;
-  const canChangePhoto = isDirect || details.can_manage;
+  // A private profile photo belongs to that person: here it is view-only.
+  const canChangePhoto = !isDirect && details.can_manage;
 
   return (
     <Screen>
