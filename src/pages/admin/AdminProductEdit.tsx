@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import type { Category, DigitalProduct } from '@/lib/types';
+import ImageCropper from '@/components/ui/ImageCropper';
+import { validateImageFile } from '@/lib/image';
 
 export default function AdminProductEdit() {
   const { id } = useParams();
@@ -21,6 +23,7 @@ export default function AdminProductEdit() {
     brand: '',
     sku: '',
     thumbnail: '',
+    image: '',
     is_active: true,
     is_featured: false,
     requires_email: false,
@@ -31,6 +34,7 @@ export default function AdminProductEdit() {
   });
   const [digital, setDigital] = useState<DigitalProduct[]>([]);
   const [saving, setSaving] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   useEffect(() => {
     supabase.from('categories').select('*').order('position').then(({ data }) => setCategories(data ?? []));
@@ -48,6 +52,7 @@ export default function AdminProductEdit() {
             brand: data.brand ?? '',
             sku: data.sku ?? '',
             thumbnail: data.thumbnail ?? '',
+            image: Array.isArray(data.images) && data.images[0] ? String(data.images[0]) : (data.thumbnail ?? ''),
             is_active: data.is_active,
             is_featured: data.is_featured,
             requires_email: !!data.requires_email,
@@ -62,11 +67,29 @@ export default function AdminProductEdit() {
     }
   }, [id, isNew]);
 
-  const upload = async (file: File) => {
-    const path = `products/${crypto.randomUUID()}-${file.name}`;
-    const { error } = await supabase.storage.from('product-images').upload(path, file, { upsert: false });
-    if (error) { push(error.message, 'error'); return null; }
-    return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+  /**
+   * Product covers always leave here square: the crop screen has already
+   * emitted a 1024 master and its 512 thumbnail, so the cards and the product
+   * page show the same framing everywhere.
+   */
+  const uploadSquare = async (full: Blob, thumb: Blob) => {
+    const id = crypto.randomUUID();
+    const fullPath = `products/${id}.webp`;
+    const thumbPath = `products/${id}-512.webp`;
+
+    const [a, b] = await Promise.all([
+      supabase.storage.from('product-images').upload(fullPath, full, { upsert: false, contentType: 'image/webp' }),
+      supabase.storage.from('product-images').upload(thumbPath, thumb, { upsert: false, contentType: 'image/webp' })
+    ]);
+    if (a.error || b.error) {
+      push(a.error?.message || b.error?.message || 'Upload failed', 'error');
+      return null;
+    }
+
+    return {
+      full: supabase.storage.from('product-images').getPublicUrl(fullPath).data.publicUrl,
+      thumb: supabase.storage.from('product-images').getPublicUrl(thumbPath).data.publicUrl
+    };
   };
 
   const save = async () => {
@@ -82,7 +105,7 @@ export default function AdminProductEdit() {
       brand: form.brand || null,
       sku: form.sku || null,
       thumbnail: form.thumbnail || null,
-      images: form.thumbnail ? [form.thumbnail] : [],
+      images: form.image ? [form.image] : (form.thumbnail ? [form.thumbnail] : []),
       is_active: form.is_active,
       is_featured: form.is_featured,
       requires_email: form.requires_email,
@@ -181,21 +204,40 @@ export default function AdminProductEdit() {
           </Field>
         </div>
 
-        <Field label="Thumbnail">
+        <Field label="Cover image">
           <input
             type="file"
             accept="image/*"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
+              e.currentTarget.value = '';
               if (!f) return;
-              const url = await upload(f);
-              if (url) setForm({ ...form, thumbnail: url });
+              const invalid = validateImageFile(f);
+              if (invalid) { push(invalid, 'error'); return; }
+              setCropFile(f);
             }}
           />
+          <p className="text-[11px] text-ink-500 mt-1">
+            You will crop it to a square (1024 + 512). The original file is kept.
+          </p>
           {form.thumbnail && (
-            <img src={form.thumbnail} className="mt-2 w-24 h-24 rounded-xl object-cover" alt="" />
+            <img src={form.thumbnail} className="mt-2 h-24 w-24 rounded-xl bg-ink-100 object-contain" alt="" />
           )}
         </Field>
+
+        {cropFile && (
+          <ImageCropper
+            file={cropFile}
+            title="Crop cover"
+            outputSize={1024}
+            onCancel={() => setCropFile(null)}
+            onSave={async ({ full, thumb }) => {
+              const urls = await uploadSquare(full, thumb);
+              if (urls) setForm((f) => ({ ...f, thumbnail: urls.thumb, image: urls.full }));
+              setCropFile(null);
+            }}
+          />
+        )}
 
         <div className="flex items-center gap-4 text-sm">
           <label className="flex items-center gap-2">

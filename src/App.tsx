@@ -52,6 +52,8 @@ import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import TermsOfService from '@/pages/TermsOfService';
 import DealsInbox from '@/pages/DealsInbox';
 import ChatRoom from '@/pages/ChatRoom'; // We will build this next!
+import EditProfile from '@/pages/EditProfile';
+import UserProfile from '@/pages/UserProfile';
 
 function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   const loc = useLocation();
@@ -132,6 +134,8 @@ export default function App() {
             <Route path="/favorites" element={<Gate user={!!user}><Favorites /></Gate>} />
             <Route path="/notifications" element={<Gate user={!!user}><Notifications /></Gate>} />
             <Route path="/profile" element={<Gate user={!!user}><Profile /></Gate>} />
+            <Route path="/profile/edit" element={<Gate user={!!user}><EditProfile /></Gate>} />
+            <Route path="/u/:id" element={<Gate user={!!user}><UserProfile /></Gate>} />
 
             <Route path="/admin/lock" element={<Gate user={!!user}><AdminLock /></Gate>} />
             <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>

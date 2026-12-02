@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Heart, Share2,   Star, Loader2, MessageCircle, Link2, Zap,
-  Check, Copy, PackageCheck, ShieldCheck
+  Check, Copy, PackageCheck, ShieldCheck, ImageOff
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -155,7 +155,8 @@ export default function ProductDetails() {
   const isSmm = !!product?.smm_service_id;
   const images = useMemo(() => {
     if (!product) return [] as string[];
-    const list = [thumbUrl, ...(product.images ?? [])].filter(Boolean) as string[];
+    // The 1024 master comes first (product page), the card thumbnail last.
+    const list = [...(product.images ?? []), thumbUrl].filter(Boolean) as string[];
     return Array.from(new Set(list));
   }, [product, thumbUrl]);
 
@@ -325,7 +326,7 @@ export default function ProductDetails() {
                       gallery === i ? 'ring-accent/60' : 'ring-transparent'
                     )}
                   >
-                    <img src={src} alt="" className="h-full w-full rounded-[14px] object-cover" />
+                    <img src={src} alt="" className="img-bed h-full w-full rounded-[14px] object-contain" />
                   </button>
                 ))}
                 {images.length > 4 && (
@@ -347,8 +348,8 @@ export default function ProductDetails() {
                     className="h-full w-full rounded-[24px] object-contain"
                   />
                 ) : (
-                  <div className="grid h-full w-full place-items-center rounded-[24px] bg-surface2 text-[12px] text-faint">
-                    No image
+                  <div className="img-bed grid h-full w-full place-items-center rounded-[24px] text-faint">
+                    <ImageOff size={30} strokeWidth={1.5} aria-hidden />
                   </div>
                 )}
               </div>
@@ -466,7 +467,7 @@ export default function ProductDetails() {
           </div>
 
           {/* Segmented detail tabs */}
-          <div className="sticky top-0 z-20 -mx-4 mt-5 bg-canvas/85 px-4 py-2 backdrop-blur-md">
+          <div className="sticky top-0 z-20 -mx-5 mt-5 bg-canvas/85 px-5 py-2 backdrop-blur-md">
             <div ref={tabsRef}>
               <Segmented
                 items={[

@@ -40,9 +40,22 @@ Deno.serve(async (req) => {
     if (userErr || !userData.user) return json({ error: 'unauthenticated' }, 401);
     const uid = userData.user.id;
 
-    const { fileName } = await req.json();
+    const { fileName, contentType, size, kind } = await req.json();
     const name = sanitizeName(fileName);
     if (!name) return json({ error: 'invalid fileName' }, 400);
+
+    // Image uploads are validated on the server too, so a client that skips the
+    // crop screen (or a crop that failed) still cannot store a non-image or a
+    // 40 MB photo.
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    if (kind === 'image') {
+      if (typeof contentType !== 'string' || !contentType.startsWith('image/')) {
+        return json({ error: 'That file is not an image. Use JPG, PNG or WebP.' }, 400);
+      }
+      if (typeof size === 'number' && size > MAX_IMAGE_BYTES) {
+        return json({ error: 'That image is larger than 10 MB. Choose a smaller one.' }, 413);
+      }
+    }
 
     // Every object must live inside the caller's own folder.
     const fileKey = name.startsWith(`${uid}/`)

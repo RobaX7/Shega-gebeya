@@ -14,6 +14,10 @@ export interface Profile {
   withdrawable_balance?: number;
   role: Role;
   is_disabled: boolean;
+  /** Six digits, permanent. */
+  member_id?: string | null;
+  bio?: string | null;
+  username_changed_at?: string | null;
   created_at: string;
 }
 

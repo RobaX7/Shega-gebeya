@@ -1,19 +1,19 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon,
-  Eye, EyeOff, Store, Camera, AtSign, Loader2, Sun, Moon, Smartphone, MessageSquare
+  Eye, EyeOff, Store, Camera, Copy, Check, Sun, Moon, Smartphone,
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Segmented from '@/components/ui/Segmented';
-import Sheet from '@/components/ui/Sheet';
 import Avatar from '@/components/ui/Avatar';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
-import { birr, cn } from '@/lib/utils';
+import { birr, cn, formatMemberId } from '@/lib/utils';
+import { hapticTap } from '@/lib/haptics';
 
 const HIDE_KEY = 'shega_balance_hidden';
 
@@ -27,13 +27,7 @@ export default function Profile() {
     orders: null, favs: null, reviews: null
   });
   const [hidden, setHidden] = useState(false);
-
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [showUsernameModal, setShowUsernameModal] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
-  const [savingUsername, setSavingUsername] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
 
   useEffect(() => {
     try { setHidden(localStorage.getItem(HIDE_KEY) === '1'); } catch { /* ignore */ }
@@ -51,88 +45,12 @@ export default function Profile() {
     })();
   }, [user]);
 
-  /**
-   * Resize to a 256px square WebP before upload. The stored object is small and
-   * content-addressed (avatar-<hash>.webp), so a CDN can cache it forever and
-   * every screen can use the same URL instead of signing a new one.
-   */
-  const prepareAvatar = async (file: File): Promise<{ blob: Blob; ext: string }> => {
-    try {
-      const bitmap = await createImageBitmap(file);
-      const size = 256;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { blob: file, ext: (file.name.split('.').pop() || 'jpg') };
-      const side = Math.min(bitmap.width, bitmap.height);
-      ctx.drawImage(
-        bitmap,
-        (bitmap.width - side) / 2,
-        (bitmap.height - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        size,
-        size
-      );
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86));
-      return blob ? { blob, ext: 'webp' } : { blob: file, ext: 'jpg' };
-    } catch {
-      return { blob: file, ext: (file.name.split('.').pop() || 'jpg') };
-    }
-  };
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return push('Image is too large. Max size is 5MB.', 'error');
-    setUploadingAvatar(true);
-    try {
-      const { blob, ext } = await prepareAvatar(file);
-      // Content hash: same picture → same filename → same cacheable URL.
-      let hash = 2166136261;
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      for (let i = 0; i < bytes.length; i += 97) {
-        hash ^= bytes[i];
-        hash = Math.imul(hash, 16777619);
-      }
-      const fileName = `${user?.id}/avatar-${(hash >>> 0).toString(36)}.${ext}`;
-      const contentType = ext === 'webp' ? 'image/webp' : blob.type || 'image/jpeg';
-      const { data: r2Data, error: r2Error } = await supabase.functions.invoke('r2-upload', {
-        body: { fileName, contentType }
-      });
-      if (r2Error || !r2Data?.uploadUrl) throw new Error('Failed to get upload URL');
-      const uploadRes = await fetch(r2Data.uploadUrl, {
-        method: 'PUT', body: blob, headers: { 'Content-Type': contentType }
-      });
-      if (!uploadRes.ok) throw new Error('Failed to upload to R2');
-      const { error: dbError } = await supabase.from('profiles').update({ avatar_url: r2Data.fileKey }).eq('id', user?.id);
-      if (dbError) throw dbError;
-      push('Profile picture updated!', 'success');
-      await refreshProfile();
-    } catch (err: any) {
-      push(err.message || 'Upload failed', 'error');
-    } finally {
-      setUploadingAvatar(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleSaveUsername = async () => {
-    if (!newUsername.trim() || newUsername.length < 3) return push('Username must be at least 3 characters', 'error');
-    if (/\s/.test(newUsername)) return push('Username cannot contain spaces', 'error');
-    setSavingUsername(true);
-    const { error } = await supabase.from('profiles').update({ username: newUsername.trim().toLowerCase() }).eq('id', user?.id);
-    setSavingUsername(false);
-    if (error) {
-      if (error.code === '23505') return push('This username is already taken', 'error');
-      return push(error.message, 'error');
-    }
-    push('Username saved!', 'success');
-    await refreshProfile();
-    setShowUsernameModal(false);
+  const copyMemberId = () => {
+    if (!profile?.member_id) return;
+    navigator.clipboard?.writeText(profile.member_id).catch(() => {});
+    hapticTap();
+    setCopiedId(true);
+    window.setTimeout(() => setCopiedId(false), 1600);
   };
 
   const memberSince = profile?.created_at
@@ -171,46 +89,51 @@ export default function Profile() {
 
       <div className="relative px-5 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
         <div>
-          {/* Identity */}
-          <div className="card flex items-center gap-3.5 p-4">
-            <div className="relative shrink-0">
+          {/* Identity — tapping the row or the camera badge opens Edit profile. */}
+          <div className="card p-4">
+            <div className="flex items-center gap-3.5">
+              <Link to="/profile/edit" className="relative shrink-0 rounded-full" aria-label="Change profile photo">
+                <Avatar src={userAvatar} name={profile?.full_name} email={profile?.email} size={64} ring />
+                <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-solid text-onbrand ring-2 ring-surface">
+                  <Camera size={12} />
+                </span>
+              </Link>
+
+              <Link to="/profile/edit" className="min-w-0 flex-1">
+                <p className="truncate text-[17px] font-semibold tracking-tight text-fg">
+                  {profile?.full_name || 'Shega user'}
+                </p>
+                {profile?.username ? (
+                  <p className="mt-0.5 truncate text-[12.5px] text-muted">@{profile.username}</p>
+                ) : (
+                  <p className="mt-0.5 text-[12.5px] font-semibold text-accent">Add your Shega ID</p>
+                )}
+                {profile?.bio ? (
+                  <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-muted">{profile.bio}</p>
+                ) : null}
+              </Link>
+
+              <Link
+                to="/profile/edit"
+                className="press grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface2 text-muted"
+                aria-label="Edit profile"
+              >
+                <ChevronRight size={16} />
+              </Link>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-hairline/[0.07] pt-3">
+              <span className="text-[12px] text-muted">Member ID</span>
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="press block rounded-full"
-                aria-label="Change profile photo"
+                onClick={copyMemberId}
+                className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[12px] font-semibold text-fg"
+                aria-label="Copy member ID"
               >
-                <Avatar src={userAvatar} name={profile?.full_name} email={profile?.email} size={64} ring />
+                <span className="tnum">ID {formatMemberId(profile?.member_id) || '—'}</span>
+                {copiedId ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
               </button>
-              <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full bg-solid text-onbrand ring-2 ring-surface">
-                {uploadingAvatar ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
-              </span>
             </div>
-            <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleAvatarUpload} />
-
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[17px] font-semibold tracking-tight text-fg">
-                {profile?.full_name || 'Shega user'}
-              </p>
-              {profile?.username ? (
-                <p className="mt-0.5 truncate text-[12.5px] text-muted">@{profile.username}</p>
-              ) : (
-                <button
-                  onClick={() => setShowUsernameModal(true)}
-                  className="press mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent"
-                >
-                  Claim username
-                </button>
-              )}
-            </div>
-
-            <button
-              onClick={() => { setNewUsername(profile?.username || ''); setShowUsernameModal(true); }}
-              className="press grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface2 text-muted"
-              aria-label="Edit username"
-            >
-              <ChevronRight size={16} />
-            </button>
           </div>
 
           {/* Wallet — the brand moment. Green gradient, white type, two pills. */}
@@ -359,28 +282,6 @@ export default function Profile() {
         </div>
       </div>
 
-      <Sheet open={showUsernameModal} onClose={() => setShowUsernameModal(false)} title="Shega ID">
-        <p className="text-[13px] leading-relaxed text-muted">
-          Your unique username lets other people send you money instantly.
-        </p>
-        <div className="relative mt-4">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[16px] font-semibold text-faint">@</span>
-          <input
-            type="text"
-            value={newUsername}
-            onChange={(e) => setNewUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
-            placeholder="username"
-            className="inp pl-9 font-semibold"
-          />
-        </div>
-        <button
-          disabled={savingUsername || !newUsername}
-          onClick={handleSaveUsername}
-          className="press mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-solid text-[14px] font-semibold text-onbrand disabled:opacity-50"
-        >
-          {savingUsername ? <Loader2 size={16} className="animate-spin" /> : 'Save username'}
-        </button>
-      </Sheet>
     </Screen>
   );
 }

@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import type { Category } from '@/lib/types';
+import ImageCropper from '@/components/ui/ImageCropper';
+import { uploadBlobToR2 } from '@/lib/imageUpload';
 
 export default function UploadProduct() {
   const nav = useNavigate();
@@ -26,7 +28,10 @@ export default function UploadProduct() {
   const [isListed, setIsListed] = useState(true);
   
   const [file, setFile] = useState<File | null>(null);
-  const [thumbnail, setThumbnail] = useState<File | null>(null);
+  // The cover is normalised on save: 1024 square for the product page, 512
+  // thumbnail for cards. `coverName` is only for the file-picker label.
+  const [cover, setCover] = useState<{ full: Blob; thumb: Blob; name: string } | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -59,30 +64,15 @@ export default function UploadProduct() {
     })();
   }, [user]);
 
-  const uploadToR2 = async (fileToUpload: File, prefix: string) => {
-    const fileExt = fileToUpload.name.split('.').pop();
-    const fileName = `${user?.id}/${Date.now()}-${prefix}.${fileExt}`;
-
-    const { data: r2Data, error: r2Error } = await supabase.functions.invoke('r2-upload', {
-      body: { fileName, contentType: fileToUpload.type }
-    });
-    
-    if (r2Error || !r2Data?.uploadUrl) throw new Error('Failed to get upload URL');
-
-    const uploadRes = await fetch(r2Data.uploadUrl, {
-      method: 'PUT',
-      body: fileToUpload,
-      headers: { 'Content-Type': fileToUpload.type }
-    });
-
-    if (!uploadRes.ok) throw new Error('Failed to upload to R2');
-    return r2Data.fileKey;
+  const uploadToR2 = async (blob: Blob, name: string, contentType: string) => {
+    const safe = (name.split('/').pop() || 'file').replace(/[^A-Za-z0-9._-]/g, '') || 'file';
+    return uploadBlobToR2(blob, `${user?.id}/${Date.now()}-${safe}`, contentType);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !file || !thumbnail) {
-      push('Please upload both a file and a thumbnail', 'error');
+    if (!user || !file || !cover) {
+      push('Please upload both a file and a cover image', 'error');
       return;
     }
 
@@ -108,11 +98,14 @@ export default function UploadProduct() {
     try {
       // Step 1: Upload File
       setUploadStatus('Uploading product file... (This may take a minute)');
-      const filePath = await uploadToR2(file, 'file');
+      const filePath = await uploadToR2(file, file.name, file.type || 'application/octet-stream');
 
-      // Step 2: Upload Thumbnail
+      // Step 2: Upload the normalised cover (512 for cards, 1024 for the page)
       setUploadStatus('Uploading cover image...');
-      const thumbPath = await uploadToR2(thumbnail, 'thumb');
+      const [thumbKey, fullKey] = await Promise.all([
+        uploadToR2(cover.thumb, 'cover-512.webp', 'image/webp'),
+        uploadToR2(cover.full, 'cover-1024.webp', 'image/webp')
+      ]);
 
       // Step 3: Save to Database
       setUploadStatus('Saving product details...');
@@ -126,8 +119,9 @@ export default function UploadProduct() {
         approval_status: 'pending',
         disable_sharing: disableSharing,
         file_url: filePath,
-        thumbnail: thumbPath,
-        image_url: thumbPath, 
+        thumbnail: thumbKey,
+        image_url: fullKey,
+        images: [fullKey],
         is_listed: isListed, 
         stock: 9999, 
         is_active: true,
@@ -202,11 +196,32 @@ export default function UploadProduct() {
             <div>
               <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Thumbnail Image</label>
               <div className={`relative border-2 border-dashed border-hairline/20 bg-surface rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-surface2 cursor-pointer'}`}>
-                <input required disabled={loading} type="file" accept="image/*" onChange={e => setThumbnail(e.target.files?.[0] || null)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" />
+                <input
+                  required
+                  disabled={loading}
+                  type="file"
+                  accept="image/*"
+                  onChange={e => { setCoverFile(e.target.files?.[0] || null); e.currentTarget.value = ''; }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                />
                 <ImageIcon size={24} className="text-faint mb-2" />
-                <p className="text-[13px] font-semibold text-muted">{thumbnail ? thumbnail.name : 'Click to upload cover image'}</p>
+                <p className="text-[13px] font-semibold text-muted">{cover ? cover.name : 'Choose a cover image'}</p>
+                <p className="text-[11px] text-faint mt-0.5">You can crop it on the next screen</p>
               </div>
             </div>
+
+            {coverFile && (
+              <ImageCropper
+                file={coverFile}
+                title="Crop cover"
+                outputSize={1024}
+                onCancel={() => setCoverFile(null)}
+                onSave={({ full, thumb }) => {
+                  setCover({ full, thumb, name: coverFile.name });
+                  setCoverFile(null);
+                }}
+              />
+            )}
 
             {/* File Upload */}
             <div>
