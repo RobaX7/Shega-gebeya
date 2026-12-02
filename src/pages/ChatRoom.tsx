@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, Check, CheckCheck, Plus, Smile, Info,
+  ChevronLeft, Send, Loader2, Check, CheckCheck, Plus, Smile, MoreVertical,
   BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -12,6 +12,7 @@ import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
 import { chatDay, chatTime, isVerifiedUser, resolveAvatar } from '@/lib/chat';
 import DealPanel from '@/components/DealPanel';
+import Skeleton from '@/components/ui/Skeleton';
 
 interface Message {
   id: string;
@@ -57,6 +58,7 @@ const sameRun = (a?: Message, b?: Message) => {
 
 export default function ChatRoom() {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const nav = useNavigate();
   const { user } = useAuth();
   const { push } = useToast();
@@ -219,6 +221,14 @@ export default function ChatRoom() {
     }
   }, [messages]);
 
+  // Opening/closing the offer composer scrolls it into view instead of leaving
+  // it below the fold.
+  useEffect(() => {
+    if (offerOpen) {
+      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
+    }
+  }, [offerOpen]);
+
   const closePopovers = () => {
     setMenuOpen(false);
     setAttachOpen(false);
@@ -269,11 +279,12 @@ export default function ChatRoom() {
   };
 
   const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading…';
+  const memberCount = members.length || 1;
   const subtitle = isRoom
-    ? `${members.length || 1} ${members.length === 1 ? 'member' : 'members'}`
-    : otherUser?.username
-      ? `@${otherUser.username}`
-      : 'Direct chat';
+    ? isChannel
+      ? `${memberCount} ${memberCount === 1 ? 'subscriber' : 'subscribers'}`
+      : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
+    : 'online';
   const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
 
   const filteredMembers = members.filter((m) => {
@@ -291,62 +302,73 @@ export default function ChatRoom() {
         sellerId={conv.seller_id}
         offerOpen={offerOpen}
         onOfferClose={() => setOfferOpen(false)}
+        onOpenOffer={() => setOfferOpen(true)}
       />
     ) : null;
+
+  // A "Send offer" action on someone's profile opens this thread with
+  // ?offer=1, so the composer is already waiting.
+  useEffect(() => {
+    if (params.get('offer') === '1' && conv && (conv.kind || 'direct') === 'direct') {
+      setOfferOpen(true);
+    }
+  }, [params, conv]);
 
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg"
       style={{ height: '100dvh' }}
     >
-      {/* HEADER — page background, blur, no coloured bar. */}
+      {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
+          left-aligned. The avatar + name open the chat details page. */}
       <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
-        <div className="relative flex items-center justify-center px-1.5 py-2">
+        <div className="flex items-center gap-1 px-1.5 py-2">
           <button
             onClick={() => nav('/deals')}
             aria-label="Back"
-            className="press absolute left-1 grid h-10 w-10 place-items-center rounded-full text-fg"
+            className="press grid h-10 w-10 shrink-0 place-items-center rounded-full text-fg"
           >
             <ChevronLeft size={25} strokeWidth={2.2} />
           </button>
 
           <button
-            onClick={() => isRoom && setMembersOpen(true)}
-            className="flex max-w-[68%] min-w-0 flex-col items-center"
+            onClick={() => nav(`/chat/${id}/details`)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl text-left active:bg-surface2/60"
+            aria-label="Chat details"
           >
-            <div className="relative shrink-0">
-              {avatarUrl ? (
-                <Avatar src={avatarUrl} name={otherUser?.name} size={28} />
-              ) : isRoom ? (
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-accent/10 text-accent">
-                  {isChannel ? <MegaphoneIcon /> : <Users size={15} />}
-                </span>
-              ) : (
-                <Avatar name={otherUser?.name} size={28} />
-              )}
-              {isChannel && (
-                <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-surface">
-                  <Lock size={7} className="text-muted" strokeWidth={2.6} />
-                </span>
-              )}
-            </div>
+            {avatarUrl ? (
+              <Avatar src={avatarUrl} name={isRoom ? title : otherUser?.name} size={40} />
+            ) : isRoom ? (
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+                {isChannel ? <MegaphoneIcon /> : <Users size={19} />}
+              </span>
+            ) : (
+              <Avatar name={otherUser?.name} size={40} />
+            )}
 
-            <div className="mt-0.5 flex max-w-full items-center gap-1">
-              <p className="min-w-0 truncate text-[13.5px] font-semibold tracking-tight text-fg">{title}</p>
-              {otherVerified && (
-                <BadgeCheck size={13} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
-              )}
-            </div>
+            <span className="min-w-0 flex-1 py-0.5">
+              <span className="flex items-center gap-1">
+                <span className="min-w-0 truncate text-[17px] font-semibold leading-tight tracking-tight text-fg">
+                  {title}
+                </span>
+                {otherVerified && (
+                  <BadgeCheck size={14} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                )}
+              </span>
+              <span className="mt-0.5 block truncate text-[11.5px] font-normal text-muted">
+                {subtitle}
+              </span>
+            </span>
           </button>
 
           <button
             onClick={() => { setMenuOpen((v) => !v); setAttachOpen(false); setEmojiOpen(false); }}
             aria-label="Chat options"
-            className={`press absolute right-1 grid h-10 w-10 place-items-center rounded-full ${
+            className={`press grid h-10 w-10 shrink-0 place-items-center rounded-full ${
               menuOpen ? 'text-accent' : 'text-fg'
             }`}
           >
-            <Info size={19} />
+            <MoreVertical size={19} />
           </button>
         </div>
       </header>
@@ -357,8 +379,14 @@ export default function ChatRoom() {
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
       >
         {loading ? (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="animate-spin text-accent" size={24} />
+          <div className="mx-auto max-w-3xl space-y-2.5 pt-2">
+            {[62, 44, 74, 38, 56, 48].map((w, i) => (
+              <div key={i} className={`flex ${i % 3 === 1 ? 'justify-end' : 'justify-start'}`}>
+                <div style={{ width: `${w}%` }}>
+                  <Skeleton className="h-9 rounded-[18px]" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-8">
@@ -441,12 +469,10 @@ export default function ChatRoom() {
               );
             })}
             <div ref={bottomRef} className="h-2" />
+            {activeDealPanel}
           </div>
         )}
       </div>
-
-      {/* ESCROW / OFFER CARD */}
-      <div className="relative shrink-0">{activeDealPanel}</div>
 
       {/* COMPOSER */}
       <div className="safe-bottom relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 pb-2 backdrop-blur-2xl">
@@ -492,9 +518,10 @@ export default function ChatRoom() {
               <button
                 onClick={() => sendMessage()}
                 aria-label="Send"
-                className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand"
+                disabled={sending}
+                className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-solid text-onbrand disabled:opacity-60"
               >
-                {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={2.2} className="-ml-0.5" />}
+                <Send size={18} strokeWidth={2.2} className="-ml-0.5" />
               </button>
             )}
           </div>
@@ -515,7 +542,7 @@ export default function ChatRoom() {
             {isRoom && (
               <MenuRow icon={<Users size={16} />} label="Members" onClick={() => { setMembersOpen(true); setMenuOpen(false); }} />
             )}
-            {!isRoom && conv?.seller_id === user?.id && (
+            {!isRoom && (
               <MenuRow icon={<Tag size={16} />} label="Make an offer" onClick={() => { setOfferOpen(true); setMenuOpen(false); }} />
             )}
             {otherUser?.username && (
@@ -546,19 +573,12 @@ export default function ChatRoom() {
             className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in"
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
-            {conv?.seller_id === user?.id && (
+            {!isRoom && conv?.buyer_id && conv?.seller_id && (
               <MenuRow
                 icon={<Tag size={16} />}
                 label="Send a custom offer"
                 hint="Escrow protected"
                 onClick={() => { setOfferOpen(true); setAttachOpen(false); }}
-              />
-            )}
-            {!isRoom && conv?.buyer_id === user?.id && (
-              <MenuRow
-                icon={<Tag size={16} />}
-                label="Request an offer"
-                onClick={() => { sendMessage('Can you send me an offer?'); setAttachOpen(false); }}
               />
             )}
             {!isRoom && conv?.seller_id === user?.id && (

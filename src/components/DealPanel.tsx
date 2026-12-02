@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
-  Wallet, CircleAlert,
+  Wallet, CircleAlert, RefreshCw,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -18,18 +18,25 @@ export interface DealRow {
   buyer_id: string;
   seller_id: string;
   created_at: string;
+  delivery_days?: number | null;
+  product_id?: string | null;
+  created_by?: string | null;
+  expires_at?: string | null;
 }
 
 const ACTIVE = ['pending', 'paid', 'delivered', 'disputed'];
 
 const LABEL: Record<string, string> = {
   pending: 'Offer sent',
-  paid: 'Money locked in escrow',
+  paid: 'Funded in escrow',
   delivered: 'Delivered — waiting for buyer',
-  released: 'Completed — funds released',
+  released: 'Released — deal complete',
   refunded: 'Refunded to buyer',
   disputed: 'In dispute — escrow frozen',
-  cancelled: 'Offer cancelled',
+  declined: 'Declined',
+  expired: 'Expired',
+  superseded: 'Superseded by a counter-offer',
+  cancelled: 'Offer withdrawn',
 };
 
 const STEPS = ['Offer', 'Paid', 'Delivered', 'Released'];
@@ -49,10 +56,11 @@ interface Props {
   sellerId: string;
   offerOpen: boolean;
   onOfferClose: () => void;
+  onOpenOffer: () => void;
 }
 
 export default function DealPanel({
-  conversationId, me, buyerId, sellerId, offerOpen, onOfferClose,
+  conversationId, me, buyerId, sellerId, offerOpen, onOfferClose, onOpenOffer,
 }: Props) {
   const { push } = useToast();
   const { refreshProfile } = useAuth();
@@ -64,6 +72,10 @@ export default function DealPanel({
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [days, setDays] = useState('');
+  const [productId, setProductId] = useState('');
+  const [counterOf, setCounterOf] = useState<string | null>(null);
+  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -93,6 +105,15 @@ export default function DealPanel({
 
   useEffect(() => {
     load();
+    // Sweep expired offers when the thread opens (cheap, idempotent).
+    supabase.rpc('expire_deal_offers').then(() => load());
+    supabase
+      .from('products')
+      .select('id, name')
+      .eq('seller_id', sellerId)
+      .eq('is_active', true)
+      .limit(40)
+      .then(({ data }) => setProducts((data as Array<{ id: string; name: string }>) ?? []));
     const channel = supabase
       .channel(`deals-${conversationId}`)
       .on(
@@ -127,10 +148,19 @@ export default function DealPanel({
     return true;
   };
 
+  const resetForm = () => {
+    onOfferClose();
+    setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
+  };
+
   const submitOffer = async () => {
     const value = Number(amount);
-    if (!title.trim() || !value || value <= 0) {
-      push('Describe the offer and enter an amount', 'error');
+    if (!title.trim() || title.trim().length < 2) {
+      push('Give the offer a short title', 'error');
+      return;
+    }
+    if (!value || value <= 0) {
+      push('Enter a price greater than 0', 'error');
       return;
     }
     const ok = await call('create_deal_offer', {
@@ -138,8 +168,22 @@ export default function DealPanel({
       p_title: title.trim(),
       p_amount: value,
       p_note: note.trim() || null,
+      p_delivery_days: days.trim() ? Number(days) : null,
+      p_product_id: productId || null,
+      p_supersedes: counterOf,
     }, 'offer');
-    if (ok) { onOfferClose(); setTitle(''); setAmount(''); setNote(''); }
+    if (ok) resetForm();
+  };
+
+  const startCounter = (deal: DealRow) => {
+    setCounterOf(deal.id);
+    setTitle(deal.title || '');
+    setAmount(String(Number(deal.amount)));
+    setNote(deal.note || '');
+    setDays(deal.delivery_days ? String(deal.delivery_days) : '');
+    setProductId(deal.product_id || '');
+    // The parent controls visibility of the composer.
+    onOpenOffer();
   };
 
   const field =
@@ -169,35 +213,63 @@ export default function DealPanel({
 
           <input
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitle(e.target.value.slice(0, 120))}
             placeholder="What are you offering?"
             className={`${field} mb-2`}
           />
-          <div className="flex gap-2 mb-2.5">
-            <div className="relative flex-1 min-w-0">
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value.slice(0, 600))}
+            rows={2}
+            placeholder="Describe it (optional)"
+            className={`${field} mb-2 h-auto resize-none py-2.5 leading-relaxed`}
+          />
+          <div className="mb-2 flex gap-2">
+            <div className="relative min-w-0 flex-1">
               <input
                 value={amount}
                 onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                 inputMode="decimal"
-                placeholder="Amount"
+                placeholder="Price"
                 className={`${field} pr-12 tabular-nums`}
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
             </div>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Note (optional)"
-              className={`${field} flex-1 min-w-0`}
-            />
+            <div className="relative min-w-0 flex-1">
+              <input
+                value={days}
+                onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+                inputMode="numeric"
+                placeholder="Delivery"
+                className={`${field} pr-11 tabular-nums`}
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">days</span>
+            </div>
           </div>
+          {products.length > 0 && (
+            <select
+              value={productId}
+              onChange={(e) => setProductId(e.target.value)}
+              className={`${field} mb-2.5 appearance-none`}
+              aria-label="Link a product (optional)"
+            >
+              <option value="">No linked product (optional)</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          )}
           <button
             onClick={submitOffer}
             disabled={busy === 'offer'}
             className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
           >
-            {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />} Send offer
+            {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+            {counterOf ? 'Send counter-offer' : 'Send offer'}
           </button>
+          <p className="mt-2 text-center text-[10.5px] text-faint">
+            Offers expire after 48 hours. The buyer pays from their Shega wallet when they accept.
+          </p>
         </div>
       </div>
     );
@@ -241,7 +313,11 @@ export default function DealPanel({
             <p className={`text-[11.5px] font-bold mt-0.5 ${disputed ? 'text-danger' : 'text-accent'}`}>
               {LABEL[deal.status] ?? deal.status}
             </p>
-            {deal.note && <p className="text-[11.5px] text-muted mt-0.5 truncate">{deal.note}</p>}
+            {deal.note && <p className="text-[11.5px] text-muted mt-0.5 line-clamp-2">{deal.note}</p>}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-muted">
+              {deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
+              <span>from {deal.created_by === deal.buyer_id ? 'buyer' : 'seller'}</span>
+            </p>
           </div>
           <div className="text-right shrink-0">
             <p className="text-[17px] font-extrabold text-fg tabular-nums leading-none">{birr(value)}</p>
@@ -296,13 +372,15 @@ export default function DealPanel({
         <div className="mt-3 space-y-2">
           {deal.status === 'pending' && dealIsBuyer && (
             <>
-              <button
-                onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
-                disabled={!!busy}
-                className={primary}
-              >
-                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
-              </button>
+              {deal.created_by !== me && (
+                <button
+                  onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
+                  disabled={!!busy}
+                  className={primary}
+                >
+                  {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
+                </button>
+              )}
               <button
                 onClick={() => nav('/wallet')}
                 disabled={!!busy}
@@ -310,23 +388,35 @@ export default function DealPanel({
               >
                 <Wallet size={15} /> Top up wallet
               </button>
-              <button
-                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
-                disabled={!!busy}
-                className={`${secondary} !bg-transparent !text-muted`}
-              >
-                {busy === 'decline' ? pending() : <X size={15} strokeWidth={2.6} />} Reject
-              </button>
             </>
           )}
 
-          {deal.status === 'pending' && dealIsSeller && (
+          {deal.status === 'pending' && deal.created_by !== me && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => startCounter(deal)}
+                disabled={!!busy}
+                className={secondary}
+              >
+                <RefreshCw size={14} /> Counter
+              </button>
+              <button
+                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
+                disabled={!!busy}
+                className={secondary}
+              >
+                {busy === 'decline' ? pending() : <X size={15} strokeWidth={2.6} />} Decline
+              </button>
+            </div>
+          )}
+
+          {deal.status === 'pending' && deal.created_by === me && (
             <button
               onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
               disabled={!!busy}
               className={secondary}
             >
-              {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Cancel offer
+              {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Withdraw offer
             </button>
           )}
 

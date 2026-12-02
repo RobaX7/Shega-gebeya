@@ -54,6 +54,7 @@ import DealsInbox from '@/pages/DealsInbox';
 import ChatRoom from '@/pages/ChatRoom'; // We will build this next!
 import EditProfile from '@/pages/EditProfile';
 import UserProfile from '@/pages/UserProfile';
+import ChatDetails from '@/pages/ChatDetails';
 
 function Gate({ user, children }: { user: boolean; children: ReactElement }) {
   const loc = useLocation();
@@ -123,6 +124,7 @@ export default function App() {
             {/* DEALS ROUTES */}
             <Route path="/deals" element={<Gate user={!!user}><DealsInbox /></Gate>} />
             <Route path="/chat/:id" element={<Gate user={!!user}><ChatRoom /></Gate>} />
+            <Route path="/chat/:id/details" element={<Gate user={!!user}><ChatDetails /></Gate>} />
             
             <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
             <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
