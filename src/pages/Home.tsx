@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-react';
-import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
@@ -169,7 +168,6 @@ export default function Home() {
   return (
     <>
       <PopupNotification />
-      <Header />
       <OfflineBanner />
 
       <div className="nav-space relative">

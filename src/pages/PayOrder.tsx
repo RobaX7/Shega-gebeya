@@ -1,35 +1,56 @@
-import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Copy, Check, ShieldCheck, Clock,
-  CheckCircle2, Send, Phone, AtSign, KeyRound,
-  Smartphone, Building2, Loader2, AlertCircle
+  CheckCircle2, Loader2, AlertCircle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
+import { hapticTap } from '@/lib/haptics';
 import type { Order, OrderItem } from '@/lib/types';
 
 const TELEBIRR_ENABLED = true;
+const METHOD_KEY = 'shega_pay_method';
+
+type Method = 'telebirr' | 'cbe';
 
 type GatewayOrder = {
   order_ref: string;
   pay_exact_amount: number;
   pay_to: string;
   pay_to_name?: string;
-  method: 'telebirr' | 'cbe';
+  method: Method;
   expires_at: string;
 };
 
 // Fallback for a payment session created before the function returned the name.
-const ACCOUNT_NAMES: Record<'telebirr' | 'cbe', string> = {
+const ACCOUNT_NAMES: Record<Method, string> = {
   telebirr: 'TESHOME LEGESE KIROS',
   cbe: 'BINIYAM TADESE WORKU',
 };
 
+const METHOD_LABEL: Record<Method, string> = {
+  telebirr: 'Telebirr',
+  cbe: 'CBE',
+};
+
+const METHOD_SUBTITLE: Record<Method, string> = {
+  telebirr: 'Pay with your Telebirr account',
+  cbe: 'Pay with Commercial Bank of Ethiopia',
+};
+
 type Step = 'pick' | 'pay';
+
+function readSavedMethod(): Method | null {
+  try {
+    const saved = localStorage.getItem(METHOD_KEY);
+    return saved === 'telebirr' || saved === 'cbe' ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function PayOrder() {
   const { id } = useParams();
@@ -42,12 +63,14 @@ export default function PayOrder() {
   const [loading, setLoading] = useState(true);
 
   const [step, setStep] = useState<Step>('pick');
+  const [selectedMethod, setSelectedMethod] = useState<Method | null>(readSavedMethod);
   const [gatewayOrder, setGatewayOrder] = useState<GatewayOrder | null>(null);
   const [reference, setReference] = useState('');
   const [creating, setCreating] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [pendingVerification, setPendingVerification] = useState(false);
 
   const reload = async () => {
     if (!id || !user) return;
@@ -68,6 +91,7 @@ export default function PayOrder() {
   const copy = async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
+      hapticTap();
       setCopied(key);
       push('Copied', 'success');
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
@@ -76,17 +100,21 @@ export default function PayOrder() {
     }
   };
 
-  const startPayment = async (method: 'telebirr' | 'cbe') => {
+  const startPayment = async (method: Method) => {
     if (!order) return;
     setCreating(true);
+    setLastError(null);
+    setPendingVerification(false);
     const { data, error } = await supabase.functions.invoke('gateway-create', {
       body: { order_id: order.id, method }
     });
     setCreating(false);
     if (error || !data || (data as any).error) {
       const msg = (data as any)?.error || error?.message || 'Could not start payment';
+      setLastError(msg);
       return push(msg, 'error');
     }
+    try { localStorage.setItem(METHOD_KEY, method); } catch { /* ignore */ }
     setGatewayOrder(data as GatewayOrder);
     setStep('pay');
     setReference('');
@@ -98,6 +126,7 @@ export default function PayOrder() {
       return push('Enter the reference from your SMS', 'error');
     }
     setLastError(null);
+    setPendingVerification(false);
     setVerifying(true);
     const { data, error } = await supabase.functions.invoke('gateway-verify', {
       body: { order_id: order.id, reference: reference.trim() }
@@ -109,7 +138,9 @@ export default function PayOrder() {
     }
     const res = data as any;
     if (!res?.ok) {
-      setLastError(prettyReason(res?.reason) || 'Verification failed');
+      const reason = prettyReason(res?.reason) || 'Verification failed';
+      setLastError(reason);
+      setPendingVerification(/not find this transaction|reference_not_found|not found yet|pending/i.test(reason));
       return;
     }
     push('Payment verified', 'success');
@@ -121,20 +152,44 @@ export default function PayOrder() {
     setReference('');
     setStep('pick');
     setLastError(null);
+    setPendingVerification(false);
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-canvas px-5">
+        <div className="pt-safe flex items-center gap-3 py-3">
+          <div className="skeleton h-9 w-9 rounded-full" />
+          <div className="skeleton h-6 w-32 rounded-full" />
+        </div>
+        <div className="mx-auto max-w-lg">
+          <div className="skeleton mt-4 h-36 rounded-[20px]" />
+          <div className="skeleton mt-4 h-20 rounded-[20px]" />
+          <div className="skeleton mt-5 h-5 w-36 rounded-full" />
+          <div className="skeleton mt-3 h-20 rounded-[20px]" />
+          <div className="skeleton mt-2 h-20 rounded-[20px]" />
+        </div>
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="p-8 text-center">
-        <p className="font-semibold">Order not found</p>
+      <div className="min-h-screen bg-canvas px-5">
+        <div className="pt-safe flex items-center gap-3 py-3">
+          <button onClick={() => nav(-1)} aria-label="Back" className="grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg">
+            <ArrowLeft size={16} />
+          </button>
+          <h1 className="text-[22px] font-semibold tracking-tight text-fg">Pay order</h1>
+        </div>
+        <div className="card mx-auto mt-10 max-w-sm p-6 text-center">
+          <AlertCircle size={26} className="mx-auto text-danger" />
+          <p className="mt-3 text-[16px] font-semibold text-fg">Order not found</p>
+          <p className="mt-1 text-[13px] text-muted">This order may no longer be available.</p>
+          <button onClick={() => nav('/orders')} className="press mt-5 h-11 w-full rounded-full bg-solid text-[14px] font-semibold text-onbrand">
+            View orders
+          </button>
+        </div>
       </div>
     );
   }
@@ -143,24 +198,22 @@ export default function PayOrder() {
 
   if (paid) {
     return (
-      <div className="min-h-screen bg-surface px-5 pt-16">
-        <div className="max-w-sm mx-auto text-center">
-          <div className="w-20 h-20 rounded-3xl bg-accent/12 text-accent flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-canvas px-5 pt-16">
+        <div className="mx-auto max-w-sm text-center">
+          <div className="mx-auto grid h-20 w-20 place-items-center rounded-[24px] bg-ok/[var(--status-tint)] text-ok">
             <CheckCircle2 size={40} />
           </div>
-          <h1 className="mt-5 text-xl font-bold">Payment confirmed</h1>
-          <p className="mt-1 text-sm text-muted">
-            Your products are ready in My Products.
-          </p>
+          <h1 className="mt-5 text-xl font-semibold text-fg">Payment confirmed</h1>
+          <p className="mt-1 text-sm text-muted">Your products are ready in My Products.</p>
           <button
             onClick={() => nav(`/orders/${order.id}`)}
-            className="mt-6 w-full h-12 rounded-2xl bg-solid text-onbrand font-semibold"
+            className="press mt-6 h-12 w-full rounded-full bg-solid font-semibold text-onbrand"
           >
             View order
           </button>
           <button
             onClick={() => nav('/my-products')}
-            className="mt-2 w-full h-12 rounded-2xl bg-surface2 text-fg font-semibold"
+            className="press mt-2 h-12 w-full rounded-full bg-surface2 font-semibold text-fg"
           >
             My products
           </button>
@@ -169,201 +222,255 @@ export default function PayOrder() {
     );
   }
 
+  const email = order.contact_email || order.contact_phone || order.contact_telegram || 'your account';
+  const payable = gatewayOrder ? gatewayOrder.pay_exact_amount : order.total;
+  const canContinue = !!selectedMethod && selectedMethod !== null && !creating;
+  const totalItems = items.reduce((n, item) => n + (item.quantity || 1), 0);
+
   return (
-    <div className="min-h-screen bg-surface">
-      <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-surface/95 backdrop-blur z-20 safe-top">
-        <div className="px-5 py-3 flex items-center gap-3 lg:max-w-3xl lg:mx-auto">
+    <div className="min-h-screen bg-canvas pb-[calc(128px+env(safe-area-inset-bottom))]">
+      <div className="safe-top sticky top-0 z-20 bg-canvas/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-lg items-center gap-3 px-5 py-3">
           <button
             onClick={() => nav(-1)}
-            className="w-9 h-9 rounded-full bg-surface2 flex items-center justify-center"
+            aria-label="Back"
+            className="press grid h-9 w-9 place-items-center rounded-full bg-surface2 text-fg"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={17} />
           </button>
-          <h1 className="font-bold">Pay order</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-fg">Pay order</h1>
         </div>
-      </header>
+      </div>
 
-      <div className="px-5 pb-32 lg:max-w-3xl lg:mx-auto">
-        <div className="mt-4 bg-solid text-onbrand rounded-3xl p-5">
-          <p className="text-xs opacity-80">Amount to send</p>
-          <p className="text-3xl font-bold mt-1">
-            {birr(gatewayOrder ? gatewayOrder.pay_exact_amount : order.total)}
+      <div className="mx-auto w-full max-w-lg px-5">
+        <section className="card mt-3 p-5">
+          <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            <p className="text-[12px] font-medium text-muted">Amount to pay</p>
+          </div>
+          <p className="tnum mt-2 text-[34px] font-bold leading-none tracking-tight text-fg">
+            {birr(payable)}
           </p>
-          <p className="text-[11px] opacity-70 mt-2">
-            Order #{order.id.slice(0, 8)} · {items.length} item
-            {items.length > 1 ? 's' : ''}
+          <p className="mt-2 text-[12px] text-muted">
+            Order #{order.id.slice(0, 8)} · {totalItems} item{totalItems === 1 ? '' : 's'}
           </p>
-        </div>
+        </section>
 
-        {(order.contact_email ||
-          order.contact_phone ||
-          order.contact_telegram ||
-          order.contact_account_id) && (
-          <section className="mt-6">
-            <h2 className="text-sm font-bold text-fg">Delivery info</h2>
-            <div className="mt-2 space-y-1.5 text-xs bg-surface2 rounded-2xl p-3">
-              {order.contact_email && (
-                <Row icon={<AtSign size={12} />} label="Email" value={order.contact_email} />
-              )}
-              {order.contact_phone && (
-                <Row icon={<Phone size={12} />} label="Phone" value={order.contact_phone} />
-              )}
-              {order.contact_telegram && (
-                <Row icon={<Send size={12} />} label="Telegram" value={'@' + order.contact_telegram} />
-              )}
-              {order.contact_account_id && (
-                <Row icon={<KeyRound size={12} />} label="Account" value={order.contact_account_id} />
-              )}
-            </div>
-          </section>
-        )}
+        <section className="card mt-3 flex items-center justify-between gap-4 p-4">
+          <p className="text-[12.5px] text-muted">Delivered to</p>
+          <p className="max-w-[62%] truncate text-right text-[13px] font-medium text-fg">{email}</p>
+        </section>
 
         {step === 'pick' && (
-          <section className="mt-6">
-            <h2 className="text-sm font-bold text-fg">Choose payment method</h2>
-            <div className="mt-3 grid grid-cols-1 gap-3">
-              {TELEBIRR_ENABLED && (
-                <button
+          <>
+            <section className="mt-5">
+              <h2 className="px-1 text-[14px] font-semibold text-fg">Payment method</h2>
+              <div className="mt-2.5 space-y-2">
+                {TELEBIRR_ENABLED && (
+                  <MethodRow
+                    method="telebirr"
+                    selected={selectedMethod === 'telebirr'}
+                    disabled={creating}
+                    onSelect={() => { setSelectedMethod('telebirr'); setLastError(null); }}
+                  />
+                )}
+                <MethodRow
+                  method="cbe"
+                  selected={selectedMethod === 'cbe'}
                   disabled={creating}
-                  onClick={() => startPayment('telebirr')}
-                  className="rounded-2xl border border-hairline/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
-                    <Smartphone size={22} />
-                  </div>
-                  <span className="text-sm font-semibold">Telebirr</span>
-                </button>
+                  onSelect={() => { setSelectedMethod('cbe'); setLastError(null); }}
+                />
+              </div>
+
+              {creating && (
+                <p className="mt-3 flex items-center justify-center gap-2 text-[12px] text-muted">
+                  <Loader2 size={14} className="animate-spin" /> Preparing payment…
+                </p>
               )}
-              <button
-                disabled={creating}
-                onClick={() => startPayment('cbe')}
-                className="rounded-2xl border border-hairline/10 p-4 flex flex-col items-center gap-2 active:scale-[0.98] transition disabled:opacity-60"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-accent/12 text-accent flex items-center justify-center">
-                  <Building2 size={22} />
+              {lastError && !creating && (
+                <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-danger/[var(--status-tint)] p-3 text-danger ring-1 ring-danger/[var(--status-ring)]">
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <p className="text-[12px] leading-relaxed">{lastError}</p>
                 </div>
-                <span className="text-sm font-semibold">CBE</span>
-              </button>
-            </div>
-            {creating && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted">
-                <Loader2 size={14} className="animate-spin" />
-                Preparing payment…
-              </div>
-            )}
-            {lastError && !creating && (
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger text-xs">
-                <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                <p>{lastError}</p>
-              </div>
-            )}
-          </section>
+              )}
+            </section>
+
+            <p className="mt-4 flex items-start gap-2 px-1 text-[11.5px] leading-relaxed text-muted">
+              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-accent" />
+              Verified automatically against Telebirr/CBE records. Once confirmed, your digital products appear in My Products immediately.
+            </p>
+          </>
         )}
 
         {step === 'pay' && gatewayOrder && (
           <>
-            <section className="mt-6">
+            <section className="mt-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-fg">
-                  Send {birr(gatewayOrder.pay_exact_amount)} via{' '}
-                  {gatewayOrder.method === 'telebirr' ? 'Telebirr' : 'CBE'}
-                </h2>
-                <button
-                  onClick={changeMethod}
-                  className="text-[11px] font-semibold text-accent underline"
-                >
-                  Change
-                </button>
+                <h2 className="text-[14px] font-semibold text-fg">Complete the transfer</h2>
+                <button onClick={changeMethod} className="press text-[12px] font-semibold text-accent">Change</button>
               </div>
 
-              <div className="mt-3 bg-surface2 rounded-2xl p-4 space-y-3">
-                <CopyRow
-                  label={gatewayOrder.method === 'telebirr' ? 'Number' : 'Account'}
-                  value={gatewayOrder.pay_to}
-                  onCopy={() => copy(gatewayOrder.pay_to, 'pay_to')}
-                  copied={copied === 'pay_to'}
-                  mono
-                />
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] text-muted">Account name</p>
-                    <p className="text-sm font-bold text-fg">
-                      {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
+              <div className="card mt-2.5 p-4">
+                <ol className="space-y-3">
+                  <li className="flex gap-3">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent">1</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12.5px] leading-relaxed text-muted">
+                        Send <CopyValue value={birr(gatewayOrder.pay_exact_amount)} copied={copied === 'amount'} onCopy={() => copy(String(gatewayOrder.pay_exact_amount), 'amount')} /> to
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="truncate font-mono text-[15px] font-semibold text-fg">{gatewayOrder.pay_to}</span>
+                        <button
+                          onClick={() => copy(gatewayOrder.pay_to, 'pay_to')}
+                          aria-label="Copy account number"
+                          className="press grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
+                        >
+                          {copied === 'pay_to' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
+                        </button>
+                      </div>
+                      <p className="mt-1 text-[11.5px] text-muted">{gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}</p>
+                    </div>
+                  </li>
+                  <li className="flex gap-3">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent">2</span>
+                    <p className="text-[12.5px] leading-relaxed text-muted">
+                      After the SMS confirmation, enter the {gatewayOrder.method === 'telebirr' ? 'transaction reference' : 'CBE receipt link'} below.
                     </p>
-                  </div>
-                </div>
-                <div className="border-t border-hairline/10" />
-                <CopyRow
-                  label="Amount (exact)"
-                  value={birr(gatewayOrder.pay_exact_amount)}
-                  onCopy={() => copy(String(gatewayOrder.pay_exact_amount), 'amount')}
-                  copied={copied === 'amount'}
-                />
+                  </li>
+                </ol>
               </div>
 
-              <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-warn/[var(--status-tint)] ring-1 ring-warn/[var(--status-ring)] text-warn text-[11px]">
-                <Clock size={14} className="shrink-0 mt-0.5" />
-                <p>
-                  Send the exact amount. When you get the SMS confirmation,
-                  paste the {gatewayOrder.method === 'telebirr' ? 'reference' : 'link'}{' '}
-                  below and tap Verify.
-                </p>
-              </div>
-            </section>
-
-            <section className="mt-6">
-              <h2 className="text-sm font-bold text-fg">
-                {gatewayOrder.method === 'telebirr'
-                  ? 'Paste your transaction reference'
-                  : 'Paste your CBE receipt link'}
-              </h2>
-              <div className="mt-3 space-y-3">
+              <label className="mt-4 block">
+                <span className="mb-1.5 block px-1 text-[12.5px] font-semibold text-fg">Transaction reference</span>
                 <input
                   value={reference}
-                  onChange={(e) => setReference(e.target.value)}
-                  placeholder={
-                    gatewayOrder.method === 'telebirr'
-                      ? 'e.g. DIO13ITXCV'
-                      : 'https://mbreciept.cbe.com.et/v2-…'
-                  }
+                  onChange={(e) => { setReference(e.target.value); setLastError(null); setPendingVerification(false); }}
+                  placeholder={gatewayOrder.method === 'telebirr' ? 'e.g. DIO13ITXCV' : 'https://mbreciept.cbe.com.et/v2-…'}
                   className="inp font-mono"
                   autoCapitalize={gatewayOrder.method === 'telebirr' ? 'characters' : 'none'}
                 />
-                <button
-                  disabled={verifying || reference.trim().length < 6}
-                  onClick={verifyPayment}
-                  className="w-full h-12 rounded-2xl bg-solid text-onbrand font-semibold disabled:opacity-60 active:scale-[0.98] transition flex items-center justify-center gap-2"
-                >
-                  {verifying ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" />
-                      Verifying…
-                    </>
-                  ) : (
-                    'Verify payment'
-                  )}
-                </button>
-                {lastError && !verifying && (
-                  <div className="flex items-start gap-2 p-3 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger text-xs">
-                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                    <p>{lastError}</p>
+              </label>
+
+              {pendingVerification && (
+                <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-warn/[var(--status-tint)] p-3 text-warn ring-1 ring-warn/[var(--status-ring)]">
+                  <Clock size={14} className="mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[12.5px] font-semibold">Payment pending verification</p>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed">We could not confirm it yet. If you have just paid, wait a moment and verify again.</p>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+              {lastError && !pendingVerification && (
+                <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-danger/[var(--status-tint)] p-3 text-danger ring-1 ring-danger/[var(--status-ring)]">
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <p className="text-[12px] leading-relaxed">{lastError}</p>
+                </div>
+              )}
             </section>
+
+            <p className="mt-4 flex items-start gap-2 px-1 text-[11.5px] leading-relaxed text-muted">
+              <ShieldCheck size={14} className="mt-0.5 shrink-0 text-accent" />
+              Verified automatically against Telebirr/CBE records. Once confirmed, your digital products appear in My Products immediately.
+            </p>
           </>
         )}
+      </div>
 
-        <div className="mt-6 flex items-start gap-2 p-3 rounded-2xl bg-surface2 text-fg text-[11px]">
-          <ShieldCheck size={14} className="shrink-0 mt-0.5" />
-          <p>
-            Verified automatically against Telebirr/CBE records. Once confirmed,
-            your digital products appear in My Products immediately.
-          </p>
+      <div className="fixed inset-x-0 bottom-0 z-30">
+        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
+        <div className="glass-strong px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2">
+          <button
+            type="button"
+            disabled={step === 'pick' ? !canContinue : (verifying || reference.trim().length < 6)}
+            onClick={() => step === 'pick' ? (selectedMethod && startPayment(selectedMethod)) : verifyPayment()}
+            className="press flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-solid text-[15.5px] font-semibold text-onbrand disabled:opacity-50"
+          >
+            {creating || verifying ? <Loader2 size={17} className="animate-spin" /> : null}
+            {step === 'pick'
+              ? (creating ? 'Preparing…' : 'Continue')
+              : (verifying ? 'Verifying…' : 'Verify payment')}
+          </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function MethodRow({
+  method, selected, disabled, onSelect,
+}: {
+  method: Method;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`press flex w-full items-center gap-3 rounded-[20px] border p-3 text-left transition-colors disabled:opacity-60 ${
+        selected
+          ? 'border-accent bg-accent/[0.06]'
+          : 'border-hairline/[0.1] bg-surface'
+      }`}
+    >
+      <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-[14px] border border-hairline/[0.1] bg-onink">
+        <MethodLogo method={method} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold text-fg">{METHOD_LABEL[method]}</span>
+        <span className="mt-0.5 block truncate text-[11.5px] text-muted">{METHOD_SUBTITLE[method]}</span>
+      </span>
+      <span
+        className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${
+          selected
+            ? 'border-accent bg-solid text-onbrand'
+            : 'border-hairline/30 bg-transparent text-transparent'
+        }`}
+      >
+        <Check size={12} strokeWidth={3} />
+      </span>
+    </button>
+  );
+}
+
+function MethodLogo({ method }: { method: Method }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="grid h-full w-full place-items-center px-1 text-center text-[9.5px] font-bold leading-tight text-fg">
+        {METHOD_LABEL[method]}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={`/payment/${method}.png`}
+      alt={`${METHOD_LABEL[method]} logo`}
+      className="h-full w-full object-contain p-1.5"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function CopyValue({
+  value, copied, onCopy,
+}: {
+  value: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      className="press inline-flex items-center gap-1 font-semibold text-fg"
+    >
+      {value}
+      {copied ? <Check size={12} className="text-accent" /> : <Copy size={12} className="text-muted" />}
+    </button>
   );
 }
 
@@ -442,53 +549,4 @@ function prettyReason(reason?: string): string | null {
 
   // Fallback — show the raw reason so nothing is silently hidden
   return reason;
-}
-
-function Row({
-  icon,
-  label,
-  value
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted">{icon}</span>
-      <span className="text-muted w-16">{label}</span>
-      <span className="font-medium text-fg truncate">{value}</span>
-    </div>
-  );
-}
-
-function CopyRow({
-  label,
-  value,
-  onCopy,
-  copied,
-  mono
-}: {
-  label: string;
-  value: string;
-  onCopy: () => void;
-  copied: boolean;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-[11px] text-muted">{label}</p>
-        <p className={`text-sm font-bold text-fg truncate ${mono ? 'font-mono' : ''}`}>
-          {value}
-        </p>
-      </div>
-      <button
-        onClick={onCopy}
-        className="shrink-0 w-9 h-9 rounded-xl bg-surface flex items-center justify-center active:scale-95 transition"
-      >
-        {copied ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
-      </button>
-    </div>
-  );
 }

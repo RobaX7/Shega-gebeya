@@ -25,18 +25,25 @@ export const chatDay = (iso?: string | null) => {
 
 const cache = new Map<string, string | null>();
 
+async function sign(key: string): Promise<string | null> {
+  try {
+    const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
+    return (data?.downloadUrl as string) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Turn an R2 key (or a plain http url) into something an <img> can use. */
 export async function resolveAvatar(key?: string | null): Promise<string | null> {
   if (!key) return null;
   if (/^https?:\/\//i.test(key)) return key;
   if (cache.has(key)) return cache.get(key) ?? null;
-  try {
-    const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
-    const url = (data?.downloadUrl as string) || null;
-    cache.set(key, url);
-    return url;
-  } catch {
-    cache.set(key, null);
-    return null;
-  }
+
+  // Prefer the 128px avatar thumbnail for list rows; fall back to the 512px
+  // object for older pictures that never had one.
+  const thumbKey = key.replace(/-512\.webp$/i, '-128.webp');
+  const url = (thumbKey !== key ? await sign(thumbKey) : null) ?? await sign(key);
+  cache.set(key, url);
+  return url;
 }

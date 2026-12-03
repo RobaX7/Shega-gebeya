@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Receipt, ChevronRight, Clock, CheckCircle2, Hourglass, CreditCard } from 'lucide-react';
-import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -73,7 +72,6 @@ export default function Orders() {
 
   return (
     <Screen>
-      <Header />
       <PageTitle
         eyebrow="Account"
         title="Your orders"

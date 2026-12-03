@@ -27,6 +27,7 @@ import BecomeSeller from '@/pages/BecomeSeller';
 import SellerDashboard from '@/pages/SellerDashboard';
 import UploadProduct from '@/pages/seller/UploadProduct';
 import BottomNav from '@/components/BottomNav';
+import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
 import AdminLock from '@/pages/admin/AdminLock';
 import AdminLayout from '@/pages/admin/AdminLayout';
@@ -110,6 +111,9 @@ function PostLogin() {
 
 const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/', '/product/'];
 
+/** Routes whose header is rendered once by App and stays mounted across tabs. */
+const HEADER_ROUTES = new Set(['/', '/categories', '/profile', '/deals', '/orders', '/my-products', '/favorites']);
+
 export default function App() {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -125,6 +129,7 @@ export default function App() {
 
   const isAdminRoute = location.pathname.startsWith('/admin');
   const showNav = !HIDE_NAV_ON.some((p) => location.pathname.startsWith(p));
+  const showHeader = HEADER_ROUTES.has(location.pathname);
 
   return (
     <VersionGate>
@@ -134,6 +139,7 @@ export default function App() {
       <BackButtonHandler />
       <div className="relative min-h-screen w-full bg-canvas text-fg">
         <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px]'}>
+          <Header showSearch={location.pathname === '/'} hide={!showHeader} />
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />

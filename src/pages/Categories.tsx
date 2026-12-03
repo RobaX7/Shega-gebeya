@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LayoutGrid } from 'lucide-react';
 import { assignCategoryIcons } from '@/lib/categoryIcons';
-import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import type { Category } from '@/lib/types';
 import { Screen, PageTitle } from '@/components/ui/Screen';
@@ -40,7 +39,6 @@ export default function Categories() {
 
   return (
     <Screen navSpace>
-      <Header />
       <div className="page-glow" aria-hidden />
       <PageTitle title="Browse" className="relative pt-4 lg:pt-6" />
 

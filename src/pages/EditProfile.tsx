@@ -10,7 +10,6 @@ import Sheet from '@/components/ui/Sheet';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { useTheme } from '@/lib/theme';
 import { cn, formatMemberId, usernameError } from '@/lib/utils';
 import { resizeSquareBlob, validateImageFile } from '@/lib/image';
 import { humanUploadError, uploadBlobToR2 } from '@/lib/imageUpload';
@@ -32,7 +31,6 @@ export default function EditProfile() {
   const nav = useNavigate();
   const { profile, user, refreshProfile, avatarUrl, applyAvatar } = useAuth();
   const { push } = useToast();
-  const { choice } = useTheme();
 
   const initial = useMemo(() => ({
     name: profile?.full_name || '',
@@ -125,10 +123,16 @@ export default function EditProfile() {
 
       const uploaded = await uploadBlobToR2(square, `${base}-512.webp`, 'image/webp');
 
-      // The 128px thumbnail is best effort: it must never fail the photo.
-      resizeSquareBlob(square, 128)
-        .then((thumb) => uploadBlobToR2(thumb, `${base}-128.webp`, 'image/webp'))
-        .catch((e) => console.warn('[avatar] thumbnail upload skipped', e));
+      // A 128px thumbnail for the header and lists. Best effort: if it fails,
+      // the 512px object is still a valid fallback.
+      let thumbUrl: string | null = null;
+      try {
+        const thumb = await resizeSquareBlob(square, 128);
+        const uploadedThumb = await uploadBlobToR2(thumb, `${base}-128.webp`, 'image/webp');
+        thumbUrl = uploadedThumb.downloadUrl;
+      } catch (e) {
+        console.warn('[avatar] thumbnail upload skipped', e);
+      }
 
       const { error: dbError } = await supabase
         .from('profiles')
@@ -141,7 +145,7 @@ export default function EditProfile() {
 
       // Publish it immediately: header, chat lists, thread and profile all read
       // the same value from the auth store.
-      const url = uploaded.downloadUrl || (await resolveMediaUrl(uploaded.fileKey));
+      const url = thumbUrl || uploaded.downloadUrl || (await resolveMediaUrl(uploaded.fileKey));
       applyAvatar(uploaded.fileKey, url);
       await refreshProfile();
       hapticSuccess();

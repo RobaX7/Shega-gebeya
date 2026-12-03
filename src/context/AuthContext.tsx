@@ -3,6 +3,8 @@ import {
 } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { preloadAvatar } from '@/components/ui/Avatar';
+import { resolveMediaUrl } from '@/lib/media';
 import type { Profile } from '@/lib/types';
 
 const DISABLE_AUTH = (import.meta as any).env?.VITE_DISABLE_AUTH === 'true';
@@ -43,30 +45,22 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
-const AVATAR_CACHE_KEY = 'shega_avatar_cache';
-
 /**
  * Avatar URLs live on R2 as either a key or a public https URL, while the rest
- * of the profile is on Supabase. Resolving that key needs a signed download
- * every time, so we resolve it ONCE per profile and remember it locally: no
- * screen has to fetch the avatar for itself.
+ * of the profile is on Supabase. A key is resolved once per session and kept in
+ * memory. Signed URLs are deliberately NOT written to localStorage: they expire
+ * after 15 minutes, which is why a photo that worked yesterday turned back into
+ * initials on the next launch.
  */
-function readAvatarCache(key: string): string | null {
-  try {
-    const raw = localStorage.getItem(AVATAR_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    return parsed[key] ?? null;
-  } catch { return null; }
-}
-
-function writeAvatarCache(key: string, url: string) {
-  try {
-    const raw = localStorage.getItem(AVATAR_CACHE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    parsed[key] = url;
-    localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(parsed));
-  } catch { /* private mode — the in-memory value still works */ }
+async function resolveProfileAvatar(key?: string | null): Promise<string | null> {
+  if (!key) return null;
+  if (/^https?:\/\//i.test(key)) return key;
+  const thumbKey = key.replace(/-512\.webp$/i, '-128.webp');
+  if (thumbKey !== key) {
+    const thumb = await resolveMediaUrl(thumbKey);
+    if (thumb) return thumb;
+  }
+  return resolveMediaUrl(key);
 }
 
 const Ctx = createContext<AuthState>({
@@ -100,8 +94,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .select('*')
         .single();
       setProfile(created ?? null);
+      setAvatarUrl(await resolveProfileAvatar(created?.avatar_url));
     } else {
       setProfile(data);
+      // Resolve before the app renders its first screen, so the header never
+      // starts as an initial and then swaps to a photo.
+      setAvatarUrl(await resolveProfileAvatar(data.avatar_url));
     }
   }, []);
 
@@ -184,34 +182,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile, subscribeToProfile]);
 
-  // Preload the avatar once, at login or app start, and publish it globally.
+  // A profile update from another device should refresh the picture too.
   useEffect(() => {
-    const key = profile?.avatar_url;
-    if (!key) { setAvatarUrl(null); return; }
-    if (/^https?:\/\//i.test(key)) { setAvatarUrl(key); return; }
-
-    const cached = readAvatarCache(key);
-    if (cached) { setAvatarUrl(cached); return; }
-
     let alive = true;
-    supabase.functions
-      .invoke('r2-download', { body: { fileKey: key } })
-      .then(({ data }) => {
-        const url = (data?.downloadUrl as string) || null;
-        if (!alive || !url) return;
-        writeAvatarCache(key, url);
-        setAvatarUrl(url);
-      })
-      .catch(() => { /* the initials fallback already covers this */ });
+    resolveProfileAvatar(profile?.avatar_url).then((url) => {
+      if (alive) setAvatarUrl(url);
+    });
     return () => { alive = false; };
   }, [profile?.avatar_url]);
+
+  // Start the image request before a screen asks for it, so the first header
+  // paint can show the photo instead of initials.
+  useEffect(() => {
+    preloadAvatar(avatarUrl);
+  }, [avatarUrl]);
 
   const refreshProfile = useCallback(async () => {
     if (session?.user) await loadProfile(session.user.id);
   }, [session, loadProfile]);
 
   const applyAvatar = useCallback((key: string, url: string | null) => {
-    if (url) writeAvatarCache(key, url);
     setAvatarUrl(url);
     setProfile((prev) => (prev ? { ...prev, avatar_url: key } : prev));
   }, []);

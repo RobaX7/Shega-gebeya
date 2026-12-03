@@ -1,11 +1,12 @@
 export default function FullScreenLoader() {
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-canvas">
+    <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-canvas">
       <img
         src="/logo-v2.png"
         alt="Shega Gebeya"
-        className="w-28 h-28 rounded-3xl object-cover"
+        className="h-28 w-28 rounded-3xl object-cover"
       />
+      <p className="text-[17px] font-semibold tracking-tight text-fg">Shega Gebeya</p>
     </div>
   );
 }

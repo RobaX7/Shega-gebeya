@@ -26,8 +26,8 @@ function readHidden(): boolean {
  * No expand/collapse of its own height, so scrolling never reflows the page.
  */
 export default function Header({
-  showSearch = false, desktopOnly = false
-}: { showSearch?: boolean; desktopOnly?: boolean }) {
+  showSearch = false, desktopOnly = false, hide = false
+}: { showSearch?: boolean; desktopOnly?: boolean; hide?: boolean }) {
   const { profile, user, avatarUrl } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
@@ -83,16 +83,17 @@ export default function Header({
       className={cn(
         'pt-safe sticky top-0 z-30 transition-colors duration-300',
         scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
-        desktopOnly && 'hidden lg:block'
+        desktopOnly && 'hidden lg:block',
+        hide && 'hidden'
       )}
     >
-      <div className="flex h-14 items-center gap-2.5 px-5 lg:h-16 lg:px-6">
-        <Link to="/" className="press flex shrink-0 items-center gap-2" aria-label="Shega Gebeya home">
+      <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">
+        <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="Shega Gebeya home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
           <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-onink ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
             <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
           </span>
-          <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-fg">Gebeya</span>
+          <span className="min-w-0 truncate whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">Shega Gebeya</span>
         </Link>
 
         {/* Desktop search + nav */}
@@ -127,17 +128,7 @@ export default function Header({
           ))}
         </nav>
 
-        {showSearch && (
-          <button
-            onClick={() => nav('/search')}
-            aria-label="Search"
-            className="press ml-auto grid h-10 w-10 place-items-center rounded-full bg-surface2 text-fg lg:hidden"
-          >
-            <Search size={18} />
-          </button>
-        )}
-
-        <div className={cn('flex shrink-0 items-center gap-2', !showSearch && 'ml-auto lg:ml-0')}>
+        <div className={cn('ml-auto flex shrink-0 items-center gap-0.5 lg:gap-2', !showSearch && 'lg:ml-0')}>
           {!user ? (
             <button
               onClick={() => requireLogin()}
@@ -158,11 +149,12 @@ export default function Header({
                   setHidden(next);
                 }}
                 aria-label={hidden ? 'Show wallet balance' : 'Hide wallet balance'}
-                className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent/10 pl-2 pr-3 text-[12px] font-semibold text-fg"
+                className="press inline-flex h-9 items-center gap-1 rounded-full bg-accent/10 pl-1.5 pr-2 text-[11.5px] font-semibold text-fg lg:gap-1.5 lg:pl-2 lg:pr-3 lg:text-[12px]"
               >
-                <Wallet size={14} className="text-accent" strokeWidth={2.2} />
-                <span className="tnum">{hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)}`}</span>
-                <span className="hidden text-[10px] font-medium text-muted min-[390px]:inline">ETB</span>
+                <Wallet size={13} className="text-accent" strokeWidth={2.2} />
+                <span className="tnum whitespace-nowrap">
+                  {hidden ? 'ETB ••••' : `ETB ${(profile?.balance ?? 0).toFixed(0)}`}
+                </span>
               </button>
 
               <button

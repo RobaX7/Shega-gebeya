@@ -13,6 +13,7 @@ import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
 import { Price, QtyStepper } from '@/components/ui/Price';
 import { resolveAllMedia } from '@/lib/media';
+import { resolveAvatar } from '@/lib/chat';
 import InfoTile from '@/components/ui/InfoTile';
 import GlassButton from '@/components/ui/GlassButton';
 import Segmented from '@/components/ui/Segmented';
@@ -42,6 +43,7 @@ export default function ProductDetails() {
   const [tab, setTab] = useState<Tab>('overview');
   const [gallery, setGallery] = useState(0);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [imageAspects, setImageAspects] = useState<Record<string, number>>({});
   const tabsRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -82,7 +84,14 @@ export default function ProductDetails() {
       if (revData && revData.length > 0) {
         const userIds = [...new Set(revData.map((r) => r.user_id))];
         const { data: profiles } = await supabase.from('profiles').select('id, full_name, avatar_url').in('id', userIds);
-        setReviews(revData.map((rev) => ({ ...rev, profile: profiles?.find((p) => p.id === rev.user_id) })));
+        const rows = await Promise.all(revData.map(async (rev) => {
+          const profile = profiles?.find((p) => p.id === rev.user_id);
+          return {
+            ...rev,
+            profile: profile ? { ...profile, avatar_url: await resolveAvatar(profile.avatar_url) } : profile
+          };
+        }));
+        setReviews(rows);
       } else {
         setReviews([]);
       }
@@ -203,7 +212,14 @@ export default function ProductDetails() {
     return (
       <div className="min-h-screen bg-canvas">
         <div className="px-5 pt-safe">
-          <Skeleton className="mt-4 h-[46vh] w-full rounded-hero" />
+          <div className="mt-4 flex items-center justify-between">
+            <Skeleton className="h-10 w-10 rounded-full" />
+            <div className="flex gap-2">
+              <Skeleton className="h-10 w-10 rounded-full" />
+              <Skeleton className="h-10 w-10 rounded-full" />
+            </div>
+          </div>
+          <Skeleton className="mx-auto mt-4 aspect-square w-full max-w-[360px] rounded-[24px]" />
           <div className="mt-5 space-y-3">
             <Skeleton className="h-3 w-24" />
             <Skeleton className="h-7 w-4/5" />
@@ -251,95 +267,93 @@ export default function ProductDetails() {
     <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
       <div className="lg:mx-auto lg:max-w-[1120px] lg:px-6 lg:pt-4">
 
-        {/* ---------------- Hero ---------------- */}
-        {/* Airbnb-style: the photo is the hero. Full width, edge to edge, up
-            under the status bar, no radius, no shadow, no frame and no scrim.
-            Height is clamped so the price and the Buy bar stay on the first
-            screen at 360px and 430px. */}
-        <section
-          className="relative w-full overflow-hidden bg-surface2 lg:rounded-[24px]"
-          style={{ height: 'clamp(260px, 38vh, 340px)' }}
+        {/* ---------------- Top bar ---------------- */}
+        <div
+          className="flex items-center justify-between px-5"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 10px)' }}
         >
-          {images.length > 0 ? (
-            <div
-              ref={scrollerRef}
-              onScroll={onGalleryScroll}
-              className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
-            >
-              {images.map((src, i) => (
-                <div key={src} className="h-full w-full shrink-0 snap-center snap-always">
-                  <img
-                    src={src}
-                    alt={i === 0 ? product.name : `${product.name} — photo ${i + 1}`}
-                    loading={i === 0 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    draggable={false}
-                    className="h-full w-full object-cover object-center"
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="grid h-full w-full place-items-center bg-surface2 text-faint">
-              <ImageOff size={30} strokeWidth={1.5} aria-hidden />
-            </div>
-          )}
-
-          {/* White glass controls, 12px below the safe-area top. */}
-          <div
-            className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4"
-            style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}
+          <button
+            onClick={() => nav(-1)}
+            aria-label="Back"
+            className="press grid h-10 w-10 place-items-center rounded-full border border-hairline/[0.1] bg-surface text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
           >
+            <ArrowLeft size={20} />
+          </button>
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => nav(-1)}
-              aria-label="Back"
-              className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+              onClick={toggleFav}
+              aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+              className="press grid h-10 w-10 place-items-center rounded-full border border-hairline/[0.1] bg-surface text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
             >
-              <ArrowLeft size={20} />
+              <Heart size={19} className={fav ? 'fill-danger-solid text-danger-solid' : 'text-fg'} />
             </button>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={toggleFav}
-                aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-                className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
-              >
-                <Heart size={19} className={fav ? 'fill-danger-solid text-danger-solid' : 'text-onchip'} />
-              </button>
-              <button
-                onClick={share}
-                aria-label="Share"
-                className="press glass-chip grid h-10 w-10 place-items-center rounded-full text-onchip shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
-              >
-                <Share2 size={18} />
-              </button>
-            </div>
-          </div>
-
-          {/* Dot pill, above the sheet overlap (the sheet covers 24px). */}
-          {images.length > 1 && (
-            <div
-              className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
-              style={{ bottom: 'calc(24px + 10px)' }}
+            <button
+              onClick={share}
+              aria-label="Share"
+              className="press grid h-10 w-10 place-items-center rounded-full border border-hairline/[0.1] bg-surface text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
             >
-              <span className="flex items-center gap-1.5 rounded-full bg-scrim/25 px-2 py-1.5">
-                {images.map((src, i) => (
-                  <span
-                    key={src}
-                    className={cn(
-                      'h-1.5 rounded-full transition-all',
-                      i === gallery ? 'w-4 bg-chip' : 'w-1.5 bg-chip/50'
-                    )}
-                  />
-                ))}
-              </span>
-            </div>
-          )}
-        </section>
+              <Share2 size={18} />
+            </button>
+          </div>
+        </div>
 
-        {/* ---------------- Sheet ---------------- */}
-        {/* Everything below rides on a sheet that overlaps the photo by 24px
-            and scrolls with the page. */}
-        <div className="relative -mt-6 rounded-t-[28px] bg-canvas px-5 pt-5 lg:mt-3 lg:rounded-none lg:bg-transparent lg:px-0 lg:pt-3">
+        {/* ---------------- Square product image ---------------- */}
+        <div className="mt-4 flex justify-center px-5">
+          <div
+            className="relative w-[calc(100vw-40px)] max-w-[360px] overflow-hidden rounded-[24px] border border-hairline/[0.1] bg-surface2"
+            style={{ aspectRatio: '1 / 1' }}
+          >
+            {images.length > 0 ? (
+              <div
+                ref={scrollerRef}
+                onScroll={onGalleryScroll}
+                className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
+              >
+                {images.map((src, i) => {
+                  const ratio = imageAspects[src];
+                  const fit = ratio && (ratio < 0.9 || ratio > 1.1) ? 'object-contain' : 'object-cover';
+                  return (
+                    <div key={src} className="h-full w-full shrink-0 snap-center snap-always">
+                      <img
+                        src={src}
+                        alt={i === 0 ? product.name : `${product.name} — photo ${i + 1}`}
+                        loading={i === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        draggable={false}
+                        onLoad={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.naturalWidth || !img.naturalHeight) return;
+                          setImageAspects((prev) => prev[src] ? prev : { ...prev, [src]: img.naturalWidth / img.naturalHeight });
+                        }}
+                        className={`h-full w-full ${fit}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid h-full w-full place-items-center text-faint">
+                <ImageOff size={30} strokeWidth={1.5} aria-hidden />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {images.length > 1 && (
+          <div className="mt-3 flex justify-center gap-1.5" aria-label={`Image ${gallery + 1} of ${images.length}`}>
+            {images.map((src, i) => (
+              <span
+                key={src}
+                className={cn(
+                  'h-1.5 rounded-full transition-all',
+                  i === gallery ? 'w-4 bg-accent' : 'w-1.5 bg-surface3'
+                )}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 px-5">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
             {reviews.length > 0 ? (

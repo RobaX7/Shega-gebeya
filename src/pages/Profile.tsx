@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon,
-  Eye, EyeOff, Store, Camera, Copy, Check, Sun, Moon, Smartphone,
+  Eye, EyeOff, Store, Camera, Copy, Check, Sun, Moon,
 } from 'lucide-react';
-import Header from '@/components/Header';
 import Segmented from '@/components/ui/Segmented';
 import Avatar from '@/components/ui/Avatar';
 import { Screen, PageTitle } from '@/components/ui/Screen';
@@ -97,7 +96,6 @@ export default function Profile() {
 
   return (
     <Screen>
-      <Header />
       <div className="page-glow" aria-hidden />
       <PageTitle title="You" className="relative pt-4 lg:pt-6" />
 
@@ -250,20 +248,18 @@ export default function Profile() {
             <p className="text-[14px] font-semibold text-fg">Settings</p>
             <div className="mt-1 flex items-center justify-between gap-3">
               <div>
-                <p className="text-[13px] font-medium text-fg">Appearance</p>
-                <p className="text-[11.5px] text-muted">Light by default. Pick dark or follow your phone.</p>
+                <p className="text-[13px] font-medium text-fg">Appearance: Light or Dark</p>
               </div>
               <span className="flex items-center gap-1 text-[11px] text-faint">
-                {choice === 'dark' ? <Moon size={11} /> : choice === 'light' ? <Sun size={11} /> : <Smartphone size={11} />}
-                {choice}
+                {choice === 'dark' ? <Moon size={11} /> : <Sun size={11} />}
+                {choice === 'dark' ? 'Dark' : 'Light'}
               </span>
             </div>
             <div className="mt-3">
               <Segmented<ThemeChoice>
                 items={[
                   { key: 'light', label: 'Light' },
-                  { key: 'dark', label: 'Dark' },
-                  { key: 'system', label: 'System' }
+                  { key: 'dark', label: 'Dark' }
                 ]}
                 value={choice}
                 onChange={setTheme}

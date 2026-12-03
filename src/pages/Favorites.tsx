@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
-import Header from '@/components/Header';
 import ProductCard from '@/components/ProductCard';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -30,7 +29,6 @@ export default function Favorites() {
 
   return (
     <Screen>
-      <Header />
       <PageTitle eyebrow="Saved" title="Your favourites" muted={`${items.length || 0} saved`} className="lg:pt-6" />
 
       <div className="px-5 pt-4">

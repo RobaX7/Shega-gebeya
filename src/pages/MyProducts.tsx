@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { Package, Loader2, Download, Star, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import Header from '@/components/Header';
 import { useToast } from '@/context/ToastContext';
 import { birr, cn } from '@/lib/utils';
 import { categoryIcon } from '@/lib/categoryIcons';
@@ -133,7 +132,6 @@ export default function MyProducts() {
 
   return (
     <>
-      <Header />
       <div className="nav-space relative lg:mx-auto lg:max-w-3xl">
         <div className="page-glow" aria-hidden />
         <div className="relative px-5">

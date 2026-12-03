@@ -6,7 +6,6 @@ import {
   Pin, PinOff, BellOff, Bell, CheckCheck, Archive, ArchiveRestore,
   Trash2, LogOut, ChevronLeft, Loader2,
 } from 'lucide-react';
-import Header from '@/components/Header';
 import NewChatSheet from '@/components/chat/NewChatSheet';
 import Avatar from '@/components/ui/Avatar';
 import Skeleton from '@/components/ui/Skeleton';
@@ -399,7 +398,6 @@ export default function DealsInbox() {
       onTouchEnd={onTouchEnd}
     >
       <div className="page-glow" aria-hidden />
-      <Header />
 
       <div className="relative mx-auto max-w-2xl px-5 pt-4">
         {archivedView ? (

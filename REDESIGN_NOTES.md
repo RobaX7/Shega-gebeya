@@ -1324,3 +1324,71 @@ R2 uploads, two-account presence, favourite writes and the migrations themselves
 could not be executed — they need a staging run with the steps above. The keyboard
 was verified structurally (locked layout, measured `--app-height`, flex geometry,
 focus retention) rather than with a real on-screen keyboard in this environment.
+
+---
+
+## Current pass (light-only theme, header brand, product gallery, payment UI, presence, avatar)
+
+### What changed
+
+* **Theme (A):** `theme_v4` now stores only `light` or `dark`; a missing value is set to
+  `light` regardless of old `system`/`dark` storage. The root class is applied in
+  `index.html` before first paint. `matchMedia('(prefers-color-scheme: dark)')` is gone
+  from the app, `:root` is `color-scheme: light`, and Android `forceDarkAllowed` /
+  algorithmic darkening are disabled. Settings → Appearance has exactly Light and Dark.
+  `20261203010000_theme_light_default.sql` migrates server profile values to light,
+  adds the `theme` column/check constraint, and the profile guard allow-list includes it.
+* **Header (B):** the header is mounted once in `App.tsx` for the tab routes, reads
+  “Shega Gebeya”, shows the whole-number wallet as `ETB 9999` (`ETB ••••` when hidden),
+  truncates only after reducing mobile gaps and chip padding, and fits at 360px with no
+  horizontal overflow. The loader also carries the brand name.
+* **Product detail (C):** normal top bar on the page background (back, heart, share),
+  square gallery card `min(100vw−40px, 360px)` with 24px radius and hairline border,
+  cover for square assets and contain for old non-square assets, scroll-snap gallery,
+  dot indicators, price card and Buy bar visible on first load at 360/430.
+* **Payment (D):** “Pay order” title/back, clean amount card with green status dot,
+  delivered-to card, two official-logo rows with a real selected state and check radio,
+  clean numbered transfer card, tap-to-copy account/amount with toast, fixed blurred
+  Continue pill above the safe area, and compact shield info line. Loading, error and
+  pending states use the same tokens. Logic untouched.
+* **Presence (E):** `touch_presence()` stamps `now()` for `auth.uid()`; the client sends
+  an immediate heartbeat on start/login/foreground and every 30s while foregrounded.
+  `get_user_presence()` is the only reader and obeys `show_online_status`; the chat
+  header resolves RPC → table fallback → “last seen recently”, and only a real null
+  renders “last seen a long time ago”.
+* **Avatar (F):** signed avatar URLs are no longer stored in localStorage; the profile
+  session resolves a 128px thumbnail before first render, a module-level loaded cache
+  prevents initials/fade on remount, the header is persistent across routes, and
+  uploads await the 128px thumbnail before updating the profile.
+
+### Verification in this pass
+
+* `./node_modules/.bin/tsc --noEmit` and `./node_modules/.bin/vite build`: passed.
+* Fresh browser storage with an emulated dark phone: `data-theme=light`,
+  `theme_v4=light`, `color-scheme: light`; Appearance shows Light/Dark with no System.
+  Picking Dark stores `dark` and survives reload.
+* Header at 360/430: `Shega Gebeya` fully visible (clientWidth 111 = scrollWidth 111),
+  wallet `ETB 9999` → `ETB ••••` on tap, document horizontal overflow 0. The same
+  `<header>` DOM node (marker `keep`) survived Home → Browse → Library → You repeatedly.
+* Product detail stubs at 360/430: square 305/360 card with 24px radius and 1px border,
+  price card and fixed Buy bar in the first 800/900px view, no horizontal overflow.
+  Payment stubs: both `/payment/telebirr.png` (450×450) and `/payment/cbe.png` (735×720)
+  loaded, Continue disabled until a method was chosen, then enabled; verify stayed
+  disabled until a reference is entered.
+* Local PGlite run of `20261203000000_presence.sql` and
+  `20261203010000_theme_light_default.sql`: `touch_presence()` stamped user A’s row,
+  `get_user_presence()` returned that timestamp, and a second user had no row; old
+  `system` and `dark` profile values both migrated to `light`, and re-saving `system`
+  was rejected by the check constraint.
+
+### Limitations / deployment
+
+* No live Supabase project or credentials are available in this checkout, so the
+  migrations were verified locally in PGlite, not against the live database. Apply both
+  migrations to staging/production.
+* The avatar flow could not be exercised with a real uploaded photo or two signed-in
+  accounts; it was verified structurally (preload, 128px thumbnail, module cache, no
+  persisted signed URL) and with the mock profile. Repeat the two-account presence and
+  real-photo checks after deploying.
+* Official payment logos are committed at `public/payment/telebirr.png` and
+  `public/payment/cbe.png` from the supplied attachments; no logo placeholders remain.

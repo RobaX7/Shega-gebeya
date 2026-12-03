@@ -38,31 +38,32 @@
     <style>
       /* Canvas only, so the chrome colour below can be read before the app's
          stylesheet loads. Both values mirror --canvas in src/index.css. */
-      :root { --canvas: 246 245 242; }
-      html[data-theme='dark'] { --canvas: 11 15 13; }
+      :root { --canvas: 246 245 242; color-scheme: light; }
+      html[data-theme='dark'] { --canvas: 11 15 13; color-scheme: dark; }
     </style>
     <script>
       // Applied before first paint so there is no light/dark flash.
-      // Light is the default. theme_pref_v3 is a fresh key: on the first run of
-      // this build everyone moves to Light once, then their own pick is kept.
+      // Light is the default. theme_v4 is a fresh key: on its first run this
+      // build moves everyone to Light once, then their own explicit pick is
+      // kept. There is no phone-theme branch and no System value.
       // Mirrors src/lib/theme.ts.
       (function () {
         try {
-          var choice = localStorage.getItem('theme_pref_v3');
-          if (choice !== 'light' && choice !== 'dark' && choice !== 'system') {
+          var choice = localStorage.getItem('theme_v4');
+          if (choice !== 'light' && choice !== 'dark') {
             choice = 'light';
-            localStorage.setItem('theme_pref_v3', choice);
+            localStorage.setItem('theme_v4', choice);
+            localStorage.removeItem('theme_pref_v3');
             localStorage.removeItem('theme_pref_v2');
             localStorage.removeItem('sg_theme');
           }
-          var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = choice;
+          document.documentElement.style.colorScheme = choice;
           var canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim().split(/\s+/);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta && canvas.length === 3) meta.setAttribute('content', 'rgb(' + canvas.join(', ') + ')');
           var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-          if (bar) bar.setAttribute('content', dark ? 'black-translucent' : 'default');
+          if (bar) bar.setAttribute('content', choice === 'dark' ? 'black-translucent' : 'default');
         } catch (e) {}
       })();
     </script>

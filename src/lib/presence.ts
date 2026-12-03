@@ -83,6 +83,10 @@ async function pingKeepalive() {
 export function startPresence(userId: string) {
   stopPresence();
 
+  // Stamp the server immediately on login / app start, not only after the
+  // realtime socket finishes connecting.
+  void ping();
+
   const channel = supabase.channel(CHANNEL, {
     config: { presence: { key: userId } },
   });
@@ -127,6 +131,7 @@ export function startPresence(userId: string) {
 
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onHide);
+  window.addEventListener('focus', onShow);
 
   active = {
     userId,
@@ -135,6 +140,7 @@ export function startPresence(userId: string) {
     detach: () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('focus', onShow);
     },
   };
 }
@@ -162,9 +168,11 @@ export async function leavePresence() {
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function formatLastSeen(iso?: string | null, now: Date = new Date()): string {
+  // null is the only value that means the person has never been seen since
+  // presence launched. A malformed timestamp is a read failure, not that.
   if (!iso) return 'last seen a long time ago';
   const seen = new Date(iso);
-  if (Number.isNaN(seen.getTime())) return 'last seen a long time ago';
+  if (Number.isNaN(seen.getTime())) return 'last seen recently';
 
   const diff = now.getTime() - seen.getTime();
   if (diff < 60_000) return 'last seen just now';
@@ -189,18 +197,37 @@ export function usePresenceLabel(otherId: string | null | undefined, enabled: bo
   const online = useOnlineUsers();
   const [lastSeen, setLastSeen] = useState<string | null>(null);
   const [shared, setShared] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [, tick] = useState(0);
 
   useEffect(() => {
     if (!otherId || !enabled) return;
     let alive = true;
+    setLoaded(false);
+    setLastSeen(null);
+    setShared(true);
 
     const load = async () => {
       const { data, error } = await supabase.rpc('get_user_presence', { p_user: otherId });
-      if (!alive || error) return;
+      if (!alive) return;
+      if (error) {
+        // The RPC may not be deployed on an older project. The table itself is
+        // still RLS-protected, so read the same row as a fallback rather than
+        // leaving a valid timestamp permanently blank.
+        const { data: row } = await supabase
+          .from('user_presence')
+          .select('last_seen_at')
+          .eq('user_id', otherId)
+          .maybeSingle();
+        if (!alive) return;
+        setLastSeen((row as { last_seen_at?: string | null } | null)?.last_seen_at ?? null);
+        setLoaded(true);
+        return;
+      }
       const res = data as { shared?: boolean; last_seen_at?: string | null } | null;
       setShared(res?.shared !== false);
       setLastSeen(res?.last_seen_at ?? null);
+      setLoaded(true);
     };
 
     void load();
@@ -220,5 +247,7 @@ export function usePresenceLabel(otherId: string | null | undefined, enabled: bo
   if (!enabled || !shared) return 'last seen recently';
   if (otherId && online.has(otherId)) return 'online';
   if (lastSeen && Date.now() - new Date(lastSeen).getTime() < ONLINE_WINDOW_MS) return 'online';
+  // Until the first successful read, do not claim the person was never seen.
+  if (!loaded) return 'last seen recently';
   return formatLastSeen(lastSeen);
 }
