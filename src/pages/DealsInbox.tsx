@@ -12,7 +12,8 @@ import Skeleton from '@/components/ui/Skeleton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { isVerifiedUser, resolveAvatar } from '@/lib/chat';
+import { isVerifiedUser } from '@/lib/chat';
+import { getCachedProfile, loadProfiles, primeProfiles, resolveAvatarSources } from '@/lib/profile';
 import { hapticTap } from '@/lib/haptics';
 
 type Scope = 'all' | 'unread' | 'groups' | 'channels';
@@ -100,8 +101,10 @@ export default function DealsInbox() {
     const urls: Record<string, string> = {};
     await Promise.all(
       rows.map(async (c) => {
-        const resolved = await resolveAvatar(c.kind === 'direct' ? c.other_user_avatar : c.avatar_url);
-        if (resolved) urls[c.conversation_id] = resolved;
+        const { src } = await resolveAvatarSources(
+          c.kind === 'direct' ? c.other_user_avatar : c.avatar_url
+        );
+        if (src) urls[c.conversation_id] = src;
       })
     );
     setAvatarUrls((prev) => ({ ...prev, ...urls }));
@@ -144,18 +147,16 @@ export default function DealsInbox() {
       ),
     ];
 
-    const [{ data: msgs }, { data: profiles }] = await Promise.all([
-      ids.length
-        ? supabase
-            .from('messages')
-            .select('conversation_id, content, created_at, sender_id')
-            .in('conversation_id', ids)
-            .order('created_at', { ascending: false })
-        : Promise.resolve({ data: [] as Array<Record<string, string>> }),
-      otherIds.length
-        ? supabase.from('profiles').select('*').in('id', otherIds)
-        : Promise.resolve({ data: [] as Array<Record<string, any>> }),
-    ]);
+    const { data: msgs } = ids.length
+      ? await supabase
+          .from('messages')
+          .select('conversation_id, content, created_at, sender_id')
+          .in('conversation_id', ids)
+          .order('created_at', { ascending: false })
+      : { data: [] as Array<Record<string, string>> };
+
+    // Same shared source of truth as every other screen.
+    await loadProfiles(otherIds);
 
     const last = new Map<string, { content: string; created_at: string; sender_id: string }>();
     for (const m of ((msgs || []) as Array<{ conversation_id: string; content: string; created_at: string; sender_id: string }>)) {
@@ -166,7 +167,7 @@ export default function DealsInbox() {
       .map((c) => {
         const kind = ((c.kind as string) || 'direct') as Conversation['kind'];
         const otherId = kind === 'direct' ? (c.buyer_id === user.id ? c.seller_id : c.buyer_id) : null;
-        const p = ((profiles || []) as Array<Record<string, any>>).find((x) => x.id === otherId);
+        const p = getCachedProfile(otherId);
         const m = last.get(c.id as string);
         const mem = memRows.find((x) => x.conversation_id === c.id);
         return {
@@ -219,6 +220,20 @@ export default function DealsInbox() {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime();
     });
+
+    // The inbox already has the real name and picture (its RPC is SECURITY
+    // DEFINER). Seed the one shared cache with it, so the chat header and the
+    // profile page open with the right person instantly.
+    primeProfiles(
+      rows
+        .filter((c) => c.kind === 'direct' && !!c.other_user_id)
+        .map((c) => ({
+          id: c.other_user_id as string,
+          full_name: c.other_user_name,
+          username: c.other_username,
+          avatar_url: c.other_user_avatar,
+        }))
+    );
 
     setConversations(rows);
     setLoading(false);

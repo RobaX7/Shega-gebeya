@@ -25,6 +25,7 @@ export function preloadAvatar(url?: string | null) {
  */
 export default function Avatar({
   src,
+  fallbackSrc,
   name,
   email,
   size = 40,
@@ -32,6 +33,8 @@ export default function Avatar({
   ring = false
 }: {
   src?: string | null;
+  /** Full-size picture used when the thumbnail fails to decode. */
+  fallbackSrc?: string | null;
   name?: string | null;
   email?: string | null;
   size?: number;
@@ -40,14 +43,18 @@ export default function Avatar({
 }) {
   const [loaded, setLoaded] = useState(() => !!src && loadedSources.has(src));
   const [broken, setBroken] = useState(false);
+  const [usingFallback, setUsingFallback] = useState(false);
 
   // A new URL starts from its cache state, never from a blank reset.
   useEffect(() => {
     setLoaded(!!src && loadedSources.has(src));
     setBroken(false);
-  }, [src]);
+    setUsingFallback(false);
+  }, [src, fallbackSrc]);
 
-  const showImage = !!src && !broken;
+  const activeSrc =
+    usingFallback && fallbackSrc && fallbackSrc !== src ? fallbackSrc : src;
+  const showImage = !!activeSrc && !broken;
   const label = initials(name, email) || '?';
   const showInitials = !showImage || !loaded;
 
@@ -71,15 +78,24 @@ export default function Avatar({
       )}
       {showImage && (
         <img
-          src={src as string}
+          src={activeSrc as string}
           alt=""
           decoding="async"
           fetchPriority="high"
           onLoad={() => {
-            loadedSources.add(src as string);
+            loadedSources.add(activeSrc as string);
             setLoaded(true);
           }}
-          onError={() => setBroken(true)}
+          onError={() => {
+            // Thumbnail missing for an older picture: fall back to the
+            // original once, then to initials. Never stays blank forever.
+            if (!usingFallback && fallbackSrc && fallbackSrc !== src) {
+              setUsingFallback(true);
+              setLoaded(false);
+              return;
+            }
+            setBroken(true);
+          }}
           className={cn(
             'absolute inset-0 h-full w-full object-cover',
             loaded ? 'opacity-100' : 'opacity-0 transition-opacity duration-300'

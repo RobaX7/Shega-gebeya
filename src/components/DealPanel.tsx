@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
+import { offerView } from '@/lib/offerActions';
 
 export interface DealRow {
   id: string;
@@ -51,6 +52,12 @@ const plainDealError = (message: string) => {
   if (/already been paid/i.test(message)) return 'This offer has already been paid.';
   if (/no longer pending|already answered/i.test(message)) return 'This offer was already answered.';
   if (/expired/i.test(message)) return 'This offer expired. Ask for a new one.';
+  if (/does not have enough balance/i.test(message)) {
+    return 'The payer\u2019s wallet does not have enough balance yet. Nothing was taken.';
+  }
+  if (/wallet update was blocked/i.test(message)) {
+    return 'The payment was stopped before any money moved. Nothing was taken.';
+  }
   return message;
 };
 
@@ -67,13 +74,15 @@ interface Props {
   me: string;
   buyerId: string;
   sellerId: string;
+  /** Display name of the other participant, from the shared profile cache. */
+  peerName?: string;
   offerOpen: boolean;
   onOfferClose: () => void;
   onOpenOffer: () => void;
 }
 
 export default function DealPanel({
-  conversationId, me, buyerId, sellerId, offerOpen, onOfferClose, onOpenOffer,
+  conversationId, me, buyerId, sellerId, peerName, offerOpen, onOfferClose, onOpenOffer,
 }: Props) {
   const { push } = useToast();
   const { profile, refreshProfile } = useAuth();
@@ -167,6 +176,19 @@ export default function DealPanel({
     // to read a failed payment as a successful one).
     const failure = rpcError?.message || res?.error;
     if (failure) {
+      // Keep the real database detail in the console: a generic "blocked" is
+      // impossible to diagnose, the Postgres code/message is not.
+      if (rpcError) {
+        console.error('[offer] RPC failed', {
+          fn,
+          code: (rpcError as { code?: string }).code,
+          message: rpcError.message,
+          details: (rpcError as { details?: string }).details,
+          hint: (rpcError as { hint?: string }).hint,
+        });
+      } else {
+        console.error('[offer] rejected by the server', { fn, error: res?.error });
+      }
       // One inline error only: a toast plus the card is the duplicate the old
       // panel produced on every retry.
       const message = plainDealError(failure);
@@ -236,7 +258,7 @@ export default function DealPanel({
               <p className="text-[15px] font-extrabold tracking-tight text-fg">New deal offer</p>
               <p className="text-[11px] text-muted font-semibold mt-0.5 flex items-center gap-1">
                 <ShieldCheck size={11} className="text-accent" />
-                Escrow protected · buyer pays from Shega Money
+                Escrow protected · paid from Shega Money
               </p>
             </div>
             <button
@@ -334,7 +356,7 @@ export default function DealPanel({
             {counterOf ? 'Send counter-offer' : 'Send offer'}
           </button>
           <p className="mt-2 text-center text-[10.5px] text-faint">
-            Offers expire after 48 hours. The buyer pays from their Shega wallet when they accept.
+            Offers expire after 48 hours. The payer's funds are held in escrow when an offer is accepted.
           </p>
         </div>
       </div>
@@ -346,14 +368,12 @@ export default function DealPanel({
 
   const dealIsBuyer = deal.buyer_id === me;
   const dealIsSeller = deal.seller_id === me;
-  const payerId = deal.payer_id || deal.buyer_id;
-  const payeeId = deal.payee_id || deal.seller_id;
-  const creatorId = deal.created_by || deal.seller_id;
-  const isPayer = payerId === me;
-  const isPayee = payeeId === me;
-  const isCreator = creatorId === me;
   const myBalance = Number(profile?.balance ?? 0);
-  const needsTopUp = isPayer && myBalance < Number(deal.amount);
+  // Roles and buttons come from ONE function fed only by the offer row and my
+  // id — never from who started the DM and never from "buyer"/"seller".
+  const view = offerView(deal, me, myBalance);
+  const { isPayer, isPayee, isCreator, actions } = view;
+  const can = (action: string) => actions.includes(action as never);
   const disputed = deal.status === 'disputed';
   const value = Number(deal.amount);
   const step = stepIndex(deal.status);
@@ -390,7 +410,10 @@ export default function DealPanel({
             {deal.note && <p className="text-[11.5px] text-muted mt-0.5 line-clamp-2">{deal.note}</p>}
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-muted">
               {deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
-              <span>from {deal.created_by === deal.buyer_id ? 'buyer' : 'seller'}</span>
+              <span>{isCreator ? `Your offer${peerName ? ` to ${peerName}` : ''}` : `Offer from ${peerName || 'the other person'}`}</span>
+            </p>
+            <p className="mt-0.5 text-[11px] font-bold text-fg">
+              {isPayer ? `You pay ${birr(value)}` : isPayee ? `You receive ${birr(value)}` : null}
             </p>
           </div>
           <div className="text-right shrink-0">
@@ -452,7 +475,7 @@ export default function DealPanel({
         )}
 
         <div className="mt-3 space-y-2">
-          {deal.status === 'pending' && !isCreator && isPayer && (
+          {can('accept_pay') && (
             <>
               <button
                 onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
@@ -461,7 +484,7 @@ export default function DealPanel({
               >
                 {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
               </button>
-              {needsTopUp && (
+              {can('topup') && (
                 <button
                   onClick={() => nav('/wallet')}
                   disabled={!!busy}
@@ -473,7 +496,7 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'pending' && !isCreator && isPayee && (
+          {can('accept') && (
             <>
               <button
                 onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
@@ -488,7 +511,7 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'pending' && !isCreator && (
+          {can('counter') && (
             <div className="flex gap-2">
               <button
                 onClick={() => startCounter(deal)}
@@ -507,7 +530,7 @@ export default function DealPanel({
             </div>
           )}
 
-          {deal.status === 'pending' && isCreator && (
+          {can('waiting') && (
             <>
               <p className="text-[11.5px] font-medium text-muted text-center py-1">Waiting for response</p>
               <button

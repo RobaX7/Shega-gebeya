@@ -13,7 +13,7 @@ import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
 import { Price, QtyStepper } from '@/components/ui/Price';
 import { resolveAllMedia } from '@/lib/media';
-import { resolveAvatar } from '@/lib/chat';
+import { resolveAvatarUrl, loadProfiles, getCachedProfile } from '@/lib/profile';
 import InfoTile from '@/components/ui/InfoTile';
 import GlassButton from '@/components/ui/GlassButton';
 import Segmented from '@/components/ui/Segmented';
@@ -89,12 +89,16 @@ export default function ProductDetails() {
 
       if (revData && revData.length > 0) {
         const userIds = [...new Set(revData.map((r) => r.user_id))];
-        const { data: profiles } = await supabase.from('profiles').select('id, full_name, avatar_url').in('id', userIds);
+        // One shared profile source, never a per-screen `profiles` select that
+        // RLS can silently empty out.
+        await loadProfiles(userIds);
         const rows = await Promise.all(revData.map(async (rev) => {
-          const profile = profiles?.find((p) => p.id === rev.user_id);
+          const profile = getCachedProfile(rev.user_id);
           return {
             ...rev,
-            profile: profile ? { ...profile, avatar_url: await resolveAvatar(profile.avatar_url) } : profile
+            profile: profile
+              ? { ...profile, avatar_url: await resolveAvatarUrl(profile.avatar_url) }
+              : null
           };
         }));
         setReviews(rows);

@@ -10,18 +10,10 @@ import Skeleton from '@/components/ui/Skeleton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { resolveAvatar } from '@/lib/chat';
+import { resolveAvatarSources, useProfile } from '@/lib/profile';
 import { formatMemberId } from '@/lib/utils';
 import { hapticSuccess, hapticTap } from '@/lib/haptics';
 
-interface PublicProfile {
-  id: string;
-  full_name: string | null;
-  username: string | null;
-  member_id: string | null;
-  bio: string | null;
-  avatar_url: string | null;
-}
 
 /**
  * The public profile other people see. Only avatar, display name, username,
@@ -34,41 +26,42 @@ export default function UserProfile() {
   const { user } = useAuth();
   const { push } = useToast();
 
-  const [person, setPerson] = useState<PublicProfile | null>(null);
+  // Same shared source of truth as the chat header and the inbox.
+  const { profile: person, loading, error, retry } = useProfile(id);
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
   const [viewer, setViewer] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
+    if (!person?.avatar_url) return;
+    let alive = true;
+    void resolveAvatarSources(person.avatar_url).then(({ src, fallbackSrc }) => {
+      if (!alive) return;
+      if (src) setAvatar(src);
+      if (fallbackSrc) setAvatarFallback(fallbackSrc);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [person?.avatar_url]);
+
+  // "Unblock" only when *I* blocked them. Never because they blocked me, and
+  // never because an RLS-empty read looked like a row.
+  useEffect(() => {
     if (!id) return;
     let alive = true;
-    setLoading(true);
-    (async () => {
-      const { data, error: rpcError } = await supabase.rpc('get_public_profile', { p_id: id });
+    void supabase.rpc('get_block_state', { p_user: id }).then(({ data }) => {
       if (!alive) return;
-      const res = data as (PublicProfile & { error?: string }) | null;
-      if (rpcError || !res || res.error) {
-        setError(rpcError?.message || res?.error || 'Could not load this profile');
-        setLoading(false);
-        return;
-      }
-      setPerson(res);
-      setAvatar(await resolveAvatar(res.avatar_url));
-      const { data: blockRow } = await supabase
-        .from('user_blocks')
-        .select('blocked')
-        .eq('blocker', user?.id ?? '')
-        .eq('blocked', id)
-        .maybeSingle();
-      if (alive) setBlocked(!!blockRow);
-      setLoading(false);
-    })();
-    return () => { alive = false; };
-  }, [id, user?.id]);
+      const res = data as { i_blocked?: boolean } | null;
+      setBlocked(res?.i_blocked === true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
 
   const copyId = () => {
     if (!person?.member_id) return;
@@ -134,7 +127,7 @@ export default function UserProfile() {
     push('Thanks — our team will review this', 'success');
   };
 
-  if (loading) {
+  if (loading && !person) {
     return (
       <Screen>
         <TopBar title="Profile" />
@@ -151,6 +144,25 @@ export default function UserProfile() {
     );
   }
 
+  if (person?.is_deleted) {
+    return (
+      <Screen>
+        <TopBar title="Profile" />
+        <div className="mx-auto max-w-sm px-6 pt-20 text-center">
+          <AlertCircle size={26} className="mx-auto text-muted" />
+          <p className="mt-3 text-[16px] font-semibold text-fg">Deleted account</p>
+          <p className="mt-1 text-[13px] text-muted">This account no longer exists.</p>
+          <button
+            onClick={() => nav(-1)}
+            className="press mt-5 h-11 rounded-full bg-surface2 px-6 text-[14px] font-semibold text-fg"
+          >
+            Go back
+          </button>
+        </div>
+      </Screen>
+    );
+  }
+
   if (error || !person) {
     return (
       <Screen>
@@ -158,13 +170,23 @@ export default function UserProfile() {
         <div className="mx-auto max-w-sm px-6 pt-20 text-center">
           <AlertCircle size={26} className="mx-auto text-danger" />
           <p className="mt-3 text-[16px] font-semibold text-fg">Profile unavailable</p>
-          <p className="mt-1 text-[13px] text-muted">{error || 'That account could not be found.'}</p>
-          <button
-            onClick={() => nav(-1)}
-            className="press mt-5 h-11 rounded-full bg-surface2 px-6 text-[14px] font-semibold text-fg"
-          >
-            Go back
-          </button>
+          <p className="mt-1 text-[13px] text-muted">
+            {error || 'That account could not be found.'}
+          </p>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <button
+              onClick={() => retry()}
+              className="press h-11 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+            >
+              Retry
+            </button>
+            <button
+              onClick={() => nav(-1)}
+              className="press h-11 rounded-full bg-surface2 px-6 text-[14px] font-semibold text-fg"
+            >
+              Go back
+            </button>
+          </div>
         </div>
       </Screen>
     );
@@ -183,7 +205,7 @@ export default function UserProfile() {
             className="press rounded-full"
             aria-label="View profile picture"
           >
-            <Avatar src={avatar} name={name} size={96} ring />
+            <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={96} ring />
           </button>
           <h1 className="mt-3 max-w-full truncate text-[22px] font-semibold tracking-tight text-fg">{name}</h1>
           {person.username && (

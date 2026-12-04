@@ -114,13 +114,10 @@ export default function ChatDetails() {
     setMemberAvatars(urls);
 
     if (res.kind === 'direct' && res.other?.id) {
-      const { data: blockRow } = await supabase
-        .from('user_blocks')
-        .select('blocked')
-        .eq('blocker', user?.id ?? '')
-        .eq('blocked', res.other.id)
-        .maybeSingle();
-      setBlocked(!!blockRow);
+      // "Unblock" only when I am the blocker. A row where they blocked me, or
+      // an empty RLS read, must never look like my own block.
+      const { data: blockState } = await supabase.rpc('get_block_state', { p_user: res.other.id });
+      setBlocked((blockState as { i_blocked?: boolean } | null)?.i_blocked === true);
     }
   }, [id, user?.id]);
 

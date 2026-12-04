@@ -10,7 +10,10 @@ import Avatar from '@/components/ui/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
-import { chatDay, chatTime, isVerifiedUser, resolveAvatar } from '@/lib/chat';
+import { chatDay, chatTime, isVerifiedUser } from '@/lib/chat';
+import {
+  resolveAvatarSources, useProfile, getCachedProfile, loadProfiles, primeProfiles,
+} from '@/lib/profile';
 import { usePresenceLabel } from '@/lib/presence';
 import { REVIEWS_ENABLED } from '@/lib/features';
 import DealPanel from '@/components/DealPanel';
@@ -75,11 +78,9 @@ export default function ChatRoom() {
   const [sending, setSending] = useState(false);
 
   const [conv, setConv] = useState<Conv | null>(null);
-  const [otherUser, setOtherUser] = useState<{ id: string; name: string; username: string | null } | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [headerLoading, setHeaderLoading] = useState(false);
-  const [headerError, setHeaderError] = useState<string | null>(null);
-  const [isSelfChat, setIsSelfChat] = useState(false);
+  const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
+  const [memberAvatars, setMemberAvatars] = useState<Record<string, string>>({});
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,6 +101,67 @@ export default function ChatRoom() {
   const isRoom = kind === 'group' || kind === 'channel';
   const isChannel = kind === 'channel';
   const canPost = !isChannel || (!!conv && conv.owner_id === user?.id);
+
+  // ---- ONE profile source of truth for the header, the profile page and the
+  // inbox. Roles are never inferred from who started the DM.
+  const otherId =
+    !isRoom && conv?.buyer_id && conv?.seller_id
+      ? conv.buyer_id === user?.id
+        ? conv.seller_id
+        : conv.buyer_id
+      : null;
+  const isSelfChat = !!otherId && otherId === user?.id;
+  const {
+    profile: otherProfile,
+    loading: profileLoading,
+    error: profileError,
+    retry: retryProfile,
+  } = useProfile(isSelfChat ? null : otherId);
+
+  // The conversation row is only a display fallback. It is never treated as a
+  // profile, and it can never replace a loaded profile.
+  const denormName =
+    conv && user ? (conv.buyer_id === user.id ? conv.seller_name : conv.buyer_name) : null;
+  const denormAvatar =
+    conv && user
+      ? conv.buyer_id === user.id
+        ? conv.seller_avatar_url
+        : conv.buyer_avatar_url
+      : null;
+
+  // "Deleted account" requires proof: is_deleted from the server, or a
+  // successful response with no row and no name anywhere. An error never
+  // produces it.
+  const serverSaysMissing = !otherProfile && !profileLoading && !profileError;
+  const otherDeleted =
+    otherProfile?.is_deleted === true || (serverSaysMissing && !denormName);
+  const headerName = isSelfChat
+    ? profile?.full_name || 'Saved messages'
+    : otherProfile && !otherProfile.is_deleted
+      ? otherProfile.full_name || denormName || 'Shega user'
+      : denormName || (otherDeleted ? 'Deleted account' : '');
+  const headerLoading = !isRoom && !isSelfChat && profileLoading && !otherProfile && !denormName;
+
+  const rawAvatar = isRoom
+    ? conv?.avatar_url
+    : isSelfChat
+      ? profile?.avatar_url
+      : otherProfile?.avatar_url ?? denormAvatar;
+
+  // Resolve through the shared resolver (thumbnail, then the original). A
+  // failed resolve keeps whatever picture is already on screen.
+  useEffect(() => {
+    if (!rawAvatar) return;
+    let alive = true;
+    void resolveAvatarSources(rawAvatar).then(({ src, fallbackSrc }) => {
+      if (!alive) return;
+      if (src) setAvatarUrl(src);
+      if (fallbackSrc) setAvatarFallback(fallbackSrc);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [rawAvatar]);
 
   const loadMessages = useCallback(async () => {
     if (!id) return;
@@ -125,90 +187,27 @@ export default function ChatRoom() {
     }
     const row = data as Conv;
     setConv(row);
-    setHeaderError(null);
 
-    if ((row.kind || 'direct') === 'direct') {
-      setHeaderLoading(true);
-      const otherId = row.buyer_id === user.id ? row.seller_id : row.buyer_id;
-      const denormName = row.buyer_id === user.id ? row.seller_name : row.buyer_name;
-      const denormAvatar = row.buyer_id === user.id ? row.seller_avatar_url : row.buyer_avatar_url;
-      const fallback = {
-        id: otherId || '',
-        name: row.title || denormName || 'Deleted account',
-        username: null,
-      };
-
-      // A missing/deleted profile or a slow RLS query must never leave the
-      // header on a loading title forever. Use the conversation row after 2s.
-      const fallbackTimer = window.setTimeout(() => {
-        setOtherUser((prev) => prev ?? fallback);
-        setHeaderError((prev) => prev ?? 'Could not load profile');
-        setHeaderLoading(false);
-      }, 2000);
-
-      try {
-        if (!otherId) {
-          setOtherUser({ ...fallback, name: 'Deleted account' });
-          setAvatarUrl(null);
-          setHeaderLoading(false);
-        } else if (otherId === user.id) {
-          // A conversation whose two sides are the same account. There is no
-          // "other participant"; show my own name and a Saved messages subline.
-          setIsSelfChat(true);
-          setOtherUser({
-            id: otherId,
-            name: profile?.full_name || 'Saved messages',
-            username: profile?.username ?? null,
-          });
-          setAvatarUrl(await resolveAvatar(profile?.avatar_url));
-          setHeaderLoading(false);
-        } else {
-          setIsSelfChat(false);
-          const { data: p, error: profileError } = await supabase
-            .from('profiles')
-            .select('id, full_name, username, avatar_url')
-            .eq('id', otherId)
-            .maybeSingle();
-
-          if (profileError) {
-            setOtherUser(fallback);
-            setHeaderError(profileError.message);
-            setAvatarUrl(await resolveAvatar(denormAvatar));
-          } else if (!p) {
-            // A removed profile is a neutral, deleted account: keep the row's
-            // name only for RLS/network errors, not for a genuinely missing user.
-            setOtherUser({ ...fallback, name: 'Deleted account', username: null });
-            setAvatarUrl(null);
-          } else {
-            setOtherUser({
-              id: otherId,
-              name: p.full_name || fallback.name,
-              username: (p as { username?: string | null }).username ?? null,
-            });
-            setAvatarUrl(await resolveAvatar(p.avatar_url || denormAvatar));
-          }
-          setHeaderLoading(false);
-        }
-      } catch (e) {
-        // A thrown profile/avatar request must still end in a usable header.
-        console.error('[chat] header profile failed', e);
-        setOtherUser(fallback);
-        setHeaderError(e instanceof Error ? e.message : 'Could not load profile');
-        setHeaderLoading(false);
-      } finally {
-        window.clearTimeout(fallbackTimer);
-      }
-    } else {
-      setIsSelfChat(false);
-      setHeaderLoading(false);
-      setAvatarUrl(await resolveAvatar(row.avatar_url));
+    if ((row.kind || 'direct') !== 'direct') {
       const { data: roster } = await supabase.rpc('get_conversation_members', { p_conversation: id });
       const rows = (roster as { members?: Member[] } | null)?.members;
-      if (Array.isArray(rows)) setMembers(rows);
+      if (Array.isArray(rows)) {
+        setMembers(rows);
+        // Group members are profiles too: one batch call, one cache.
+        primeProfiles(rows.map((m) => ({ id: m.id, full_name: m.full_name, username: m.username, avatar_url: m.avatar_url })));
+        const urls: Record<string, string> = {};
+        await Promise.all(
+          rows.map(async (m) => {
+            const { src } = await resolveAvatarSources(m.avatar_url);
+            if (src) urls[m.id] = src;
+          })
+        );
+        setMemberAvatars(urls);
+      }
     }
 
     await supabase.rpc('mark_conversation_read', { p_conversation: id });
-  }, [id, user, nav, push, profile?.full_name, profile?.username, profile?.avatar_url]);
+  }, [id, user, nav, push]);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -274,17 +273,21 @@ export default function ChatRoom() {
     if (!isRoom) return;
     const missing = [...new Set(messages.map((m) => m.sender_id))].filter((sid) => !senderNames[sid]);
     if (!missing.length) return;
-    (async () => {
-      const { data } = await supabase.from('profiles').select('id, full_name').in('id', missing);
-      if (!data) return;
+    let alive = true;
+    void loadProfiles(missing).then(() => {
+      if (!alive) return;
       setSenderNames((prev) => {
         const next = { ...prev };
-        for (const p of data as Array<{ id: string; full_name: string | null }>) {
-          next[p.id] = p.full_name || 'Member';
+        for (const sid of missing) {
+          const p = getCachedProfile(sid);
+          if (p) next[sid] = p.full_name || 'Member';
         }
         return next;
       });
-    })();
+    });
+    return () => {
+      alive = false;
+    };
   }, [messages, isRoom, senderNames]);
 
   /**
@@ -404,24 +407,29 @@ export default function ChatRoom() {
     );
   };
 
-  const title = isRoom
-    ? conv?.title || 'Untitled chat'
-    : otherUser?.name || (headerLoading ? '' : 'Deleted account');
+  const title = isRoom ? conv?.title || 'Untitled chat' : headerName;
   const memberCount = members.length || 1;
+  // Presence only for a real, loaded profile: never next to "Deleted account",
+  // never on a fallback while the profile is missing or failed.
+  const presenceAllowed =
+    !isRoom && !isSelfChat && !!otherProfile && otherProfile.is_deleted !== true;
   // Privacy is per-target: the other person's setting decides whether their
   // status is visible. Your own setting never turns a normal offline timestamp
   // into "last seen recently".
-  const directStatus = usePresenceLabel(isRoom || isSelfChat ? null : otherUser?.id ?? null, true);
+  const directStatus = usePresenceLabel(presenceAllowed ? otherId : null, true);
   const subtitle = isRoom
     ? isChannel
       ? `${memberCount} ${memberCount === 1 ? 'subscriber' : 'subscribers'}`
       : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
     : isSelfChat
       ? 'Saved messages'
-      : headerError
+      : profileError
         ? 'Could not load profile'
-        : directStatus || ' ';
-  const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
+        : otherDeleted
+          ? ' '
+          : directStatus || ' ';
+  const otherVerified =
+    !isRoom && (otherProfile?.is_verified ?? isVerifiedUser(otherProfile?.username));
 
   const filteredMembers = members.filter((m) => {
     const q = memberQuery.trim().toLowerCase();
@@ -431,11 +439,12 @@ export default function ChatRoom() {
 
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
-      <DealPanel
+              <DealPanel
         conversationId={conv.id}
         me={user.id}
         buyerId={conv.buyer_id}
         sellerId={conv.seller_id}
+        peerName={headerName || undefined}
         offerOpen={offerOpen}
         onOfferClose={() => setOfferOpen(false)}
         onOpenOffer={() => setOfferOpen(true)}
@@ -487,24 +496,24 @@ export default function ChatRoom() {
             aria-label="Chat details"
           >
             {avatarUrl ? (
-              <Avatar src={avatarUrl} name={isRoom ? title : otherUser?.name} size={40} />
-            ) : headerLoading && !isRoom ? (
+              <Avatar src={avatarUrl} fallbackSrc={avatarFallback} name={isRoom ? title : headerName} size={40} />
+            ) : headerLoading ? (
               <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
-            ) : !isRoom && otherUser?.name === 'Deleted account' ? (
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-faint">
-                <UserRound size={18} strokeWidth={1.8} />
-              </span>
             ) : isRoom ? (
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
                 {isChannel ? <MegaphoneIcon /> : <Users size={19} />}
               </span>
+            ) : otherDeleted ? (
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-faint">
+                <UserRound size={18} strokeWidth={1.8} />
+              </span>
             ) : (
-              <Avatar name={otherUser?.name} size={40} />
+              <Avatar name={headerName} size={40} />
             )}
 
             <span className="min-w-0 flex-1 py-0.5">
               <span className="flex items-center gap-1">
-                {headerLoading && !isRoom && !otherUser ? (
+                {headerLoading && !isRoom ? (
                   <Skeleton className="h-4 w-28" />
                 ) : (
                   <span className="min-w-0 truncate text-[17px] font-semibold leading-tight tracking-tight text-fg">
@@ -521,9 +530,9 @@ export default function ChatRoom() {
             </span>
           </button>
 
-          {headerError && (
+          {profileError && (
             <button
-              onClick={() => void loadConversation()}
+              onClick={() => retryProfile()}
               className="press h-8 shrink-0 rounded-full bg-surface2 px-2.5 text-[11px] font-semibold text-accent"
             >
               Retry
@@ -680,12 +689,12 @@ export default function ChatRoom() {
             {!isRoom && (
               <MenuRow icon={<Tag size={16} />} label="Make an offer" onClick={() => { setOfferOpen(true); setMenuOpen(false); }} />
             )}
-            {otherUser?.username && (
+            {otherProfile?.username && (
               <MenuRow
                 icon={<AtSign size={16} />}
-                label={`Copy @${otherUser.username}`}
+                label={`Copy @${otherProfile.username}`}
                 onClick={() => {
-                  navigator.clipboard?.writeText(`@${otherUser.username}`).catch(() => {});
+                  navigator.clipboard?.writeText(`@${otherProfile?.username}`).catch(() => {});
                   push('Username copied', 'success');
                   setMenuOpen(false);
                 }}
@@ -800,7 +809,7 @@ export default function ChatRoom() {
             <div className="overflow-y-auto px-3 pb-6 safe-bottom">
               {filteredMembers.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 px-2 py-2.5 rounded-2xl active:bg-surface">
-                  <Avatar src={m.avatar_url} name={m.full_name} size={40} ring />
+                  <Avatar src={memberAvatars[m.id] ?? m.avatar_url} name={m.full_name} size={40} ring />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <p className="text-[14px] font-bold text-fg truncate">{m.full_name || 'Member'}</p>

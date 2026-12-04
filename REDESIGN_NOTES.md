@@ -1485,3 +1485,155 @@ focus retention) rather than with a real on-screen keyboard in this environment.
   upload checks against the live project.
 * Temporary QA artifacts (mock auth, mock presence rows, a public `qa-wide.svg`, QA
   scripts and screenshots) were removed or reverted; no test-only code is committed.
+
+## Current pass — disappearing profiles, block direction, offers that pay (2026-12-04, second)
+
+### 1. Every place that loads another person's name or picture
+
+| Screen | Path before this pass | Now |
+| --- | --- | --- |
+| Chat header (direct) | `from('profiles').select(...)` in `ChatRoom` | `useProfile()` → `get_public_profile` |
+| Chat thread sender names (group/channel) | `from('profiles').select('id, full_name')` | `loadProfiles()` (batch RPC) |
+| Deals / inbox list | `get_deals_inbox()` (SECURITY DEFINER) | same RPC, plus `primeProfiles()` seeds the shared cache |
+| Inbox fallback (no RPC) | `from('profiles').select('*')` | `loadProfiles()` |
+| Public profile page | `get_public_profile` RPC | `useProfile()` (same hook) |
+| Group members (sheet) | `get_conversation_members()` RPC | same RPC + `primeProfiles()` + shared avatar resolver |
+| Chat details page | `get_conversation_details()` RPC | same, block state via `get_block_state` |
+| Offer cards | ids only; name taken from the chat header | `peerName` passed from the shared profile |
+| Reviews (disabled) | `from('profiles').select(...)` in `ProductDetails` | `loadProfiles()` + `getCachedProfile()` |
+| Orders / order details | no other-person name or picture is rendered | unchanged |
+| Admin screens | `select('*')`, admin-only | unchanged on purpose |
+
+### 2. Root causes
+
+* **"Deleted account".** `public.profiles` is RLS-protected by
+  `profiles_self_read: using (auth.uid() = id or is_admin(auth.uid()))` (schema.sql:215).
+  A direct PostgREST read of someone else's row therefore returns an **empty set, not
+  an error**. `ChatRoom` used `maybeSingle()`, got `data = null, error = null`, and its
+  `!p` branch rendered "Deleted account" with no avatar. The inbox kept working because
+  `get_deals_inbox()` is SECURITY DEFINER and bypasses RLS — that is the "different
+  screens read it through different paths" symptom.
+* **Profile page without a picture.** `get_public_profile()` existed, but the deployed
+  version predates the identity migration that added `avatar_url`; the page set its
+  picture from a field that was not returned, so only the initial rendered. The chat
+  header resolved its avatar from the same failed path, while the inbox had a real URL.
+* **"Unblock" on an account I never blocked.** Both the profile page and chat details
+  decided the state with an ad-hoc `user_blocks` query. The direction and the RLS-empty
+  read were indistinguishable from "I blocked them". There was no server-side statement
+  of direction.
+* **Offers only for the person who started the DM.** `accept_deal()` shipped in
+  `20261202030000` hard-coded `if v_deal.buyer_id <> v_uid then 'This offer is not for
+  you'`, so the seller could never accept; and the client derived the creator as
+  `created_by || seller_id`, so a buyer-created offer looked seller-created and showed
+  "Accept & pay" to the wrong person.
+* **"Wallet update was blocked — no funds were taken."** This is the real money bug.
+  `profiles_guard_self_update()` (20261129000000) restores every column except a short
+  editable list **unless** the transaction-local flag `shega.wallet_rpc` is `'1'`.
+  `20261202010000_profile_identity.sql` later re-created the same function **without
+  that branch** and added `if v_uid <> old.id then return old;`. So
+  `accept_deal()`'s `update profiles set balance = balance - amount` was silently
+  reverted by the trigger (also because the payer can be the other participant), the
+  post-write assertion saw an unchanged balance and raised the message the user saw.
+  The guard was doing its job; it had lost the one exemption that the escrow path needs.
+
+### 3. The fix
+
+* **One source of truth.** `public.get_public_profiles(uuid[])` and
+  `public.get_public_profile(uuid)` (SECURITY DEFINER, `stable`) return only
+  `id, full_name, username, avatar_url, bio, member_id, last_seen_at, is_verified,
+  is_deleted`. `last_seen_at` honours the target's `show_online_status` (null = shared,
+  false = hidden). Private columns (email, phone, balance, role) are never returned.
+  No new row policy was added to `profiles`: column-level grants would break the
+  `select('*')` reads of a user's **own** row, and a row policy would expose private
+  columns. The RPC is the public surface.
+* **One client hook.** `src/lib/profile.ts` owns the cache, the batch load, three
+  attempts with 350/700 ms backoff, and the stale-while-revalidate merge (`primeProfiles`
+  never lets a null overwrite a known value). `useProfile()` / `useProfiles()` are used by
+  the header, the profile page, the inbox and the review list. Only own-profile reads
+  remain in `AuthContext` and `EditProfile`.
+* **Deleted means deleted.** "Deleted account" appears only when the server returns
+  `is_deleted: true` (`profiles.deleted_at`) or a successful response that simply has no
+  row and the conversation carries no name. An error keeps the cached/denormalized name,
+  shows the skeleton and a Retry (3 attempts happen inside the loader). Presence is
+  disabled (`usePresenceLabel(null)`) unless a real, non-deleted profile is loaded, so
+  "online" can never sit next to a fallback.
+* **One avatar resolver.** `resolveAvatarSources()` accepts an absolute URL, a
+  `/storage/v1` path or a bare R2 key, asks for the 128px thumbnail first and returns the
+  512px object as `fallbackSrc`; `Avatar` switches to the fallback once on `onError`
+  and never caches a failure. The inbox, header, profile, members, thread and reviews all
+  go through it.
+* **Blocks.** `get_block_state(p_user)` returns `{ i_blocked, they_blocked }` computed
+  server-side; both UIs show "Unblock" only for `i_blocked = true`. A block still only
+  affects messages/offers — profiles, names and pictures are never hidden by it.
+* **Offers by role, from the offer only.** `src/lib/offerActions.ts` is the single
+  decision point: `payer_id || buyer_id`, `payee_id || seller_id`,
+  `created_by || payee_id || seller_id` (legacy rows were seller-created), compared with
+  my id. The card label is from my point of view ("Your offer to …" / "Offer from …",
+  "You pay ETB …" / "You receive ETB …") and the old "from buyer/seller" text is gone.
+* **Money path.** `accept_deal()` is re-created with the payer/payee model, a symmetric
+  participant check (either conversation column), creator-cannot-accept, expiry check,
+  row lock, one debit of the **payer**, one escrow `lock`, one `wallet_transactions`
+  debit, one order mirror and an idempotent `already_paid` result. It uses the same
+  approved mechanism as escrow release/refund: `set_config('shega.wallet_rpc','1',true)`
+  and then the profile update — no new direct wallet write path was invented, and the
+  client never writes balances. `20261204010000_public_profiles_offer_roles.sql` restores
+  the exemption in the guard (before the "other row" rule) while keeping the 30-day
+  username rule, the column freeze and the owner-only rule intact.
+
+### 4. Verification (real rows, two accounts)
+
+PGlite, applying `20261202030000`, `20261204000000` and the new
+`20261204010000` on a schema that reproduces `profiles` RLS, `user_presence`,
+`user_blocks`, escrow and wallet tables. A = buyer who started the DM, B = seller.
+
+*Profiles / RLS / blocks*
+
+* As role `authenticated`, a direct `select` on `profiles` returned **0 rows** for the
+  other person and only the own row; `get_public_profile(B)` returned
+  `{"id":…,"full_name":"Beki Seller","username":"beki","avatar_url":"avatars/beki-512.webp",…}`.
+  The empty read is exactly what used to become "Deleted account".
+* Batch returned the same row; a missing id returned
+  `{"error":"Profile not found","not_found":true}`; public keys were exactly
+  `id, bio, username, full_name, member_id, avatar_url, is_deleted, is_verified, last_seen_at`
+  (no email/phone/balance/role).
+* Privacy: `show_online_status = false` → `last_seen_at: null`; `null` → timestamp
+  present. `deleted_at` set → `is_deleted: true`.
+* Blocks with only B→A in `user_blocks`: A sees `{i_blocked:false, they_blocked:true}`,
+  B sees `{i_blocked:true, they_blocked:false}` — so B gets "Unblock" and A gets "Block".
+
+*Offer matrix* (balances A:B before → after; buttons come from the tested
+`offerView()` used by the card)
+
+| # | Row (creator / payer / payee) | Buttons A | Buttons B | Balances | escrow / ledger / orders |
+| --- | --- | --- | --- | --- | --- |
+| 1 | A / B / A, A created as seller | Waiting, Cancel | Accept & pay 100, Counter, Decline | 1000:1000 → 1000:900 | 1 / 1 / 1 |
+| 2 | B / A / B, B created as seller | Accept & pay 50, Counter, Decline | Waiting, Cancel | 1000:1000 → 950:1000 | 1 / 1 / 1 |
+| 3 | A / A / B, A created as buyer | Waiting, Cancel | Accept, Counter, Decline | 1000:1000 → 970:1000 | 1 / 1 / 1 |
+| 4 | B / B / A, B created as buyer | Accept, Counter, Decline | Waiting, Cancel | 1000:1000 → 1000:980 | 1 / 1 / 1 |
+| 5 | B counters A: B / B / A, A accepts | Accept, Counter, Decline | Waiting, Cancel | 1000:1000 → 1000:910 (90) | 1 / 1 / 1; original `superseded` |
+| 5b | A counters B: A / A / B, B accepts | Waiting, Cancel | Accept, Counter, Decline | 1000:1000 → 930:1000 (70) | 1 / 1 / 1; original `superseded` |
+| 6 | decline by payee, then by payer | — | — | unchanged 1000:1000 | statuses `declined` / `declined` |
+| 7 | double tap on accept | — | Accept & pay 100 ×2 | 1000:1000 → 1000:900, second tap no change | 1 / 1 / 1; second call `already_paid` |
+| 8 | payer B has 5 ETB for a 100 offer | — | Accept & pay 100 + Top up | 1000:5 → 1000:5 | 0 / 0 / 0; offer stays `pending`, error "The payer does not have enough balance yet" |
+| 9 | expired offer | — | — | unchanged | status `expired`, "This offer expired. Ask for a new one." |
+| guard | live guard vs fixed guard | — | Accept & pay 15 | live: error `Wallet update was blocked — no funds were taken. (code=WALLET_GUARD)`, balance unchanged; fixed: paid, 1000:985 | live 0/0/0 → fixed 1/1/1 |
+
+The nine cases plus the legacy/no-payer fallback were also asserted against the real
+`offerView()` module (14 checks, all matching), including that a creator never receives
+Accept/Accept & pay and a payee never receives Accept & pay.
+
+`tsc --noEmit` and `vite build` both pass.
+
+### 5. Limits / deployment
+
+* There are no live Supabase or R2 credentials in this checkout, so the two-account
+  checks ran against PGlite rows and the real RPC source, not a hosted project, and the
+  360/430 browser pass was not repeated. Apply
+  `supabase/migrations/20261204010000_public_profiles_offer_roles.sql` after
+  `20261204000000` and redeploy `r2-upload`/`r2-download` with `R2_PUBLIC_BASE_URL`,
+  then repeat one offer acceptance and one profile open per direction on the live
+  project.
+* `get_public_profiles` is the new batch endpoint; until the migration is applied the
+  client falls back to the single `get_public_profile` call (three retries), which keeps
+  the app working on the current deployment.
+* Admin screens still read full profile rows; that is intentional and admin-only.
