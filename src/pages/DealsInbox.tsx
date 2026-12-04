@@ -178,9 +178,15 @@ export default function DealsInbox() {
           buyer_id: (c.buyer_id as string) ?? null,
           seller_id: (c.seller_id as string) ?? null,
           other_user_id: (otherId as string) ?? null,
-          other_user_name: (p?.full_name as string) ?? null,
+          other_user_name:
+            (p?.full_name as string | undefined) ??
+            ((c.buyer_id === user.id ? c.seller_name : c.buyer_name) as string | null) ??
+            null,
           other_username: (p?.username as string) ?? null,
-          other_user_avatar: (p?.avatar_url as string) ?? null,
+          other_user_avatar:
+            (p?.avatar_url as string | undefined) ??
+            ((c.buyer_id === user.id ? c.seller_avatar_url : c.buyer_avatar_url) as string | null) ??
+            null,
           last_message: m?.content ?? null,
           last_sender_id: m?.sender_id ?? null,
           last_message_at: (c.last_message_at as string) || m?.created_at || null,

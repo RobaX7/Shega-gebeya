@@ -21,6 +21,31 @@ export function validateImageFile(file: File): string | null {
   return null;
 }
 
+/**
+ * Resolve true only when the browser can actually decode the URL as an image.
+ * This is the final gate before an avatar URL is written to the profile: a
+ * signed/private storage endpoint can exist but still return 403 to <img>.
+ */
+export function verifyImageUrl(url: string, timeoutMs = 10_000): Promise<boolean> {
+  if (!url || typeof Image === 'undefined') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new Image();
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => finish(false), timeoutMs);
+    img.onload = () => finish(img.naturalWidth > 0 && img.naturalHeight > 0);
+    img.onerror = () => finish(false);
+    img.src = url;
+  });
+}
+
 export function decodeImage(file: File | Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);

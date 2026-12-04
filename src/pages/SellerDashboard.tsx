@@ -215,7 +215,7 @@ export default function SellerDashboard() {
                 return (
                   <Link key={p.id} to={`/product/${p.id}`} className="flex items-center gap-3 bg-surface rounded-tile p-3 shadow-sm border border-hairline/[0.07] active:scale-[0.98] transition-transform">
                     <div className="img-bed w-14 h-14 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
-                      {imageSrc ? <img src={imageSrc} alt="" className="w-full h-full object-contain p-1" /> : <Package size={20} className="text-faint" />}
+                      {imageSrc ? <img src={imageSrc} alt="" className="w-full h-full object-cover object-center" /> : <Package size={20} className="text-faint" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[14px] font-bold text-fg truncate">{p.name}</p>

@@ -11,9 +11,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { cn, formatMemberId, usernameError } from '@/lib/utils';
-import { resizeSquareBlob, validateImageFile } from '@/lib/image';
+import { resizeSquareBlob, validateImageFile, verifyImageUrl } from '@/lib/image';
 import { humanUploadError, uploadBlobToR2 } from '@/lib/imageUpload';
-import { resolveMediaUrl } from '@/lib/media';
 import { hapticSuccess, hapticTap } from '@/lib/haptics';
 
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
@@ -119,7 +118,10 @@ export default function EditProfile() {
       const square = await resizeSquareBlob(full, 512);
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await square.arrayBuffer())).slice(0, 6))
         .map((b) => b.toString(16).padStart(2, '0')).join('');
-      const base = `${user.id}/avatar-${hash}`;
+      // Every upload gets its own object name, so an old failed URL/cache can
+      // never be reused for a new picture.
+      const version = Date.now().toString(36);
+      const base = `${user.id}/avatar-${hash}-${version}`;
 
       const uploaded = await uploadBlobToR2(square, `${base}-512.webp`, 'image/webp');
 
@@ -129,24 +131,36 @@ export default function EditProfile() {
       try {
         const thumb = await resizeSquareBlob(square, 128);
         const uploadedThumb = await uploadBlobToR2(thumb, `${base}-128.webp`, 'image/webp');
-        thumbUrl = uploadedThumb.downloadUrl;
+        thumbUrl = uploadedThumb.publicUrl;
       } catch (e) {
         console.warn('[avatar] thumbnail upload skipped', e);
       }
 
+      const publicUrl = thumbUrl || uploaded.publicUrl;
+      if (!publicUrl) {
+        throw new Error('Photo storage needs a public R2 domain. Set R2_PUBLIC_BASE_URL on the upload function, then retry.');
+      }
+
+      // Never show success for a URL the browser cannot actually load. A
+      // private storage endpoint can return 403 even though the PUT succeeded.
+      const loads = await verifyImageUrl(publicUrl);
+      if (!loads) {
+        throw new Error('The photo uploaded, but its public URL did not load. Check the R2 public domain and try again.');
+      }
+
+      console.info('[avatar] saving public URL', publicUrl);
       const { error: dbError } = await supabase
         .from('profiles')
-        .update({ avatar_url: uploaded.fileKey })
+        .update({ avatar_url: publicUrl })
         .eq('id', user.id);
       if (dbError) {
-        console.error('[avatar] saving the key failed', dbError);
+        console.error('[avatar] saving the public URL failed', dbError);
         throw new Error('Your photo uploaded but could not be saved. Try again.');
       }
 
       // Publish it immediately: header, chat lists, thread and profile all read
-      // the same value from the auth store.
-      const url = thumbUrl || uploaded.downloadUrl || (await resolveMediaUrl(uploaded.fileKey));
-      applyAvatar(uploaded.fileKey, url);
+      // the same permanent public URL from the auth store.
+      applyAvatar(publicUrl, publicUrl);
       await refreshProfile();
       hapticSuccess();
       push('Profile picture updated', 'success');

@@ -114,6 +114,13 @@ Deno.serve(async (req) => {
     const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID')!;
     const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY')!;
     const bucketName = Deno.env.get('R2_BUCKET_NAME')!;
+    const publicBase = (Deno.env.get('R2_PUBLIC_BASE_URL') ?? Deno.env.get('R2_PUBLIC_URL') ?? '')
+      .trim()
+      .replace(/\/+$/, '');
+    if (publicBase) {
+      const publicUrl = `${publicBase}/${key.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
+      return json({ downloadUrl: publicUrl }, 200);
+    }
 
     const r2 = new AwsClient({
       accessKeyId,

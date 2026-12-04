@@ -22,8 +22,8 @@ export default function Profile() {
   const nav = useNavigate();
   const { choice, setTheme } = useTheme();
 
-  const [stats, setStats] = useState<{ orders: number | null; favs: number | null; reviews: number | null }>({
-    orders: null, favs: null, reviews: null
+  const [stats, setStats] = useState<{ orders: number | null; favs: number | null }>({
+    orders: null, favs: null
   });
   const [hidden, setHidden] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -48,12 +48,11 @@ export default function Profile() {
   useEffect(() => {
     if (!user) return;
     (async () => {
-      const [o, f, r] = await Promise.all([
+      const [o, f] = await Promise.all([
         supabase.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-        supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
+        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
       ]);
-      setStats({ orders: o.count ?? 0, favs: f.count ?? 0, reviews: r.count ?? 0 });
+      setStats({ orders: o.count ?? 0, favs: f.count ?? 0 });
     })();
   }, [user]);
 
@@ -197,11 +196,10 @@ export default function Profile() {
           </div>
 
           {/* Stats — text only, no icons. */}
-          <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
             {[
               { label: 'Orders', value: stats.orders, to: '/orders' },
-              { label: 'Saved', value: stats.favs, to: '/favorites' },
-              { label: 'Reviews', value: stats.reviews, to: '/my-products' }
+              { label: 'Saved', value: stats.favs, to: '/favorites' }
             ].map((s) => (
               <Link key={s.label} to={s.to} className="press rounded-[20px] border border-hairline/[0.06] bg-surface px-3 py-3">
                 <span className="block text-[11px] font-medium text-muted">{s.label}</span>
@@ -273,7 +271,7 @@ export default function Profile() {
                 <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
                   {onlineOn
                     ? 'Others see when you are online.'
-                    : 'Others only see "last seen recently", and you cannot see theirs either.'}
+                    : 'Others only see "last seen recently".'}
                 </p>
               </div>
               <button

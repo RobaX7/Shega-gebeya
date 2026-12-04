@@ -44,6 +44,9 @@ export async function resolveAvatar(key?: string | null): Promise<string | null>
   // object for older pictures that never had one.
   const thumbKey = key.replace(/-512\.webp$/i, '-128.webp');
   const url = (thumbKey !== key ? await sign(thumbKey) : null) ?? await sign(key);
-  cache.set(key, url);
+  // Never cache a failed resolve. A temporary network/signing failure must be
+  // retried on the next open, not turn into a permanently blank avatar.
+  if (url) cache.set(key, url);
+  else cache.delete(key);
   return url;
 }

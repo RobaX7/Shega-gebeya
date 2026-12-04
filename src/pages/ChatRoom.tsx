@@ -2,8 +2,8 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, Check, CheckCheck, Plus, Smile, MoreVertical,
-  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles,
+  ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
+  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -12,6 +12,7 @@ import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
 import { chatDay, chatTime, isVerifiedUser, resolveAvatar } from '@/lib/chat';
 import { usePresenceLabel } from '@/lib/presence';
+import { REVIEWS_ENABLED } from '@/lib/features';
 import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -33,6 +34,10 @@ interface Conv {
   title?: string | null;
   avatar_url?: string | null;
   owner_id?: string | null;
+  buyer_name?: string | null;
+  seller_name?: string | null;
+  buyer_avatar_url?: string | null;
+  seller_avatar_url?: string | null;
 }
 
 interface Member {
@@ -72,6 +77,9 @@ export default function ChatRoom() {
   const [conv, setConv] = useState<Conv | null>(null);
   const [otherUser, setOtherUser] = useState<{ id: string; name: string; username: string | null } | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [headerLoading, setHeaderLoading] = useState(false);
+  const [headerError, setHeaderError] = useState<string | null>(null);
+  const [isSelfChat, setIsSelfChat] = useState(false);
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -95,12 +103,16 @@ export default function ChatRoom() {
 
   const loadMessages = useCallback(async () => {
     if (!id) return;
-    const { data } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('conversation_id', id)
-      .order('created_at', { ascending: true });
-    setMessages((data as Message[]) || []);
+    try {
+      const { data } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', id)
+        .order('created_at', { ascending: true });
+      setMessages((data as Message[]) || []);
+    } catch (e) {
+      console.error('[chat] messages failed to load', e);
+    }
   }, [id]);
 
   const loadConversation = useCallback(async () => {
@@ -113,21 +125,82 @@ export default function ChatRoom() {
     }
     const row = data as Conv;
     setConv(row);
+    setHeaderError(null);
 
     if ((row.kind || 'direct') === 'direct') {
+      setHeaderLoading(true);
       const otherId = row.buyer_id === user.id ? row.seller_id : row.buyer_id;
-      if (otherId) {
-        const { data: p } = await supabase.from('profiles').select('*').eq('id', otherId).maybeSingle();
-        if (p) {
+      const denormName = row.buyer_id === user.id ? row.seller_name : row.buyer_name;
+      const denormAvatar = row.buyer_id === user.id ? row.seller_avatar_url : row.buyer_avatar_url;
+      const fallback = {
+        id: otherId || '',
+        name: row.title || denormName || 'Deleted account',
+        username: null,
+      };
+
+      // A missing/deleted profile or a slow RLS query must never leave the
+      // header on a loading title forever. Use the conversation row after 2s.
+      const fallbackTimer = window.setTimeout(() => {
+        setOtherUser((prev) => prev ?? fallback);
+        setHeaderError((prev) => prev ?? 'Could not load profile');
+        setHeaderLoading(false);
+      }, 2000);
+
+      try {
+        if (!otherId) {
+          setOtherUser({ ...fallback, name: 'Deleted account' });
+          setAvatarUrl(null);
+          setHeaderLoading(false);
+        } else if (otherId === user.id) {
+          // A conversation whose two sides are the same account. There is no
+          // "other participant"; show my own name and a Saved messages subline.
+          setIsSelfChat(true);
           setOtherUser({
             id: otherId,
-            name: p.full_name || 'Shega user',
-            username: (p as { username?: string | null }).username ?? null,
+            name: profile?.full_name || 'Saved messages',
+            username: profile?.username ?? null,
           });
-          setAvatarUrl(await resolveAvatar(p.avatar_url));
+          setAvatarUrl(await resolveAvatar(profile?.avatar_url));
+          setHeaderLoading(false);
+        } else {
+          setIsSelfChat(false);
+          const { data: p, error: profileError } = await supabase
+            .from('profiles')
+            .select('id, full_name, username, avatar_url')
+            .eq('id', otherId)
+            .maybeSingle();
+
+          if (profileError) {
+            setOtherUser(fallback);
+            setHeaderError(profileError.message);
+            setAvatarUrl(await resolveAvatar(denormAvatar));
+          } else if (!p) {
+            // A removed profile is a neutral, deleted account: keep the row's
+            // name only for RLS/network errors, not for a genuinely missing user.
+            setOtherUser({ ...fallback, name: 'Deleted account', username: null });
+            setAvatarUrl(null);
+          } else {
+            setOtherUser({
+              id: otherId,
+              name: p.full_name || fallback.name,
+              username: (p as { username?: string | null }).username ?? null,
+            });
+            setAvatarUrl(await resolveAvatar(p.avatar_url || denormAvatar));
+          }
+          setHeaderLoading(false);
         }
+      } catch (e) {
+        // A thrown profile/avatar request must still end in a usable header.
+        console.error('[chat] header profile failed', e);
+        setOtherUser(fallback);
+        setHeaderError(e instanceof Error ? e.message : 'Could not load profile');
+        setHeaderLoading(false);
+      } finally {
+        window.clearTimeout(fallbackTimer);
       }
     } else {
+      setIsSelfChat(false);
+      setHeaderLoading(false);
       setAvatarUrl(await resolveAvatar(row.avatar_url));
       const { data: roster } = await supabase.rpc('get_conversation_members', { p_conversation: id });
       const rows = (roster as { members?: Member[] } | null)?.members;
@@ -135,7 +208,7 @@ export default function ChatRoom() {
     }
 
     await supabase.rpc('mark_conversation_read', { p_conversation: id });
-  }, [id, user, nav, push]);
+  }, [id, user, nav, push, profile?.full_name, profile?.username, profile?.avatar_url]);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -331,16 +404,23 @@ export default function ChatRoom() {
     );
   };
 
-  const title = isRoom ? conv?.title || 'Untitled chat' : otherUser?.name || 'Loading…';
+  const title = isRoom
+    ? conv?.title || 'Untitled chat'
+    : otherUser?.name || (headerLoading ? '' : 'Deleted account');
   const memberCount = members.length || 1;
-  // Hiding your own status also hides everyone else's from you.
-  const sharesPresence = profile?.show_online_status !== false;
-  const directStatus = usePresenceLabel(isRoom ? null : otherUser?.id ?? null, sharesPresence);
+  // Privacy is per-target: the other person's setting decides whether their
+  // status is visible. Your own setting never turns a normal offline timestamp
+  // into "last seen recently".
+  const directStatus = usePresenceLabel(isRoom || isSelfChat ? null : otherUser?.id ?? null, true);
   const subtitle = isRoom
     ? isChannel
       ? `${memberCount} ${memberCount === 1 ? 'subscriber' : 'subscribers'}`
       : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
-    : directStatus;
+    : isSelfChat
+      ? 'Saved messages'
+      : headerError
+        ? 'Could not load profile'
+        : directStatus || ' ';
   const otherVerified = !isRoom && isVerifiedUser(otherUser?.username);
 
   const filteredMembers = members.filter((m) => {
@@ -408,6 +488,12 @@ export default function ChatRoom() {
           >
             {avatarUrl ? (
               <Avatar src={avatarUrl} name={isRoom ? title : otherUser?.name} size={40} />
+            ) : headerLoading && !isRoom ? (
+              <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+            ) : !isRoom && otherUser?.name === 'Deleted account' ? (
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-faint">
+                <UserRound size={18} strokeWidth={1.8} />
+              </span>
             ) : isRoom ? (
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
                 {isChannel ? <MegaphoneIcon /> : <Users size={19} />}
@@ -418,9 +504,13 @@ export default function ChatRoom() {
 
             <span className="min-w-0 flex-1 py-0.5">
               <span className="flex items-center gap-1">
-                <span className="min-w-0 truncate text-[17px] font-semibold leading-tight tracking-tight text-fg">
-                  {title}
-                </span>
+                {headerLoading && !isRoom && !otherUser ? (
+                  <Skeleton className="h-4 w-28" />
+                ) : (
+                  <span className="min-w-0 truncate text-[17px] font-semibold leading-tight tracking-tight text-fg">
+                    {title}
+                  </span>
+                )}
                 {otherVerified && (
                   <BadgeCheck size={14} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                 )}
@@ -430,6 +520,15 @@ export default function ChatRoom() {
               </span>
             </span>
           </button>
+
+          {headerError && (
+            <button
+              onClick={() => void loadConversation()}
+              className="press h-8 shrink-0 rounded-full bg-surface2 px-2.5 text-[11px] font-semibold text-accent"
+            >
+              Retry
+            </button>
+          )}
 
           <button
             onClick={() => { setMenuOpen((v) => !v); setAttachOpen(false); setEmojiOpen(false); }}
@@ -527,16 +626,11 @@ export default function ChatRoom() {
                         }`}
                       >
                         {chatTime(msg.created_at)}
-                        {isMe &&
-                          (msg.is_read ? (
-                            <CheckCheck size={13.5} strokeWidth={2.6} className="text-onbrand" />
-                          ) : (
-                            <Check
-                              size={13.5}
-                              strokeWidth={2.6}
-                              className={msg.pending ? 'text-onbrand/40' : 'text-onbrand/70'}
-                            />
-                          ))}
+                        {isMe && (
+                          <MessageTicks
+                            state={msg.pending ? 'sent' : msg.is_read ? 'seen' : 'delivered'}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -622,7 +716,7 @@ export default function ChatRoom() {
                 onClick={() => { setOfferOpen(true); setAttachOpen(false); }}
               />
             )}
-            {!isRoom && conv?.seller_id === user?.id && (
+            {REVIEWS_ENABLED && !isRoom && conv?.seller_id === user?.id && (
               <MenuRow
                 icon={<Sparkles size={16} />}
                 label="Ask for a review"
@@ -836,6 +930,33 @@ const Composer = memo(function Composer({
     </div>
   );
 });
+
+function MessageTicks({ state }: { state: 'sent' | 'delivered' | 'seen' }) {
+  const seen = state === 'seen';
+  const color = seen ? 'text-onbrand' : 'text-onbrand/60';
+  return (
+    <span className={`inline-flex h-[11px] w-4 shrink-0 items-center ${color}`} aria-label={state}>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" aria-hidden>
+        <path
+          d="M1 6.3 4.3 9.5 10.3 1.6"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {state !== 'sent' && (
+          <path
+            d="M6.2 6.3 9.5 9.5 15.5 1.6"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      </svg>
+    </span>
+  );
+}
 
 function MegaphoneIcon() {
   return (

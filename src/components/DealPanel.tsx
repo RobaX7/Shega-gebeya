@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
@@ -22,6 +22,8 @@ export interface DealRow {
   product_id?: string | null;
   created_by?: string | null;
   expires_at?: string | null;
+  payer_id?: string | null;
+  payee_id?: string | null;
 }
 
 const ACTIVE = ['pending', 'paid', 'delivered', 'disputed'];
@@ -40,6 +42,17 @@ const LABEL: Record<string, string> = {
 };
 
 const STEPS = ['Offer', 'Paid', 'Delivered', 'Released'];
+
+/** Plain language for the money path; technical RPC text never reaches the card. */
+const plainDealError = (message: string) => {
+  if (/failed to fetch|network|load failed|timeout|offline/i.test(message)) {
+    return 'No connection. Check your network and try again.';
+  }
+  if (/already been paid/i.test(message)) return 'This offer has already been paid.';
+  if (/no longer pending|already answered/i.test(message)) return 'This offer was already answered.';
+  if (/expired/i.test(message)) return 'This offer expired. Ask for a new one.';
+  return message;
+};
 
 const stepIndex = (status: string) => {
   if (status === 'pending') return 0;
@@ -63,11 +76,13 @@ export default function DealPanel({
   conversationId, me, buyerId, sellerId, offerOpen, onOfferClose, onOpenOffer,
 }: Props) {
   const { push } = useToast();
-  const { refreshProfile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const nav = useNavigate();
   const [deals, setDeals] = useState<DealRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastErrorRef = useRef<string | null>(null);
+  const reloadTimer = useRef<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -75,6 +90,7 @@ export default function DealPanel({
   const [days, setDays] = useState('');
   const [productId, setProductId] = useState('');
   const [counterOf, setCounterOf] = useState<string | null>(null);
+  const [side, setSide] = useState<'selling' | 'buying'>(me === sellerId ? 'selling' : 'buying');
   const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
@@ -91,9 +107,14 @@ export default function DealPanel({
     // A failed read must never blank the card out: that looks like the deal
     // vanished right after paying. Keep what we have and show the reason.
     if (loadError) {
-      setError(loadError.message);
+      const message = plainDealError(loadError.message);
+      if (lastErrorRef.current !== message) {
+        lastErrorRef.current = message;
+        setError(message);
+      }
       return;
     }
+    lastErrorRef.current = null;
 
     const ts = (d: DealRow) => new Date(d.created_at || 0).getTime();
     const rows = ((data as DealRow[]) || [])
@@ -103,10 +124,17 @@ export default function DealPanel({
     setDeals(rows);
   }, [conversationId, buyerId, sellerId]);
 
+  const scheduleLoad = useCallback(() => {
+    if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(() => { void load(); }, 250);
+  }, [load]);
+
   useEffect(() => {
     load();
-    // Sweep expired offers when the thread opens (cheap, idempotent).
-    supabase.rpc('expire_deal_offers').then(() => load());
+    // Sweep expired offers once when the thread opens (cheap, idempotent).
+    supabase.rpc('expire_deal_offers').then(({ error: sweepError }) => {
+      if (!sweepError) scheduleLoad();
+    });
     supabase
       .from('products')
       .select('id, name')
@@ -119,11 +147,14 @@ export default function DealPanel({
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'deals', filter: `conversation_id=eq.${conversationId}` },
-        () => load()
+        scheduleLoad
       )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [conversationId, load]);
+    return () => {
+      supabase.removeChannel(channel);
+      if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
+    };
+  }, [conversationId, load, sellerId, scheduleLoad]);
 
   const call = async (fn: string, args: Record<string, unknown>, label: string) => {
     setBusy(label);
@@ -136,12 +167,16 @@ export default function DealPanel({
     // to read a failed payment as a successful one).
     const failure = rpcError?.message || res?.error;
     if (failure) {
-      setError(failure);
-      push(failure, 'error');
+      // One inline error only: a toast plus the card is the duplicate the old
+      // panel produced on every retry.
+      const message = plainDealError(failure);
+      setError(message);
+      lastErrorRef.current = message;
       await load();
       return false;
     }
 
+    lastErrorRef.current = null;
     if (res?.message) push(res.message, 'success');
     await refreshProfile();
     await load();
@@ -151,6 +186,7 @@ export default function DealPanel({
   const resetForm = () => {
     onOfferClose();
     setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
+    setSide(me === sellerId ? 'selling' : 'buying');
   };
 
   const submitOffer = async () => {
@@ -171,6 +207,7 @@ export default function DealPanel({
       p_delivery_days: days.trim() ? Number(days) : null,
       p_product_id: productId || null,
       p_supersedes: counterOf,
+      p_i_am_selling: side === 'selling',
     }, 'offer');
     if (ok) resetForm();
   };
@@ -208,6 +245,35 @@ export default function DealPanel({
               className="w-8 h-8 rounded-full bg-surface2 text-muted flex items-center justify-center active:scale-95 shrink-0"
             >
               <X size={15} />
+            </button>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Which side of this offer are you on?"
+            className="mb-2 grid grid-cols-2 gap-0.5 rounded-2xl bg-surface2 p-0.5"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={side === 'selling'}
+              onClick={() => setSide('selling')}
+              className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
+                side === 'selling' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+              }`}
+            >
+              I'm selling
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={side === 'buying'}
+              onClick={() => setSide('buying')}
+              className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
+                side === 'buying' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+              }`}
+            >
+              I'm buying
             </button>
           </div>
 
@@ -280,6 +346,14 @@ export default function DealPanel({
 
   const dealIsBuyer = deal.buyer_id === me;
   const dealIsSeller = deal.seller_id === me;
+  const payerId = deal.payer_id || deal.buyer_id;
+  const payeeId = deal.payee_id || deal.seller_id;
+  const creatorId = deal.created_by || deal.seller_id;
+  const isPayer = payerId === me;
+  const isPayee = payeeId === me;
+  const isCreator = creatorId === me;
+  const myBalance = Number(profile?.balance ?? 0);
+  const needsTopUp = isPayer && myBalance < Number(deal.amount);
   const disputed = deal.status === 'disputed';
   const value = Number(deal.amount);
   const step = stepIndex(deal.status);
@@ -354,14 +428,22 @@ export default function DealPanel({
             <CircleAlert size={14} className="shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
-              {/balance|insufficient|top up/i.test(error) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                {/balance|insufficient|top up|enough balance/i.test(error) && (
+                  <button
+                    onClick={() => nav('/wallet')}
+                    className="text-[11.5px] font-bold text-accent underline underline-offset-2"
+                  >
+                    Add funds to your wallet
+                  </button>
+                )}
                 <button
-                  onClick={() => nav('/wallet')}
-                  className="mt-1.5 text-[11.5px] font-bold text-accent underline underline-offset-2"
+                  onClick={() => { setError(null); lastErrorRef.current = null; void load(); }}
+                  className="text-[11.5px] font-bold text-muted underline underline-offset-2"
                 >
-                  Add funds to your wallet
+                  Retry
                 </button>
-              )}
+              </div>
             </div>
             <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 text-danger/80 p-0.5">
               <X size={13} />
@@ -370,28 +452,43 @@ export default function DealPanel({
         )}
 
         <div className="mt-3 space-y-2">
-          {deal.status === 'pending' && dealIsBuyer && (
+          {deal.status === 'pending' && !isCreator && isPayer && (
             <>
-              {deal.created_by !== me && (
+              <button
+                onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
+                disabled={!!busy}
+                className={primary}
+              >
+                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
+              </button>
+              {needsTopUp && (
                 <button
-                  onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
+                  onClick={() => nav('/wallet')}
                   disabled={!!busy}
-                  className={primary}
+                  className={secondary}
                 >
-                  {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
+                  <Wallet size={15} /> Top up wallet
                 </button>
               )}
-              <button
-                onClick={() => nav('/wallet')}
-                disabled={!!busy}
-                className={secondary}
-              >
-                <Wallet size={15} /> Top up wallet
-              </button>
             </>
           )}
 
-          {deal.status === 'pending' && deal.created_by !== me && (
+          {deal.status === 'pending' && !isCreator && isPayee && (
+            <>
+              <button
+                onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
+                disabled={!!busy}
+                className={primary}
+              >
+                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept
+              </button>
+              <p className="text-[10.5px] leading-relaxed text-muted text-center px-2">
+                The payer's funds will be held in escrow when you accept.
+              </p>
+            </>
+          )}
+
+          {deal.status === 'pending' && !isCreator && (
             <div className="flex gap-2">
               <button
                 onClick={() => startCounter(deal)}
@@ -410,14 +507,17 @@ export default function DealPanel({
             </div>
           )}
 
-          {deal.status === 'pending' && deal.created_by === me && (
-            <button
-              onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
-              disabled={!!busy}
-              className={secondary}
-            >
-              {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Withdraw offer
-            </button>
+          {deal.status === 'pending' && isCreator && (
+            <>
+              <p className="text-[11.5px] font-medium text-muted text-center py-1">Waiting for response</p>
+              <button
+                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
+                disabled={!!busy}
+                className={secondary}
+              >
+                {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Cancel offer
+              </button>
+            </>
           )}
 
           {deal.status === 'paid' && dealIsSeller && (

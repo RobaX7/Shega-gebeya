@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Heart, Share2,   Star, Loader2, MessageCircle, Link2, Zap,
-  Check, Copy, PackageCheck, ShieldCheck, ImageOff
+  ArrowLeft, Heart, Share2, Star, Loader2, MessageCircle, Link2, Zap,
+  Check, Copy, PackageCheck, ImageOff
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -19,6 +19,7 @@ import GlassButton from '@/components/ui/GlassButton';
 import Segmented from '@/components/ui/Segmented';
 import Skeleton from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
+import { REVIEWS_ENABLED } from '@/lib/features';
 
 type Tab = 'overview' | 'specs' | 'reviews';
 
@@ -43,7 +44,6 @@ export default function ProductDetails() {
   const [tab, setTab] = useState<Tab>('overview');
   const [gallery, setGallery] = useState(0);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
-  const [imageAspects, setImageAspects] = useState<Record<string, number>>({});
   const tabsRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -73,6 +73,12 @@ export default function ProductDetails() {
       }
 
       setLoading(false);
+
+      if (!REVIEWS_ENABLED) {
+        setReviews([]);
+        setReviewLoading(false);
+        return;
+      }
 
       setReviewLoading(true);
       const { data: revData } = await supabase
@@ -309,27 +315,18 @@ export default function ProductDetails() {
                 onScroll={onGalleryScroll}
                 className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar"
               >
-                {images.map((src, i) => {
-                  const ratio = imageAspects[src];
-                  const fit = ratio && (ratio < 0.9 || ratio > 1.1) ? 'object-contain' : 'object-cover';
-                  return (
-                    <div key={src} className="h-full w-full shrink-0 snap-center snap-always">
-                      <img
-                        src={src}
-                        alt={i === 0 ? product.name : `${product.name} — photo ${i + 1}`}
-                        loading={i === 0 ? 'eager' : 'lazy'}
-                        decoding="async"
-                        draggable={false}
-                        onLoad={(e) => {
-                          const img = e.currentTarget;
-                          if (!img.naturalWidth || !img.naturalHeight) return;
-                          setImageAspects((prev) => prev[src] ? prev : { ...prev, [src]: img.naturalWidth / img.naturalHeight });
-                        }}
-                        className={`h-full w-full ${fit}`}
-                      />
-                    </div>
-                  );
-                })}
+                {images.map((src, i) => (
+                  <div key={src} className="h-full w-full shrink-0 snap-center snap-always">
+                    <img
+                      src={src}
+                      alt={i === 0 ? product.name : `${product.name} — photo ${i + 1}`}
+                      loading={i === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      draggable={false}
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="grid h-full w-full place-items-center text-faint">
@@ -356,7 +353,7 @@ export default function ProductDetails() {
         <div className="mt-4 px-5">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
-            {reviews.length > 0 ? (
+            {REVIEWS_ENABLED && (reviews.length > 0 ? (
               <div className="flex shrink-0 items-center gap-1">
                 <Star size={12} className="fill-warn text-warn" />
                 <span className="tnum text-[12.5px] font-semibold text-fg">{avgRating.toFixed(1)}</span>
@@ -364,7 +361,7 @@ export default function ProductDetails() {
               </div>
             ) : (
               <span className="text-[11.5px] text-faint">No reviews yet</span>
-            )}
+            ))}
           </div>
 
           <h1 className="mt-1 line-clamp-2 break-words text-[22px] font-semibold leading-[1.2] tracking-tight text-fg">
@@ -461,7 +458,7 @@ export default function ProductDetails() {
                 items={[
                   { key: 'overview', label: 'Overview' },
                   { key: 'specs', label: 'Specs' },
-                  { key: 'reviews', label: 'Reviews', count: reviews.length || undefined }
+                  ...(REVIEWS_ENABLED ? [{ key: 'reviews', label: 'Reviews', count: reviews.length || undefined }] : [])
                 ]}
                 value={tab}
                 onChange={(v) => setTab(v as Tab)}
@@ -476,18 +473,6 @@ export default function ProductDetails() {
                 <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-muted">
                   {product.description || 'No description provided.'}
                 </p>
-              </section>
-
-              <section className="rounded-[20px] bg-surface p-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/10 text-accent">
-                    <ShieldCheck size={15} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold text-fg">Escrow protected</p>
-                    <p className="text-[12px] text-muted">Money is held until you confirm delivery.</p>
-                  </div>
-                </div>
               </section>
             </div>
           )}
@@ -504,7 +489,7 @@ export default function ProductDetails() {
             </section>
           )}
 
-          {tab === 'reviews' && (
+          {REVIEWS_ENABLED && tab === 'reviews' && (
             <section className="mt-3 rounded-[20px] bg-surface p-4">
               {reviewLoading ? (
                 <div className="space-y-3">

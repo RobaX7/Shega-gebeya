@@ -30,10 +30,13 @@ export async function resolveMediaUrl(key?: string | null): Promise<string | nul
     try {
       const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
       const url = !error && typeof data?.downloadUrl === 'string' ? (data.downloadUrl as string) : null;
-      urlCache.set(key, url);
+      // Only successful resolutions are cacheable. A failed sign must retry on
+      // the next mount instead of leaving the card blank for the session.
+      if (url) urlCache.set(key, url);
+      else urlCache.delete(key);
       return url;
     } catch {
-      urlCache.set(key, null);
+      urlCache.delete(key);
       return null;
     }
   })();

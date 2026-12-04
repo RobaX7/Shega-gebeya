@@ -68,6 +68,13 @@ Deno.serve(async (req) => {
     const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID')!;
     const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY')!;
     const bucketName = Deno.env.get('R2_BUCKET_NAME')!;
+    const publicBase = (Deno.env.get('R2_PUBLIC_BASE_URL') ?? Deno.env.get('R2_PUBLIC_URL') ?? '')
+      .trim()
+      .replace(/\/+$/, '');
+    const publicUrlFor = (key: string) =>
+      publicBase
+        ? `${publicBase}/${key.split('/').map((part) => encodeURIComponent(part)).join('/')}`
+        : null;
 
     const r2 = new AwsClient({
       accessKeyId,
@@ -105,7 +112,13 @@ Deno.serve(async (req) => {
         return json({ error: `storage ${put.status}${detail ? `: ${detail.slice(0, 200)}` : ''}` }, 502);
       }
 
-      // A short-lived GET so the caller can show the new picture immediately.
+      const publicUrl = publicUrlFor(fileKey);
+
+      // Prefer the permanent public URL. A signed storage-endpoint GET is only
+      // for projects that have not configured R2_PUBLIC_BASE_URL yet; it must
+      // never be persisted as an avatar URL.
+      if (publicUrl) return json({ fileKey, publicUrl, downloadUrl: publicUrl }, 200);
+
       const getUrl = new URL(endpoint);
       getUrl.searchParams.set('X-Amz-Expires', '900');
       const signedGet = await r2.sign(new Request(getUrl, { method: 'GET' }), {

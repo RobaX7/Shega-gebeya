@@ -1392,3 +1392,96 @@ focus retention) rather than with a real on-screen keyboard in this environment.
   real-photo checks after deploying.
 * Official payment logos are committed at `public/payment/telebirr.png` and
   `public/payment/cbe.png` from the supplied attachments; no logo placeholders remain.
+
+## Current pass — issues A–I (2026-12-04)
+
+### What changed
+
+* **A. Product images fill their card.** `src/components/ui/ProductImage.tsx` is the one
+  shared component: `object-fit: cover`, `object-position: center`, no contain/backdrop/
+  letterbox padding, and a failed load falls back to a neutral tile instead of a shrunken
+  image. `ProductDetails` hero is square (`min(100vw−40px, 360px)`, 24px radius) with a
+  scroll-snap gallery and dots; every gallery image is `object-cover object-center`.
+  `Checkout`, `Orders` and `SellerDashboard` thumbnails moved from contain to cover.
+* **B. Reviews hidden, still enforceable.** `src/lib/features.ts` exports
+  `REVIEWS_ENABLED = false`. The product reviews section/tab/rating, the no-reviews state,
+  the Profile review statistic, and the review actions in `MyProducts`, `Orders`,
+  `DealsInbox` and `ChatRoom` are gated behind the flag. The migration adds a
+  `reviews_enabled` feature flag plus a `BEFORE INSERT` trigger that raises when the flag is
+  off, so the server rejects new review writes. Existing review tables and rows are
+  untouched.
+* **C. Product escrow removed.** The escrow card and escrow wording are gone from the
+  product detail page; price, delivery and Buy are unchanged. Escrow wording that belongs
+  to the wallet, deal panel, admin disputes and the home trust strip was left as is.
+* **D. Avatar upload reliability.** Uploads now write a unique key
+  (`avatar-<hash>-<timestamp>`), the R2 upload/download functions are used only for public
+  URLs (`R2_PUBLIC_BASE_URL` / `R2_PUBLIC_URL`), the returned URL is preloaded with
+  `Image()` (`verifyImageUrl()`) before the profile row is written, and the avatar is
+  applied immediately after a successful check. `resolveAvatar()` and `resolveMediaUrl()`
+  no longer cache null or failed resolutions, so a transient failure no longer sticks for
+  the session.
+* **E. Exact last-seen times.** `src/lib/presence.ts` formats exactly: “just now” under a
+  minute, “today at 8:04 AM”, “yesterday at 8:04 AM”, “Nov 29 at 8:04 AM”, and adds the
+  year for older dates. No “last seen recently”. Sign-out calls `leavePresence()`, and
+  `get_user_presence()` treats a *missing* privacy row as visible (a null value no longer
+  means hidden), while `show_online_status = false` still hides the timestamp.
+* **F. Chat header never sticks.** Self-chat shows your own name with “Saved messages”;
+  a missing profile shows “Deleted account” with a neutral `UserRound` avatar instead of a
+  placeholder name; an RLS/network failure falls back to the denormalized
+  `conversation.peer_name`/`peer_avatar` row with a skeleton and an explicit Retry; a 2s
+  timeout guarantees the header resolves instead of spinning.
+* **G. Atomic custom offers, payer/payee model.** The migration adds `payer_id`/`payee_id`
+  (backfilled from `buyer_id`/`seller_id`), a single atomic `accept_deal()` that funds the
+  escrow, writes the ledger row and flips the status in one transaction with an
+  idempotency guard, and an 8-argument `create_deal_offer(..., p_i_am_selling)` that
+  derives payer/payee on the server: “I’m selling” makes the other person the payer,
+  “I’m buying” makes the creator the payer. `DealPanel` has the segmented control, shows
+  only the role-appropriate buttons (creator: “Waiting for response”/Cancel; payee:
+  Accept; payer: “Accept & pay” with a top-up path when the balance is short), never
+  writes wallet balances from the client, debounces realtime refreshes to 250ms, and
+  renders exactly one inline error per failure with plain wording. Offer statuses and the
+  existing release/refund/dispute functions are unchanged.
+* **H. Equal seen checkmarks.** One `MessageTicks` SVG component draws the same 16×11
+  double check for sent/delivered/seen; only the colour changes, so the three states are
+  geometrically identical.
+* Removed the temporary Supabase URL/key debug logging from `src/lib/supabase.ts`.
+
+### Verification in this pass
+
+* `./node_modules/.bin/tsc --noEmit` and `./node_modules/.bin/vite build`: passed (only
+  the existing chunk-size warning).
+* Local PGlite run of `20261204000000_offers_payer_payee_reviews.sql` plus the earlier
+  escrow migrations, with two funded users:
+  * Seller-created offer accepted by the buyer: buyer 100 → 90, seller stayed 1000,
+    one `escrow` row and one ledger row, one order.
+  * Buyer-created offer accepted by the seller: creator (buyer) 90 → 70, seller
+    unchanged, second escrow/ledger/order set.
+  * Double tap on Accept: second call returned `already_paid` with every balance
+    unchanged (no double debit).
+  * Payer with 5 ETB against a 100 ETB offer: offer stayed `pending`, balances unchanged.
+  * Expired offer: became `expired`, balances unchanged.
+  * Review insert with the flag off: rejected by the trigger; the pre-existing review row
+    survived.
+  * Presence: a user with a null privacy value was visible with its exact timestamp; a
+    user with `show_online_status = false` was hidden.
+* Browser QA with the demo account: the product hero measured 303×303 at 360px and
+  358×358 at 430px with `object-fit: cover` / `object-position: center` from a 1600×600
+  source, and Home cards were square and covered; no “Reviews” or escrow text on the
+  product detail page; the self-chat header showed the own name plus “Saved messages”; a
+  missing profile showed “Deleted account”; a forced RLS failure fell back to the
+  denormalized name with Retry; a 10-minute-old presence row rendered
+  “last seen today at 8:04 AM”; offer buttons matched the payer/payee/creator roles and
+  the short-balance path showed the top-up action; a failed accept rendered exactly one
+  error; the sent, delivered and seen ticks all measured 16×11 with identical paths.
+
+### Limitations / deployment
+
+* There are still no live Supabase or R2 credentials in this checkout, so the migration
+  was exercised in PGlite and the two-account presence and real-photo avatar flows were
+  emulated with mock rows and mock network responses. Apply
+  `supabase/migrations/20261204000000_offers_payer_payee_reviews.sql` to the live
+  database and redeploy the `r2-upload` / `r2-download` functions with
+  `R2_PUBLIC_BASE_URL` set, then repeat the two-account offer accept, presence and avatar
+  upload checks against the live project.
+* Temporary QA artifacts (mock auth, mock presence rows, a public `qa-wide.svg`, QA
+  scripts and screenshots) were removed or reverted; no test-only code is committed.

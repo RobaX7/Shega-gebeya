@@ -5,6 +5,7 @@ import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { preloadAvatar } from '@/components/ui/Avatar';
 import { resolveMediaUrl } from '@/lib/media';
+import { leavePresence } from '@/lib/presence';
 import type { Profile } from '@/lib/types';
 
 const DISABLE_AUTH = (import.meta as any).env?.VITE_DISABLE_AUTH === 'true';
@@ -207,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Stamp the final last_seen while the session token still exists.
+    await leavePresence();
     if (channelRef.current) {
       try { supabase.removeChannel(channelRef.current); } catch {}
       channelRef.current = null;

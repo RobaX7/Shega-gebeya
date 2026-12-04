@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr, cn } from '@/lib/utils';
 import { categoryIcon } from '@/lib/categoryIcons';
+import { REVIEWS_ENABLED } from '@/lib/features';
 
 /**
  * Library: every purchase is one white card with a hairline border, a 56px
@@ -254,9 +255,11 @@ export default function MyProducts() {
                       <button onClick={() => nav(`/orders/${r.order_id}`)} className="press text-[12px] font-semibold text-accent">
                         Order
                       </button>
-                      <button onClick={() => setReviewItem(r)} className="press text-[12px] font-semibold text-accent">
-                        Rate
-                      </button>
+                      {REVIEWS_ENABLED && (
+                        <button onClick={() => setReviewItem(r)} className="press text-[12px] font-semibold text-accent">
+                          Rate
+                        </button>
+                      )}
                       <button onClick={() => support(r)} className="press text-[12px] font-semibold text-accent">
                         Support
                       </button>
@@ -270,7 +273,7 @@ export default function MyProducts() {
       </div>
 
       {/* Rating Modal */}
-      {reviewItem && (
+      {REVIEWS_ENABLED && reviewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-[24px] p-6 w-full max-w-sm shadow-2xl text-center">
             <h3 className="text-lg font-semibold text-fg mb-1">Rate this product</h3>

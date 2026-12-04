@@ -3,6 +3,8 @@ import { blobHash, buildSquareImages, decodeImage, validateImageFile } from '@/l
 
 export interface UploadedObject {
   fileKey: string;
+  /** Permanent public URL when the bucket has a public domain configured. */
+  publicUrl: string | null;
   /** Short-lived URL for the object, when the server could sign one. */
   downloadUrl: string | null;
 }
@@ -78,6 +80,7 @@ export async function uploadBlobToR2(
   if (typeof data?.fileKey === 'string' && data.fileKey) {
     return {
       fileKey: data.fileKey as string,
+      publicUrl: typeof data?.publicUrl === 'string' ? (data.publicUrl as string) : null,
       downloadUrl: typeof data?.downloadUrl === 'string' ? (data.downloadUrl as string) : null,
     };
   }
@@ -94,7 +97,7 @@ export async function uploadBlobToR2(
         console.error('[upload] direct R2 PUT failed', res.status, res.statusText);
         throw new Error('The upload did not finish. Try again.');
       }
-      return { fileKey: data.fileKey as string, downloadUrl: null };
+      return { fileKey: data.fileKey as string, publicUrl: null, downloadUrl: null };
     } catch (e) {
       console.error('[upload] direct R2 PUT threw', e);
       throw new Error(humanUploadError(e));

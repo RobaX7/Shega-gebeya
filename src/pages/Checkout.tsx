@@ -245,7 +245,7 @@ export default function Checkout() {
                 <div className="flex items-center gap-3">
                   <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile">
                     {l.product?.thumbnail && (
-                      <img src={l.product.thumbnail} alt="" className="h-full w-full object-contain p-1" />
+                      <img src={l.product.thumbnail} alt="" className="h-full w-full object-cover object-center" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">

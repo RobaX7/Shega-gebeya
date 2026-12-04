@@ -123,7 +123,7 @@ export default function Orders() {
                 >
                   <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile">
                     {productImage ? (
-                      <img src={productImage} alt="" loading="lazy" className="h-full w-full object-contain p-1" />
+                      <img src={productImage} alt="" loading="lazy" className="h-full w-full object-cover object-center" />
                     ) : (
                       <Receipt size={20} className="text-faint" />
                     )}

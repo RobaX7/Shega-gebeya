@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { supabase } from '@/lib/supabase';
 
+
 /**
  * Real presence.
  *
@@ -165,20 +166,16 @@ export async function leavePresence() {
 }
 
 // ---------- last-seen formatting ----------
+// Same 12-hour device-local clock as `chatTime()`.
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function formatLastSeen(iso?: string | null, now: Date = new Date()): string {
-  // null is the only value that means the person has never been seen since
-  // presence launched. A malformed timestamp is a read failure, not that.
   if (!iso) return 'last seen a long time ago';
   const seen = new Date(iso);
-  if (Number.isNaN(seen.getTime())) return 'last seen recently';
+  if (Number.isNaN(seen.getTime())) return 'last seen a long time ago';
 
   const diff = now.getTime() - seen.getTime();
   if (diff < 60_000) return 'last seen just now';
-
-  const minutes = Math.floor(diff / 60_000);
-  if (minutes < 60) return `last seen ${minutes} minute${minutes === 1 ? '' : 's'} ago`;
 
   if (seen.toDateString() === now.toDateString()) return `last seen today at ${clock(seen)}`;
 
@@ -186,7 +183,11 @@ export function formatLastSeen(iso?: string | null, now: Date = new Date()): str
   yesterday.setDate(now.getDate() - 1);
   if (seen.toDateString() === yesterday.toDateString()) return `last seen yesterday at ${clock(seen)}`;
 
-  return `last seen ${seen.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+  if (seen.getFullYear() === now.getFullYear()) {
+    return `last seen ${seen.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(seen)}`;
+  }
+
+  return `last seen ${seen.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} at ${clock(seen)}`;
 }
 
 /**
@@ -244,10 +245,11 @@ export function usePresenceLabel(otherId: string | null | undefined, enabled: bo
     };
   }, [otherId, enabled]);
 
+  // "recently" is reserved for a privacy choice, never for loading or a
+  // normal offline timestamp. `shared` comes from the OTHER person's row.
   if (!enabled || !shared) return 'last seen recently';
   if (otherId && online.has(otherId)) return 'online';
   if (lastSeen && Date.now() - new Date(lastSeen).getTime() < ONLINE_WINDOW_MS) return 'online';
-  // Until the first successful read, do not claim the person was never seen.
-  if (!loaded) return 'last seen recently';
+  if (!loaded) return '';
   return formatLastSeen(lastSeen);
 }
