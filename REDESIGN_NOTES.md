@@ -1762,3 +1762,105 @@ Escrow release, refund and dispute behaviour are untouched.
   the send sheet reuses the existing modal shell, so its size behaviour should match.
 * Until `20261204020000` is applied the send modal will correctly refuse with
   "Transfers are temporarily unavailable. No money was sent." rather than fake success.
+
+---
+
+## Pass 4 — the picture that never loaded, and an offer where one person bought from themselves
+
+### 1. "Still no pfp" — the profile behind a direct chat never asked for the picture
+
+Root cause, and it was not the avatar pipeline:
+
+* `get_chat_details()` returned the person's picture in `other.avatar_url`, but
+  `ChatDetails.tsx` (the screen titled **Profile** that opens from a chat) drew
+  `details.avatar_url` — the *conversation's* photo. Every direct conversation has
+  `avatar_url = null` (only groups and channels have a room photo), so this screen
+  could not show a picture for anybody, even though the shared profile cache had the
+  correct URL. The previous pass fixed the chat header and `/u/:id`; this one screen
+  still read the wrong field.
+* The same payload had no `is_verified`, so a verified account could not show a badge
+  anywhere on this screen.
+
+Fix:
+
+* `get_chat_details()` now returns `other.is_verified` and `members[].is_verified`, and
+  its top-level `avatar_url` for a direct chat resolves to the person's photo (an older
+  deployment still returns the correct picture too).
+* `ChatDetails.tsx` resolves `other.avatar_url` first, keeps `fallbackSrc` (thumbnail →
+  original) and clears both when the peer changes. `UserProfile.tsx` gained the same
+  badge, next to the name.
+* Verification is one server rule, `profile_is_verified(profiles)`:
+  `profiles.verified_at` when that column exists, otherwise the two official usernames.
+  Both `get_public_profiles` and `get_chat_details` use it, so the badge cannot disagree
+  between screens. The client still falls back to `isVerifiedUser(username)` for a
+  deployment whose payload predates the flag.
+* Bio was already rendered on both profile screens from the same payload; it is now
+  covered by the harness so it cannot silently disappear again.
+
+### 2. Custom offer — "I'm selling" made the seller the buyer and the payer
+
+Root cause:
+
+* `create_deal_offer()` wrote the chosen side to `payer_id`/`payee_id` but still copied
+  `buyer_id`/`seller_id` from **the conversation**. Those columns only mean "who opened
+  the DM", not "who is buying". A person who chose *I'm selling* could therefore be
+  `buyer_id` on their own offer.
+* The deal card read `buyer_id`/`seller_id` for its buttons and `payer_id`/`payee_id`
+  for its money labels. With the two disagreeing, one person was shown as seller and
+  buyer at once: they got the product, got the money, and were the only one offered
+  **Release funds** — the "who releases the fund" confusion. Nobody else could release.
+* The linked-product dropdown always listed the conversation's seller products, which
+  is the wrong catalogue when the person is buying.
+
+Fix:
+
+* The side picked in the composer is now the only source of truth. `buyer_id` = the
+  payer, `seller_id` = the payee, for every new offer. A linked product must belong to
+  that offer's seller, and the dropdown now lists the seller's products for the chosen
+  side (and resets when the side changes).
+* Normalisation for existing rows: **pending** offers (no money moved) are re-pointed to
+  their payer/payee; **funded** rows keep the `buyer_id → seller_id` pair their escrow
+  money actually moved against and their payer/payee labels follow that pair. Release,
+  refund and dispute behaviour is unchanged — the same server functions authorise and
+  settle the same pair as before.
+* `DealPanel` uses the shared `offerView()` for delivery and release: **the seller
+  (payee) marks delivered, the buyer (payer) releases**, whichever side created the
+  offer. The card now says so in words ("You deliver — X releases the money from
+  escrow once they confirm" / "Only you can release. X receives the money"), and the
+  composer explains the chosen side under the toggle.
+* The offer list no longer filters on one fixed buyer/seller orientation, so an offer
+  created from the seller side stays visible.
+
+### 3. Verification (real rows)
+
+`node .verify/offer_sides.mjs` applies the real migration file in PGlite. **All 22
+checks pass**, including:
+
+| Check | Result |
+| --- | --- |
+| Legacy pending offer (buyer/seller = conversation) | re-pointed to payer Bob / payee Alice |
+| Legacy funded offer | keeps the pair the money moved against; labels follow it |
+| Alice chooses "I'm selling" | Alice = seller **and** payee; Bob = buyer **and** payer |
+| Same person selling and buying | impossible: seller ≠ payer ≠ buyer |
+| Bob chooses "I'm selling" | Bob seller/payee, Alice buyer/payer |
+| Alice chooses "I'm buying" | Alice buyer/payer, Bob seller/payee |
+| Product link | seller's own product accepted, the other person's refused |
+| Direct-chat profile | returns the other person's `avatar_url`, bio, `is_verified: false` |
+| Official account | `is_verified: true` with the picture still present |
+
+Also re-ran `node .verify/transfer.mjs` (30/30, no regression), `tsc --noEmit` (0) and
+`vite build` (0).
+
+### 4. Limits / what still has to happen on the live project
+
+* No Supabase or R2 credentials in this checkout, so the new migration
+  `20261204030000_offer_sides_and_verified_profile.sql` is **not applied** to the hosted
+  database. Apply it after `20261204020000`; pending offers and the direct-chat profile
+  payload only change once it runs. Until then the screen still reads the old payload
+  (picture only from the conversation's null photo on that screen) and the offer bug
+  persists on the live project.
+* The badge is a server flag: an account is verified when `profiles.verified_at` is set,
+  or when its username is one of the official two. There is no admin UI for
+  `verified_at` in this change.
+* Not verified visually: no browser pass this turn. The profile header, badge and offer
+  composer were checked by type-check and build, not by pixels.

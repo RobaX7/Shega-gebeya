@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   BellOff, Camera, Check, Copy, Flag, Loader2, LogOut, MessageCircle, Search,
   ShieldOff, Tag, UserPlus, X, AtSign, ChevronRight, AlertCircle, MoreHorizontal,
+  BadgeCheck,
 } from 'lucide-react';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
@@ -12,7 +13,8 @@ import ImageCropper from '@/components/ui/ImageCropper';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { resolveAvatar } from '@/lib/chat';
+import { isVerifiedUser, resolveAvatar } from '@/lib/chat';
+import { resolveAvatarSources } from '@/lib/profile';
 import { formatMemberId } from '@/lib/utils';
 import { hapticSuccess, hapticTap } from '@/lib/haptics';
 import { uploadBlobToR2 } from '@/lib/imageUpload';
@@ -24,6 +26,7 @@ interface Member {
   username: string | null;
   member_id: string | null;
   avatar_url: string | null;
+  is_verified?: boolean;
   role: string;
 }
 
@@ -48,6 +51,7 @@ interface Details {
     member_id: string | null;
     bio: string | null;
     avatar_url: string | null;
+    is_verified?: boolean;
   } | null;
 }
 
@@ -70,6 +74,7 @@ export default function ChatDetails() {
 
   const [details, setDetails] = useState<Details | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
   const [memberAvatars, setMemberAvatars] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +108,14 @@ export default function ChatDetails() {
     setDetails(res);
     setName(res.title || '');
     setDescription(res.description || '');
-    setAvatar(await resolveAvatar(res.avatar_url));
+    // A direct chat has no room photo: the profile photo is the person's own
+    // picture. `avatar_url` already carries it, but read `other` first so an
+    // older deployment returns the right photo too.
+    const photo =
+      res.kind === 'direct' ? res.other?.avatar_url ?? res.avatar_url : res.avatar_url;
+    const sources = await resolveAvatarSources(photo);
+    setAvatar(sources.src);
+    setAvatarFallback(sources.fallbackSrc);
     setLoading(false);
 
     const urls: Record<string, string> = {};
@@ -304,6 +316,8 @@ export default function ChatDetails() {
   const isChannel = details.kind === 'channel';
   const roomName = details.other?.full_name || details.title || (isChannel ? 'Channel' : 'Group');
   const other = details.other;
+  const otherVerified =
+    isDirect && (other?.is_verified ?? isVerifiedUser(other?.username));
   // A private profile photo belongs to that person: here it is view-only.
   const canChangePhoto = !isDirect && details.can_manage;
 
@@ -322,7 +336,7 @@ export default function ChatDetails() {
             className="press relative rounded-full"
             aria-label={canChangePhoto ? 'Change photo' : 'View photo'}
           >
-            <Avatar src={avatar} name={roomName} size={96} ring />
+            <Avatar src={avatar} fallbackSrc={avatarFallback} name={roomName} size={96} ring />
             {canChangePhoto && (
               <span className="absolute -bottom-0.5 -right-0.5 grid h-8 w-8 place-items-center rounded-full bg-solid text-onbrand ring-[3px] ring-canvas">
                 {busy === 'photo' ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} strokeWidth={2.2} />}
@@ -344,7 +358,12 @@ export default function ChatDetails() {
             }}
           />
 
-          <h1 className="mt-3 max-w-full truncate text-[22px] font-semibold tracking-tight text-fg">{roomName}</h1>
+          <h1 className="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[22px] font-semibold tracking-tight text-fg">
+            <span className="truncate">{roomName}</span>
+            {otherVerified && (
+              <BadgeCheck size={18} className="shrink-0 text-accent" aria-label="Verified account" />
+            )}
+          </h1>
 
           {isDirect && other?.username && (
             <p className="mt-0.5 text-[13.5px] text-muted">@{other.username}</p>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   MessageCircle, Tag, BellOff, ShieldOff, Flag, Copy, Check, CheckCircle2,
-  Loader2, X, AlertCircle
+  Loader2, X, AlertCircle, BadgeCheck
 } from 'lucide-react';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { resolveAvatarSources, useProfile } from '@/lib/profile';
+import { isVerifiedUser } from '@/lib/chat';
 import { formatMemberId } from '@/lib/utils';
 import { hapticSuccess, hapticTap } from '@/lib/haptics';
 
@@ -193,6 +194,9 @@ export default function UserProfile() {
   }
 
   const name = person.full_name || 'Shega user';
+  // Server flag first; the official usernames still verify on deployments
+  // whose payload predates the column.
+  const verified = person.is_verified ?? isVerifiedUser(person.username);
 
   return (
     <Screen>
@@ -207,7 +211,12 @@ export default function UserProfile() {
           >
             <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={96} ring />
           </button>
-          <h1 className="mt-3 max-w-full truncate text-[22px] font-semibold tracking-tight text-fg">{name}</h1>
+          <h1 className="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[22px] font-semibold tracking-tight text-fg">
+            <span className="truncate">{name}</span>
+            {verified && (
+              <BadgeCheck size={18} className="shrink-0 text-accent" aria-label="Verified account" />
+            )}
+          </h1>
           {person.username && (
             <p className="mt-0.5 truncate text-[13.5px] text-muted">@{person.username}</p>
           )}

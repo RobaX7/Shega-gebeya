@@ -100,7 +100,7 @@ export default function DealPanel({
   const [productId, setProductId] = useState('');
   const [counterOf, setCounterOf] = useState<string | null>(null);
   const [side, setSide] = useState<'selling' | 'buying'>(me === sellerId ? 'selling' : 'buying');
-  const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
+  const [products, setProducts] = useState<Array<{ id: string; name: string; seller_id: string }>>([]);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -126,8 +126,14 @@ export default function DealPanel({
     lastErrorRef.current = null;
 
     const ts = (d: DealRow) => new Date(d.created_at || 0).getTime();
+    // Both people are participants: an offer this person created as the seller
+    // has them as seller_id, and one they created as the buyer has them as
+    // buyer_id. Filtering on one fixed orientation hid half the offers.
     const rows = ((data as DealRow[]) || [])
-      .filter((d) => d.buyer_id === buyerId && d.seller_id === sellerId)
+      .filter((d) =>
+        (d.buyer_id === buyerId || d.buyer_id === sellerId) &&
+        (d.seller_id === buyerId || d.seller_id === sellerId)
+      )
       .sort((a, b) => ts(b) - ts(a));
 
     setDeals(rows);
@@ -146,11 +152,13 @@ export default function DealPanel({
     });
     supabase
       .from('products')
-      .select('id, name')
-      .eq('seller_id', sellerId)
+      .select('id, name, seller_id')
+      .in('seller_id', [buyerId, sellerId])
       .eq('is_active', true)
       .limit(40)
-      .then(({ data }) => setProducts((data as Array<{ id: string; name: string }>) ?? []));
+      .then(({ data }) =>
+        setProducts((data as Array<{ id: string; name: string; seller_id: string }>) ?? [])
+      );
     const channel = supabase
       .channel(`deals-${conversationId}`)
       .on(
@@ -234,6 +242,12 @@ export default function DealPanel({
     if (ok) resetForm();
   };
 
+  // Only the seller's products can be linked to this offer. The seller is the
+  // person the chosen side makes the payee — never the conversation column.
+  const otherId = me === buyerId ? sellerId : buyerId;
+  const sellerForSide = side === 'selling' ? me : otherId;
+  const sideProducts = products.filter((p) => p.seller_id === sellerForSide);
+
   const startCounter = (deal: DealRow) => {
     setCounterOf(deal.id);
     setTitle(deal.title || '');
@@ -279,7 +293,7 @@ export default function DealPanel({
               type="button"
               role="radio"
               aria-checked={side === 'selling'}
-              onClick={() => setSide('selling')}
+              onClick={() => { setSide('selling'); setProductId(''); }}
               className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
                 side === 'selling' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
               }`}
@@ -290,7 +304,7 @@ export default function DealPanel({
               type="button"
               role="radio"
               aria-checked={side === 'buying'}
-              onClick={() => setSide('buying')}
+              onClick={() => { setSide('buying'); setProductId(''); }}
               className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
                 side === 'buying' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
               }`}
@@ -298,6 +312,11 @@ export default function DealPanel({
               I'm buying
             </button>
           </div>
+          <p className="mb-2.5 px-1 text-[10.5px] leading-relaxed text-muted">
+            {side === 'selling'
+              ? `You deliver — ${peerName || 'the buyer'} pays and the money is held in escrow until they confirm.`
+              : `You pay — ${peerName || 'the seller'} delivers and the money is held in escrow until you confirm.`}
+          </p>
 
           <input
             value={title}
@@ -334,7 +353,7 @@ export default function DealPanel({
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">days</span>
             </div>
           </div>
-          {products.length > 0 && (
+          {sideProducts.length > 0 && (
             <select
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
@@ -342,7 +361,7 @@ export default function DealPanel({
               aria-label="Link a product (optional)"
             >
               <option value="">No linked product (optional)</option>
-              {products.map((p) => (
+              {sideProducts.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
@@ -366,8 +385,6 @@ export default function DealPanel({
   const deal = deals.find((d) => ACTIVE.includes(d.status));
   if (!deal) return null;
 
-  const dealIsBuyer = deal.buyer_id === me;
-  const dealIsSeller = deal.seller_id === me;
   const myBalance = Number(profile?.balance ?? 0);
   // Roles and buttons come from ONE function fed only by the offer row and my
   // id — never from who started the DM and never from "buyer"/"seller".
@@ -543,7 +560,10 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'paid' && dealIsSeller && (
+          {/* Deliver is the seller's (payee's) job, release is the buyer's
+              (payer's). Both come from the offer's own roles, never from who
+              happened to start the conversation. */}
+          {deal.status === 'paid' && isPayee && (
             <button
               onClick={() => call('mark_deal_delivered', { p_deal: deal.id }, 'deliver')}
               disabled={!!busy}
@@ -553,7 +573,13 @@ export default function DealPanel({
             </button>
           )}
 
-          {deal.status === 'paid' && dealIsBuyer && (
+          {deal.status === 'paid' && isPayee && (
+            <p className="px-2 text-center text-[10.5px] leading-relaxed text-muted">
+              You deliver — {peerName || 'the buyer'} releases the money from escrow once they confirm.
+            </p>
+          )}
+
+          {deal.status === 'paid' && isPayer && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -562,6 +588,9 @@ export default function DealPanel({
               >
                 {busy === 'release' ? pending() : <Check size={16} strokeWidth={3} />} Release funds
               </button>
+              <p className="px-2 text-center text-[10.5px] leading-relaxed text-muted">
+                Only you can release. {peerName || 'The seller'} receives the money; you cannot undo it.
+              </p>
               <button
                 onClick={() => setDisputeOpen(true)}
                 disabled={!!busy}
@@ -572,7 +601,7 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'delivered' && dealIsBuyer && (
+          {deal.status === 'delivered' && isPayer && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -591,7 +620,7 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'delivered' && dealIsSeller && (
+          {deal.status === 'delivered' && isPayee && (
             <p className="text-[11.5px] text-muted text-center py-1">
               Waiting for the buyer to confirm and release the funds.
             </p>
