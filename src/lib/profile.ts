@@ -88,6 +88,22 @@ export function primeProfiles(rows: Array<Partial<PublicProfile> | null | undefi
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * PostgREST answers "function not found" with PGRST202. On a deployment where
+ * the batch RPC has not been applied yet we must not spend three round trips
+ * (and a second of delay) retrying it on every screen — go straight to the
+ * single-profile RPC that has existed longer.
+ */
+const isMissingRpc = (error: { code?: string; message?: string } | null) => {
+  if (!error) return false;
+  if (error.code === 'PGRST202' || error.code === '42883') return true;
+  return /could not find the function|no function matches|function .* does not exist/i.test(
+    error.message ?? ''
+  );
+};
+
+let batchUnavailable = false;
+
 export interface LoadProfilesResult {
   ok: boolean;
   /** Ids the server answered for. A missing id inside an `ok` result is gone. */
@@ -104,7 +120,7 @@ export async function loadProfiles(ids: Array<string | null | undefined>): Promi
   const found = new Set<string>();
   if (!unique.length) return { ok: true, found };
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 3 && !batchUnavailable; attempt += 1) {
     try {
       const { data, error } = await supabase.rpc('get_public_profiles', { p_ids: unique });
       // A successful batch is a complete answer — including an empty list,
@@ -118,6 +134,10 @@ export async function loadProfiles(ids: Array<string | null | undefined>): Promi
           payload.profiles.forEach((p) => p?.id && found.add(p.id));
           return { ok: true, found };
         }
+      }
+      if (isMissingRpc(error)) {
+        batchUnavailable = true;
+        break;
       }
     } catch {
       /* retried below */
@@ -156,6 +176,12 @@ export interface UseProfileState {
   profile: PublicProfile | null;
   loading: boolean;
   error: string | null;
+  /**
+   * True only after a *successful* server answer for this id (or a cache hit).
+   * A screen must not call a person "deleted" before this is true — a slow or
+   * failed read is not proof that an account is gone.
+   */
+  settled: boolean;
   retry: () => void;
 }
 
@@ -163,6 +189,7 @@ export function useProfile(id?: string | null): UseProfileState {
   const [, force] = useState(0);
   const [loading, setLoading] = useState(() => !!id && !cache.has(id));
   const [error, setError] = useState<string | null>(null);
+  const [settled, setSettled] = useState(() => !!id && cache.has(id));
   const alive = useRef(true);
 
   useEffect(() => {
@@ -181,6 +208,7 @@ export function useProfile(id?: string | null): UseProfileState {
     const result = await loadProfiles([id]);
     if (!alive.current) return;
     setLoading(false);
+    if (result.ok) setSettled(true);
     // A missing row on a *successful* response is a genuinely deleted account.
     // A failed response is not: the cached profile stays and the screen retries.
     if (!result.ok) setError(result.error ?? 'Could not load profile');
@@ -189,6 +217,7 @@ export function useProfile(id?: string | null): UseProfileState {
   useEffect(() => {
     setError(null);
     setLoading(!!id && !cache.has(id));
+    setSettled(!!id && cache.has(id));
     void run();
   }, [id, run]);
 
@@ -197,6 +226,7 @@ export function useProfile(id?: string | null): UseProfileState {
     profile,
     loading: loading && !profile,
     error: profile ? null : error,
+    settled: !!id && (settled || !!profile),
     retry: run,
   };
 }
@@ -302,11 +332,21 @@ export async function resolveAvatarSources(raw?: string | null): Promise<AvatarS
     return thumb ? { src: thumb, fallbackSrc: value } : { src: value, fallbackSrc: null };
   }
 
-  const src = await resolveOne(value);
   const key = value.replace(/^\/+/, '');
   const thumb = thumbnailKey(key);
-  const fallbackSrc = thumb ? await resolveOne(key) : null;
-  return { src: src ?? fallbackSrc, fallbackSrc: src && fallbackSrc !== src ? fallbackSrc : null };
+
+  // A signing call can fail transiently (edge function cold start, ephemeral
+  // network). Retry a couple of times, and never remember the failure, so a
+  // picture that failed once still appears on the next render or mount.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const src = await resolveOne(value);
+    if (src) {
+      const fallbackSrc = thumb ? await resolveOne(key) : null;
+      return { src, fallbackSrc: src && fallbackSrc !== src ? fallbackSrc : null };
+    }
+    if (attempt < 2) await sleep(300 * (attempt + 1));
+  }
+  return { src: null, fallbackSrc: null };
 }
 
 /** Back-compat single-URL helper (the old `resolveAvatar`). */

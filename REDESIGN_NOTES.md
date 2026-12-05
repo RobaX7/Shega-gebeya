@@ -1637,3 +1637,128 @@ Accept/Accept & pay and a payee never receives Accept & pay.
   client falls back to the single `get_public_profile` call (three retries), which keeps
   the app working on the current deployment.
 * Admin screens still read full profile rows; that is intentional and admin-only.
+
+---
+
+## Current pass — the header that says "Deleted account" before it knows, and money that says "Sent!" without moving
+
+### 1. "Deleted account" on the first paint of a chat
+
+Root cause: the chat header decided a person was deleted from a **negative** test —
+`!profile && !loading && !error` — evaluated while the conversation row was still
+loading. On a cold open `otherId` is `null` (it comes from `conv.buyer_id/seller_id`),
+so `useProfile(null)` reports `loading: false`, the negative test is instantly true and
+the header renders "Deleted account" and an empty avatar. The conversation row then
+arrives with the real profile, which is why the name and picture "appear perfectly"
+a moment later. The same negative test also turned any exhausted retry into a
+deletion.
+
+Fix — deletion is now only ever proven, never inferred from absence:
+
+* `useProfile()` exposes `settled`, true only after a *successful* server answer (or a
+  cache hit) for that id. A pending read and a failed read are both `settled: false`.
+* The header test is `otherProfile?.is_deleted === true || (otherId && settled &&
+  !otherProfile && !error && !denormName)`. No id, a pending load or an error can no
+  longer produce "Deleted account".
+* While nothing real is known the header shows the same skeleton it already used,
+  instead of the wrong label: `headerLoading` is true whenever there is no profile, no
+  denormalised name, no proof of deletion and no error.
+* A failed read keeps a neutral "Shega user" and the existing **Retry** button, so a
+  real account is never relabelled deleted.
+
+### 2. The missing profile picture
+
+Two separate causes, both in the avatar path:
+
+* `resolveAvatarSources()` resolved the signed URL **once**. Edge-function cold starts
+  and transient network failures returned `null`, the screen kept `avatar = null`, and
+  the picture never appeared until a full remount. It now retries the resolve three
+  times with backoff (300 ms, 600 ms) and, as before, never caches a failure. The
+  thumbnail is tried first, the original second.
+* The chat header kept the *previous* person's resolved avatar state across a person
+  switch. It now clears `avatarUrl`/`avatarFallback` whenever `otherId` changes, and
+  only then, so staying in the same thread never blinks back to initials.
+* `loadProfiles()` no longer burns three retries plus a second of backoff on every
+  screen when the batch RPC is not deployed (`PGRST202`/`42883`): it remembers that
+  once and goes straight to the single-profile RPC.
+
+### 3. A transfer that said "Sent!" and moved nothing
+
+Root cause: `Wallet.tsx` called `supabase.rpc('send_p2p_money', ...)` — and **that
+function was never defined by any migration in this repo**. The live copy returned
+`{ success: true }` while `profiles_guard_self_update()` silently reverted the balance
+write (exactly the bug that made escrow "accept & pay" fake its success in
+`20261129000000`), and the screen trusted only `data.success`. There was also no
+confirmation step, so nobody could see who the money was going to.
+
+New migration `supabase/migrations/20261204020000_p2p_transfers.sql`:
+
+* re-asserts the wallet-guard exemption (trusted `shega.wallet_rpc`), keeping the
+  "other user's row cannot be written by a client" rule;
+* `wallet_p2p_transfers` — one receipt row per transfer, unique on
+  `(sender_id, request_id)` so a double tap returns the original receipt instead of
+  debiting twice. Clients can read their own rows and nothing else; insert/update/delete
+  are revoked from `anon`/`authenticated`;
+* `resolve_transfer_recipient(text)` — accepts `@username`, email, 6-digit Shega ID or
+  uuid and returns **only** id, full name, username, member id, avatar and `is_self`.
+  No email, no wallet, no role. Deleted and disabled accounts are refused;
+* `send_p2p_money(text, numeric, text, uuid)` — drops any old copy of that name first,
+  then one atomic SECURITY DEFINER call that locks both wallets in id order, re-checks
+  the resolved recipient, re-checks the balance under the lock, moves the money, writes
+  two `wallet_transactions` rows, a receipt and a notification, and **raises unless
+  both balances actually changed**. Any failure rolls the whole call back.
+
+`Wallet.tsx` is now a two-step flow:
+
+1. **Details** — recipient (username, email or Shega ID), amount, optional note,
+   available balance. It only looks the person up here.
+2. **Confirm transfer** — avatar, display name, `@username`, `ID 210678`, amount, fee,
+   note, total and balance after, plus "sent immediately and cannot be reversed".
+   Tapping *Confirm & send …* is the only place money moves, and it reuses one
+   `crypto.randomUUID()` request id.
+
+"Sent" is only shown when the RPC returns `success: true`, which it returns only after
+the balance check passed. On an unmigrated database the modal now says
+"Transfers are temporarily unavailable. No money was sent." instead of failing quietly.
+The wallet activity list also labels the new rows ("Sent to @bob", "Received from @alice")
+instead of "Wallet debit"/"Wallet credit".
+
+Escrow release, refund and dispute behaviour are untouched.
+
+### 4. Verification (real rows)
+
+`node .verify/transfer.mjs` runs the actual migration file in PGlite with
+`auth.uid()` driven per user and RLS live on `profiles`. **All 30 checks pass**, notably:
+
+| Check | Result |
+| --- | --- |
+| `@BOB` resolves (case-insensitive) | found, id = Bob |
+| lookup returns no email / wallet field | keys are id, found, is_self, username, full_name, member_id, avatar_url |
+| lookup by Shega ID / by email | both resolve to Bob |
+| disabled account | refused |
+| transfer 100 ETB | Alice 1000 → **900**, Bob 0 → **100**, Bob withdrawable +100 |
+| ledger | exactly two rows: debit 100 for Alice, credit 100 for Bob |
+| receipt / notification | 1 receipt, receiver notified |
+| replay with the same request id | `duplicate: true`, balances still 900 / 100, still 1 receipt |
+| insufficient / self / unknown / disabled / 0 / negative | all refused, no money moved |
+| Bob pays Alice by member ID 25 | Bob 100 → 75, Alice 900 → 925 |
+| client sets own balance to 999999 | **stays 925** (wallet protection intact) |
+| client zeroes another wallet | **stays 75** |
+| client inserts a transfer receipt | blocked |
+
+`tsc --noEmit` and `vite build` both pass.
+
+### 5. Limits / what still has to happen on the live project
+
+* This checkout has **no Supabase or R2 credentials** (`.env` is absent), so the new
+  migration has **not** been applied to the hosted database and the transfer was not
+  exercised against production rows. Apply, in order,
+  `20261204000000` → `20261204010000` → `20261204020000`, then run one real 10 ETB
+  transfer between two accounts and confirm: sender −10, receiver +10, one
+  `wallet_p2p_transfers` row, two `wallet_transactions` rows.
+* I did not open the app in a browser this pass, so the new two-step send sheet and the
+  header skeleton were verified by type-check, build and the SQL harness — not visually.
+  The 360 px / 430 px light/dark pass from the previous section still applies unchanged;
+  the send sheet reuses the existing modal shell, so its size behaviour should match.
+* Until `20261204020000` is applied the send modal will correctly refuse with
+  "Transfers are temporarily unavailable. No money was sent." rather than fake success.

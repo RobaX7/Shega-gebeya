@@ -115,6 +115,7 @@ export default function ChatRoom() {
     profile: otherProfile,
     loading: profileLoading,
     error: profileError,
+    settled: profileSettled,
     retry: retryProfile,
   } = useProfile(isSelfChat ? null : otherId);
 
@@ -130,23 +131,40 @@ export default function ChatRoom() {
       : null;
 
   // "Deleted account" requires proof: is_deleted from the server, or a
-  // successful response with no row and no name anywhere. An error never
-  // produces it.
-  const serverSaysMissing = !otherProfile && !profileLoading && !profileError;
+  // *settled* successful response that has no row, no denormalised name and no
+  // error. A pending load, a failed load (RLS/network) or the first paint
+  // before the conversation row arrives is never a deletion.
   const otherDeleted =
-    otherProfile?.is_deleted === true || (serverSaysMissing && !denormName);
+    otherProfile?.is_deleted === true ||
+    (!!otherId && profileSettled && !otherProfile && !profileError && !denormName);
+  // A failed read is not a deletion: keep a neutral name (never a blank header)
+  // and offer Retry, rather than calling a real person "Deleted account".
+  const headerFallbackName = profileError ? 'Shega user' : '';
   const headerName = isSelfChat
     ? profile?.full_name || 'Saved messages'
     : otherProfile && !otherProfile.is_deleted
       ? otherProfile.full_name || denormName || 'Shega user'
-      : denormName || (otherDeleted ? 'Deleted account' : '');
-  const headerLoading = !isRoom && !isSelfChat && profileLoading && !otherProfile && !denormName;
+      : denormName || (otherDeleted ? 'Deleted account' : headerFallbackName);
+  // The header shows a skeleton until a real name is known — while the
+  // conversation row is still loading, while the profile loads, and on a retry.
+  const headerLoading =
+    !isRoom && !isSelfChat && !otherProfile && !denormName && !otherDeleted && !profileError;
 
   const rawAvatar = isRoom
     ? conv?.avatar_url
     : isSelfChat
       ? profile?.avatar_url
       : otherProfile?.avatar_url ?? denormAvatar;
+
+  // Switching to another person must never keep the previous person's picture
+  // on screen; staying in the same thread must never blink back to initials.
+  const avatarOwner = useRef<string | null>(null);
+  useEffect(() => {
+    if (avatarOwner.current === otherId) return;
+    avatarOwner.current = otherId;
+    setAvatarUrl(null);
+    setAvatarFallback(null);
+  }, [otherId]);
 
   // Resolve through the shared resolver (thumbnail, then the original). A
   // failed resolve keeps whatever picture is already on screen.

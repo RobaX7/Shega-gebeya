@@ -5,7 +5,9 @@ import { ArrowLeft, Wallet as WalletIcon, ArrowDownToLine, ArrowUpFromLine, Copy
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr } from '@/lib/utils';
+import { birr, formatMemberId } from '@/lib/utils';
+import Avatar from '@/components/ui/Avatar';
+import { resolveAvatarSources } from '@/lib/profile';
 
 export default function Wallet() {
   const { user, profile, refreshProfile } = useAuth();
@@ -63,17 +65,27 @@ export default function Wallet() {
     ...txs.map((t) => {
       const reason = String(t.reason ?? '').toLowerCase();
       const positive = t.type === 'credit' || t.type === 'refund';
-      const label = reason.startsWith('escrow hold')
-        ? 'Held in escrow'
-        : reason.startsWith('escrow release')
-          ? 'Escrow released'
-          : reason.startsWith('escrow refund') || t.type === 'refund'
-            ? 'Escrow refunded'
-            : t.type === 'credit'
-              ? 'Wallet credit'
-              : t.type === 'purchase'
-                ? 'Payment'
-                : 'Wallet debit';
+      const p2pLabel = (prefix: string) => {
+        // "p2p sent — @name — note" → "Sent to @name"
+        const rest = String(t.reason ?? '').slice(prefix.length).trim();
+        const who = rest.split(' — ')[0].trim();
+        return `${prefix.includes('sent') ? 'Sent to' : 'Received from'} ${who}`.trim();
+      };
+      const label = reason.startsWith('p2p sent')
+        ? p2pLabel('p2p sent — ')
+        : reason.startsWith('p2p received')
+          ? p2pLabel('p2p received — ')
+          : reason.startsWith('escrow hold')
+            ? 'Held in escrow'
+            : reason.startsWith('escrow release')
+              ? 'Escrow released'
+              : reason.startsWith('escrow refund') || t.type === 'refund'
+                ? 'Escrow refunded'
+                : t.type === 'credit'
+                  ? 'Wallet credit'
+                  : t.type === 'purchase'
+                    ? 'Payment'
+                    : 'Wallet debit';
       return { id: `tx-${t.id}`, created_at: t.created_at, label, amount: Number(t.amount ?? 0), positive, status: null };
     }),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -359,45 +371,261 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
   );
 }
 
+type TransferRecipient = {
+  id: string;
+  full_name: string | null;
+  username: string | null;
+  member_id: string | null;
+  avatar_url: string | null;
+  is_self?: boolean;
+};
+
+/**
+ * Send Money — two steps, never a fake success.
+ *
+ * Step 1 looks the recipient up on the server and shows nothing else.
+ * Step 2 is a confirmation screen with who they are (name, @username, Shega
+ * ID), the exact amount and a one-time request id. Only after the second tap
+ * does the atomic `send_p2p_money` RPC move money; "Sent" is shown only when
+ * that call returns success, which it does only after both balances really
+ * changed.
+ */
 function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { push } = useToast();
+  const { profile } = useAuth();
+  const [step, setStep] = useState<'details' | 'confirm'>('details');
   const [recipient, setRecipient] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [to, setTo] = useState<TransferRecipient | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
+  // One id per confirmation. A double tap replays it and the server returns
+  // the same receipt instead of taking the money twice.
+  const [requestId, setRequestId] = useState('');
 
-  const submit = async () => {
-    const n = Number(amount);
-    if (!recipient.trim()) return push('Enter username or email', 'error');
-    if (!n || n < 1) return push('Minimum amount is 1 ETB', 'error');
-    
+  const spendable = Number(profile?.balance ?? 0);
+  const n = Number(amount);
+
+  const lookup = async () => {
+    setError(null);
+    if (!recipient.trim()) return setError('Enter the username, email or Shega ID');
+    if (!n || n < 1) return setError('Enter an amount of at least 1 ETB');
+    if (n > spendable) {
+      return setError(`That is more than your available balance (${birr(spendable)})`);
+    }
+
     setBusy(true);
-    const { data, error } = await supabase.rpc('send_p2p_money', {
+    const { data, error: rpcError } = await supabase.rpc('resolve_transfer_recipient', {
+      p_input: recipient.trim(),
+    });
+    setBusy(false);
+    if (rpcError) return setError(rpcError.message);
+
+    const res = data as (TransferRecipient & { found?: boolean; error?: string }) | null;
+    if (!res?.found) {
+      return setError(res?.error || 'No Shega account matches that username, email or ID');
+    }
+    if (res.is_self) return setError('You cannot send money to yourself');
+
+    setTo(res);
+    setAvatar(null);
+    setAvatarFallback(null);
+    setRequestId(
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    );
+    setStep('confirm');
+    if (res.avatar_url) {
+      void resolveAvatarSources(res.avatar_url).then(({ src, fallbackSrc }) => {
+        if (src) setAvatar(src);
+        if (fallbackSrc) setAvatarFallback(fallbackSrc);
+      });
+    }
+  };
+
+  const confirm = async () => {
+    if (!to || busy) return;
+    setError(null);
+    setBusy(true);
+    const { data, error: rpcError } = await supabase.rpc('send_p2p_money', {
       p_recipient_input: recipient.trim(),
       p_amount: n,
-      p_note: note.trim() || null
+      p_note: note.trim() || null,
+      p_request_id: requestId || null,
     });
     setBusy(false);
 
-    if (error) return push(error.message, 'error');
-    if (!data.success) return push(data.error || 'Transfer failed', 'error');
-    
-    push(`Sent ${n} ETB to ${data.receiver_name}!`, 'success');
+    if (rpcError) {
+      // A database that has not had the transfer migration applied yet must say
+      // so plainly instead of failing silently or claiming a send.
+      const missing = rpcError.code === 'PGRST202' || rpcError.code === '42883';
+      console.error('[transfer] rpc failed', rpcError);
+      return setError(
+        missing
+          ? 'Transfers are temporarily unavailable. No money was sent.'
+          : rpcError.message
+      );
+    }
+    const res = data as {
+      success?: boolean;
+      error?: string;
+      amount?: number;
+      receiver_name?: string;
+      receiver_username?: string | null;
+    } | null;
+
+    if (!res?.success) {
+      return setError(res?.error || 'The transfer did not go through. No money was sent.');
+    }
+
+    const label = res.receiver_username
+      ? `@${res.receiver_username}`
+      : res.receiver_name || to.full_name || 'the recipient';
+    push(`Sent ${birr(Number(res.amount ?? n))} to ${label}`, 'success');
     onDone();
+  };
+
+  const backToDetails = () => {
+    if (busy) return;
+    setError(null);
+    setStep('details');
+    setTo(null);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-scrim/55 backdrop-blur-sm">
       <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
-        <h3 className="font-bold text-[20px] text-center mb-5">Send Money</h3>
-        <div className="space-y-3">
-          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Recipient Username or Email" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (ETB)" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold" />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (Optional)" className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm" />
-          <button disabled={busy} onClick={submit} className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-2">
-            {busy ? 'Sending...' : 'Send Money Now'}
-          </button>
-        </div>
+        {step === 'details' ? (
+          <>
+            <h3 className="font-bold text-[20px] text-center mb-1">Send Money</h3>
+            <p className="text-[12.5px] text-center text-muted mb-4">
+              You will see who receives it before anything is sent.
+            </p>
+            <div className="space-y-3">
+              <input
+                value={recipient}
+                onChange={(e) => { setRecipient(e.target.value); setError(null); }}
+                placeholder="Username, email or Shega ID"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold"
+              />
+              <input
+                type="number"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => { setAmount(e.target.value); setError(null); }}
+                placeholder="Amount (ETB)"
+                className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none font-bold"
+              />
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Note (optional)"
+                maxLength={120}
+                className="w-full h-12 px-5 rounded-xl bg-surface2 border border-hairline/10 focus:border-accent outline-none text-sm"
+              />
+              <p className="text-[11.5px] text-muted px-1">
+                Available balance: <span className="font-semibold text-fg">{birr(spendable)}</span>
+              </p>
+              {error && <p className="text-[12px] text-danger">{error}</p>}
+              <button
+                disabled={busy}
+                onClick={lookup}
+                className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+              >
+                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+                {busy ? 'Checking…' : 'Continue'}
+              </button>
+              <button
+                disabled={busy}
+                onClick={onClose}
+                className="w-full h-11 rounded-xl text-[13px] font-semibold text-muted disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </>
+        ) : to && (
+          <>
+            <h3 className="font-bold text-[20px] text-center mb-1">Confirm transfer</h3>
+            <p className="text-[12.5px] text-center text-muted mb-4">Check the recipient before you send.</p>
+
+            <div className="rounded-[22px] bg-surface2 p-4 flex items-center gap-3">
+              <Avatar
+                src={avatar}
+                fallbackSrc={avatarFallback}
+                name={to.full_name}
+                size={52}
+                ring
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15.5px] font-bold text-fg truncate">
+                  {to.full_name || 'Shega user'}
+                </p>
+                {to.username && (
+                  <p className="text-[12.5px] text-muted truncate">@{to.username}</p>
+                )}
+                {to.member_id && (
+                  <p className="text-[11px] text-faint tnum mt-0.5">ID {formatMemberId(to.member_id)}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 rounded-[22px] bg-surface2 p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Amount</span>
+                <span className="font-bold text-fg tnum">{birr(n)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-muted">Fee</span>
+                <span className="font-bold text-fg tnum">{birr(0)}</span>
+              </div>
+              {note.trim() && (
+                <div className="flex items-start justify-between gap-4 text-[13px]">
+                  <span className="text-muted shrink-0">Note</span>
+                  <span className="font-medium text-fg text-right break-words">{note.trim()}</span>
+                </div>
+              )}
+              <div className="border-t border-hairline/10" />
+              <div className="flex items-center justify-between text-[14px]">
+                <span className="font-semibold text-fg">Total</span>
+                <span className="font-bold text-fg tnum">{birr(n)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="text-muted">Balance after</span>
+                <span className="text-muted tnum">{birr(Math.max(spendable - n, 0))}</span>
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11.5px] leading-relaxed text-warn px-1">
+              Money is sent immediately and cannot be reversed. Only continue if you know this person.
+            </p>
+
+            {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
+
+            <button
+              disabled={busy}
+              onClick={confirm}
+              className="w-full h-12 rounded-xl bg-solid text-onbrand font-bold disabled:opacity-50 mt-3 flex items-center justify-center gap-2"
+            >
+              {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+              {busy ? 'Sending…' : `Confirm & send ${birr(n)}`}
+            </button>
+            <button
+              disabled={busy}
+              onClick={backToDetails}
+              className="w-full h-11 rounded-xl text-[13px] font-semibold text-muted disabled:opacity-50 mt-1"
+            >
+              Edit details
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
