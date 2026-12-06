@@ -3,10 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   BellOff, Camera, Check, Copy, Flag, Loader2, LogOut, MessageCircle, Search,
   ShieldOff, Tag, UserPlus, X, AtSign, ChevronRight, AlertCircle, MoreHorizontal,
-  BadgeCheck,
 } from 'lucide-react';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import Skeleton from '@/components/ui/Skeleton';
 import Sheet from '@/components/ui/Sheet';
 import ExpandableBio from '@/components/ui/ExpandableBio';
@@ -362,7 +362,7 @@ export default function ChatDetails() {
           <h1 className="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[22px] font-semibold tracking-tight text-fg">
             <span className="truncate">{roomName}</span>
             {otherVerified && (
-              <BadgeCheck size={18} className="shrink-0 text-verified" aria-label="Verified account" />
+              <span className="shrink-0"><VerifiedBadge size={20} /></span>
             )}
           </h1>
 

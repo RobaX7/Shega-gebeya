@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
-  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Eye,
+  AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Eye,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -19,6 +19,7 @@ import { REVIEWS_ENABLED } from '@/lib/features';
 import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
 import ChatKickoff from '@/components/ui/ChatKickoff';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
 
 interface Message {
   id: string;
@@ -539,9 +540,7 @@ export default function ChatRoom() {
                     {title}
                   </span>
                 )}
-                {otherVerified && (
-                  <BadgeCheck size={14} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
-                )}
+                {otherVerified && <VerifiedBadge size={18} />}
               </span>
               <span className="mt-0.5 block truncate text-[11.5px] font-normal text-muted">
                 {subtitle}
@@ -840,9 +839,7 @@ export default function ChatRoom() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <p className="text-[14px] font-bold text-fg truncate">{m.full_name || 'Member'}</p>
-                      {isVerifiedUser(m.username) && (
-                        <BadgeCheck size={14} className="text-verified shrink-0" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
-                      )}
+                      {isVerifiedUser(m.username) && <VerifiedBadge size={15} />}
                     </div>
                     <p className="text-[11.5px] text-faint truncate">
                       {m.username ? `@${m.username}` : 'Shega user'}

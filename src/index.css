@@ -33,9 +33,11 @@
     --warn-solid: 150 96 10;
     --danger-solid: 178 48 48;
     --info-solid: 32 94 178;
-    /* Verified badge: blue, deliberately separate from the brand green. */
-    --verified: 32 94 178;
-    --verified-solid: 37 99 235;
+    /* Verified badge: X-style solid blue seal with a white check, deliberately
+       separate from the brand green. `--verified` is the darker text-safe tone;
+       `--verified-solid` is the fill. */
+    --verified: 23 124 192;
+    --verified-solid: 29 155 240;
     /* Modal scrim is black in every theme (never the ink token, which turns
        white in dark mode). */
     --scrim: 0 0 0;
@@ -117,7 +119,7 @@
     --danger-solid: 152 40 44;
     --info-solid: 36 92 160;
     --verified: 128 174 255;
-    --verified-solid: 47 107 224;
+    --verified-solid: 29 155 240;
     --ink-card: 27 34 30;
     --nav-pill: 255 255 255;
     --nav-pill-a: 0.1;

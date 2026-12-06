@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   MessageCircle, Tag, BellOff, ShieldOff, Flag, Copy, Check, CheckCircle2,
-  Loader2, X, AlertCircle, BadgeCheck
+  Loader2, X, AlertCircle
 } from 'lucide-react';
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
 import Skeleton from '@/components/ui/Skeleton';
 import ExpandableBio from '@/components/ui/ExpandableBio';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -203,46 +204,49 @@ export default function UserProfile() {
     <Screen>
       <TopBar title="Profile" />
       <div className="mx-auto w-full max-w-lg px-5 pb-10">
-        {/* Identity sits on one left-aligned axis (photo, name, handle, ID) so
-            the text never fights the avatar for the centre line, and a long
-            bio starts at the same edge as everything else. */}
-        <div className="flex items-start gap-4 pt-2">
+        {/* Identity is centred on the screen's axis: photo, name, handle, ID
+            and bio all share the same centre line. The name gets an invisible
+            spacer the same size as the badge so the *text* stays on that axis
+            instead of being pushed left by the badge. */}
+        <div className="flex flex-col items-center pt-2 text-center">
           <button
             type="button"
             onClick={() => avatar && setViewer(true)}
-            className="press shrink-0 rounded-full"
+            className="press rounded-full"
             aria-label="View profile picture"
           >
-            <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={88} ring />
+            <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={92} ring />
           </button>
-          <div className="min-w-0 flex-1 pt-0.5 text-left">
-            <h1 className="flex min-w-0 items-center gap-1.5 text-[21px] font-semibold leading-tight tracking-tight text-fg">
-              <span className="truncate">{name}</span>
-              {verified && (
-                <BadgeCheck size={18} className="shrink-0 text-verified" aria-label="Verified account" />
-              )}
-            </h1>
-            {person.username && (
-              <p className="mt-1 truncate text-[13.5px] text-muted">@{person.username}</p>
+
+          <h1 className="mt-3 flex max-w-full min-w-0 items-center justify-center gap-1.5 text-[21px] font-semibold leading-tight tracking-tight text-fg">
+            {verified && (
+              <span aria-hidden="true" className="h-5 w-5 shrink-0" />
             )}
-            {person.member_id && (
-              <button
-                type="button"
-                onClick={copyId}
-                className="press mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[12px] font-semibold text-fg"
-                aria-label="Copy member ID"
-              >
-                <span className="tnum">ID {formatMemberId(person.member_id)}</span>
-                {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
-              </button>
-            )}
-          </div>
+            <span className="truncate">{name}</span>
+            {verified && <VerifiedBadge size={20} />}
+          </h1>
+
+          {person.username && (
+            <p className="mt-1 max-w-full truncate text-[13.5px] text-muted">@{person.username}</p>
+          )}
+
+          {person.member_id && (
+            <button
+              type="button"
+              onClick={copyId}
+              className="press mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[12px] font-semibold text-fg"
+              aria-label="Copy member ID"
+            >
+              <span className="tnum">ID {formatMemberId(person.member_id)}</span>
+              {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
+            </button>
+          )}
         </div>
 
         {person.bio && (
           <ExpandableBio
             text={person.bio}
-            className="mt-4 text-left text-[13.5px] leading-relaxed text-muted"
+            className="mt-4 text-center text-[13.5px] leading-relaxed text-muted"
           />
         )}
 

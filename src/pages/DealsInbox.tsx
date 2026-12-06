@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, MessageSquare, PenSquare, Users, Megaphone, BadgeCheck, X,
+  Search, MessageSquare, PenSquare, Users, Megaphone, X,
   Pin, PinOff, BellOff, Bell, CheckCheck, Archive, ArchiveRestore,
   Trash2, LogOut, ChevronLeft, Loader2,
 } from 'lucide-react';
 import NewChatSheet from '@/components/chat/NewChatSheet';
 import Avatar from '@/components/ui/Avatar';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import Skeleton from '@/components/ui/Skeleton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -587,9 +588,7 @@ export default function DealsInbox() {
                           <p className="min-w-0 truncate text-[16px] font-semibold tracking-tight text-fg">
                             {name}
                           </p>
-                          {verified && (
-                            <BadgeCheck size={14} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
-                          )}
+                          {verified && <VerifiedBadge size={15} />}
                           {chat.pinned && <Pin size={11} className="shrink-0 text-faint" fill="currentColor" />}
                           {chat.muted && <BellOff size={11} className="shrink-0 text-faint" />}
                           <span className="flex-1" />
@@ -650,7 +649,7 @@ export default function DealsInbox() {
                 <div className="flex items-center gap-1">
                   <p className="truncate text-[15px] font-semibold text-fg">{displayName(actionChat)}</p>
                   {actionChat.kind === 'direct' && isVerifiedUser(actionChat.other_username) && (
-                    <BadgeCheck size={15} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                    <VerifiedBadge size={16} />
                   )}
                 </div>
                 <p className="truncate text-[11.5px] font-medium text-faint">

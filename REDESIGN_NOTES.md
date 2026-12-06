@@ -1936,3 +1936,47 @@ three lines with a toggle instead of the whole page.
 * Not verified visually: no browser pass and no live session in this checkout, so the
   seen-avatar mark, the new kickoff art, the 360/430 layouts and light/dark contrast of
   the blue badge were checked by compile only.
+
+## Pass 6 — profile centred on the screen axis, X-style verified seal
+
+Reported from the phone: on the public profile the name/handle/ID looked off the centre
+of the screen, the verified badge was an outline (the inside was not blue), and in the
+chat header the badge was too small.
+
+### Root causes
+
+1. **Off-centre profile text.** The identity row is a centred flex row, so the *group*
+   (name + badge) was centred — the badge's width pushed the name itself about 13px to
+   the left of the screen axis, while the avatar, handle and ID chip sat dead centre.
+   Nothing was mis-typed; the badge was simply counted as text.
+2. **Hollow badge.** `BadgeCheck` is a stroke icon. `text-verified` only coloured the
+   outline, so the seal's interior stayed transparent (the canvas showed through) on the
+   profile and chat details, where no `fill` was passed. Where a fill *was* passed, the
+   single `color` prop also painted the tick, so the check and the seal shared one colour.
+3. **Small header badge.** The chat header used `size={14}` next to a 17px semibold name,
+   which reads as a speck on a 360px screen.
+
+### Fixes
+
+* `UserProfile.tsx` — the header is one centred column again (avatar 92px, name, handle,
+  ID chip, bio all on the same centre line). The name row carries an invisible `h-5 w-5`
+  spacer on the left, exactly the badge's box, so **the text** is centred and the badge
+  hangs to its right instead of displacing it. Bio renders centred through
+  `ExpandableBio` (clamp and Read more unchanged).
+* New `src/components/ui/VerifiedBadge.tsx` — a single SVG seal: filled scalloped badge
+  (`--verified-solid`, X blue `29 155 240`) plus a white (`--on-brand`) check. A fill can
+  no longer be missing and the tick can never match the seal. One component replaces
+  every `BadgeCheck` for people: public profile (20px), chat details (20px), chat header
+  (18px, was 14px), room member rows (15px), deals inbox rows (15px) and the inbox
+  action sheet (16px).
+* `index.css` — `--verified-solid` is now X blue `29 155 240` in both themes;
+  `--verified` (text-safe tone) stays for any outline use.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 6.98s`).
+* Built CSS contains `--verified-solid: 29 155 240`; the badge SVG ships in the app chunk.
+* Not verified visually: no signed-in browser session here, so the centred name against a
+  long name, the seal at 18px on a 360px header, and dark-mode contrast of `#1D9BF0` were
+  compiled but not seen.
