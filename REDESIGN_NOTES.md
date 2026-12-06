@@ -2315,3 +2315,51 @@ never fire by accident:
 * Not verified on a device: no signed-in session in this checkout, so the drag gesture
   itself (thresholds, spring-back, arrow fade) was compiled and reasoned through, never
   swiped. The gesture is pure DOM math with no server dependency.
+
+## Pass 13 — bigger message text, clock out of the bubble, who-reacted list
+
+The phone screenshots showed the bubbles reading cramped and a clock on every card, and the
+question was whether the time should just go. It is still there, but only where you ask for
+it: holding a message shows the exact sent time, and holding a reaction chip names everyone
+who picked that emoji.
+
+### 1. Message text is a little bigger
+
+**Cause.** The bubble was `text-[14.5px] leading-[1.45]` with inline emoji at 18 px, which
+read smaller than the rest of the app and left the text tight against the edges.
+
+**Fix.** Bubble text is `text-[15.5px] leading-[1.5]` and inline `EmojiText` art is 20 px.
+The quote block follows it up (sender `text-[12px]`, preview `text-[12.5px]`), the group
+sender line is `text-[12px]`, and reaction chips use 16 px art with a `text-[10.5px]` count.
+Only sizes changed — colours, radii, spacing and the bubble width cap are untouched.
+
+### 2. No clock in the bubble; the held message shows it
+
+**Cause.** The inline `float-right` clock from Pass 12 still added visual noise to every
+card and made short messages look like a log rather than a conversation.
+
+**Fix.** The timestamp span is removed from the bubble entirely, so a message is just its
+text (and its quote). The long-press tray now opens with a pill above the emoji row reading
+`Today · 9:18 PM` (`chatDay · chatTime`) for the held message, which is where a "when was
+this sent?" question actually gets asked. The receipt line under the newest sent message
+("Sent just now" / "Seen 1 min ago") is unchanged.
+
+### 3. Hold a reaction chip to see who reacted
+
+**Cause.** The chip only showed `❤️ 2`; there was no way to learn who the second person
+was.
+
+**Fix.** Each emoji in the chip is now its own button with a 320 ms hold
+(`startChipPress` / `cancelChipPress`, plus `contextmenu` for desktop) that opens a bottom
+sheet "Reactions". It groups the message's reactions per emoji — the emoji you held first,
+the rest by count — and lists every person under it with an initials avatar. Names resolve
+through the shared profile cache (`loadProfiles` → `getCachedProfile`), so a group lists
+real members and your own row says "You". A quick tap still does nothing, exactly like
+Instagram, and the tray's reaction buttons are unchanged.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 8.66s`).
+* Not verified on a device: no signed-in session, so the bigger type, the time pill and the
+  who-reacted sheet were compiled, not held on a phone. The who-reacted names still depend
+  on migration `20261206000000_message_reply_reactions.sql` being applied.

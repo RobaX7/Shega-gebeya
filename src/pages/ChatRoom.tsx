@@ -117,6 +117,10 @@ export default function ChatRoom() {
   const [trayFor, setTrayFor] = useState<Message | null>(null);
   const [burstId, setBurstId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
+  // Holding a reaction chip opens the list of who picked that emoji.
+  const [whoFor, setWhoFor] = useState<{ msg: Message; emoji: string } | null>(null);
+  const [reactorNames, setReactorNames] = useState<Record<string, string>>({});
+  const chipPress = useRef<number | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -161,6 +165,7 @@ export default function ChatRoom() {
       if (longPress.current) window.clearTimeout(longPress.current);
       if (burstTimer.current) window.clearTimeout(burstTimer.current);
       if (flashTimer.current) window.clearTimeout(flashTimer.current);
+      if (chipPress.current) window.clearTimeout(chipPress.current);
     },
     []
   );
@@ -615,6 +620,49 @@ export default function ChatRoom() {
     [user, reactions, push, loadReactions]
   );
 
+  /**
+   * Hold a reaction chip to see exactly who picked that emoji. Names come from
+   * the same shared profile cache the header uses, so a group message lists
+   * real people rather than ids.
+   */
+  const openWho = useCallback(
+    async (msg: Message, emoji: string) => {
+      navigator.vibrate?.(8);
+      setWhoFor({ msg, emoji });
+      const ids = (reactions[msg.id] || []).map((r) => r.user_id);
+      const missing = ids.filter((sid) => sid !== user?.id && !reactorNames[sid]);
+      if (!missing.length) return;
+      await loadProfiles(missing);
+      setReactorNames((prev) => {
+        const next = { ...prev };
+        for (const sid of missing) {
+          const p = getCachedProfile(sid);
+          if (p) next[sid] = p.full_name || (p.username ? `@${p.username}` : 'Shega user');
+        }
+        return next;
+      });
+    },
+    [reactions, reactorNames, user?.id]
+  );
+
+  const startChipPress = useCallback(
+    (msg: Message, emoji: string) => {
+      if (chipPress.current) window.clearTimeout(chipPress.current);
+      chipPress.current = window.setTimeout(() => {
+        chipPress.current = null;
+        void openWho(msg, emoji);
+      }, 320);
+    },
+    [openWho]
+  );
+
+  const cancelChipPress = useCallback(() => {
+    if (chipPress.current) {
+      window.clearTimeout(chipPress.current);
+      chipPress.current = null;
+    }
+  }, []);
+
   /** Drop a swipe and put the bubble back where the thread laid it out. */
   const resetSwipe = useCallback(() => {
     const s = swipeRef.current;
@@ -847,6 +895,20 @@ export default function ChatRoom() {
   const otherVerified =
     !isRoom && (otherProfile?.is_verified ?? isVerifiedUser(otherProfile?.username));
 
+  /** Who picked a given emoji, in the chat's own naming language. */
+  const reactorLabel = (sid: string) => {
+    if (sid === user?.id) return 'You';
+    return (
+      reactorNames[sid] ||
+      getCachedProfile(sid)?.full_name ||
+      (isRoom ? senderNames[sid] : null) ||
+      headerName ||
+      'Shega user'
+    );
+  };
+
+  const whoGroups = whoFor ? reactionGroups(reactions[whoFor.msg.id] || [], whoFor.emoji) : [];
+
   const filteredMembers = members.filter((m) => {
     const q = memberQuery.trim().toLowerCase();
     if (!q) return true;
@@ -1069,7 +1131,7 @@ export default function ChatRoom() {
                         onPointerUp={(e) => endPress(msg, e)}
                         onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); setTrayFor(msg); }}
-                        className={`relative w-fit max-w-full touch-pan-y select-none rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
+                        className={`relative w-fit max-w-full touch-pan-y select-none rounded-[18px] px-3.5 py-2 text-[15.5px] leading-[1.5] ${
                           isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
                         } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
                           msg.pending ? 'opacity-70' : ''
@@ -1092,14 +1154,14 @@ export default function ChatRoom() {
                             />
                             <span className="min-w-0 flex-1 py-[3px]">
                               <span
-                                className={`block truncate text-[11.5px] font-semibold leading-tight ${
+                                className={`block truncate text-[12px] font-semibold leading-tight ${
                                   isMe ? 'text-onbrand' : 'text-accent'
                                 }`}
                               >
                                 {replyMsg ? labelFor(replyMsg.sender_id) : 'Message'}
                               </span>
                               <span
-                                className={`mt-px block truncate text-[12px] leading-snug ${
+                                className={`mt-px block truncate text-[12.5px] leading-snug ${
                                   isMe ? 'text-onbrand/75' : 'text-muted'
                                 }`}
                               >
@@ -1110,23 +1172,15 @@ export default function ChatRoom() {
                         )}
 
                         {showSender && (
-                          <p className="text-[11.5px] font-bold text-accent mb-0.5">
+                          <p className="text-[12px] font-bold text-accent mb-0.5">
                             {senderNames[msg.sender_id] || 'Member'}
                           </p>
                         )}
-                        {/* The timestamp rides the last line of the text instead
-                            of adding a row under it, so a one-word message stays
-                            one line tall. It only drops below when the line is
-                            full — the same rule Telegram and iMessage use. */}
+                        {/* No clock in the bubble: it made every card taller and
+                            a row of times looks like a log. The exact sent time
+                            lives in the long-press sheet instead. */}
                         <p className="block whitespace-pre-wrap break-words">
-                          <EmojiText text={msg.content} size={18} />
-                          <span
-                            className={`float-right ml-2 mt-[5px] select-none text-[10.5px] font-medium tabular-nums ${
-                              isMe ? 'text-onbrand/70' : 'text-faint'
-                            }`}
-                          >
-                            {chatTime(msg.created_at)}
-                          </span>
+                          <EmojiText text={msg.content} size={20} />
                         </p>
 
                         {/* The double-tap heart, the way Instagram/TikTok burst it */}
@@ -1146,12 +1200,26 @@ export default function ChatRoom() {
                     <div className={`relative -mt-1.5 flex ${isMe ? 'justify-end pr-1' : 'justify-start pl-1'}`}>
                       <div className="reaction-chip flex items-center gap-0.5 rounded-full bg-surface px-1 py-0.5 shadow-sm ring-1 ring-hairline/10">
                         {groupReactions(mine).map(({ emoji, count }) => (
-                          <span key={emoji} className="flex items-center gap-0.5 px-0.5">
-                            <Emoji char={emoji} size={15} />
+                          /* Hold a chip to see who picked that emoji. */
+                          <button
+                            key={emoji}
+                            type="button"
+                            onPointerDown={() => startChipPress(msg, emoji)}
+                            onPointerUp={cancelChipPress}
+                            onPointerLeave={cancelChipPress}
+                            onPointerCancel={cancelChipPress}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              void openWho(msg, emoji);
+                            }}
+                            aria-label={`${count === 1 ? '1 person reacted' : `${count} people reacted`} ${emoji}. Hold to see who.`}
+                            className="flex items-center gap-0.5 rounded-full px-0.5 active:scale-95"
+                          >
+                            <Emoji char={emoji} size={16} />
                             {count > 1 && (
-                              <span className="text-[10px] font-bold text-muted">{count}</span>
+                              <span className="text-[10.5px] font-bold text-muted">{count}</span>
                             )}
-                          </span>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -1328,6 +1396,11 @@ export default function ChatRoom() {
             style={{ bottom: 'calc(env(safe-area-inset-bottom) + 84px)' }}
           >
             <div className="mx-auto flex max-w-md flex-col items-center gap-2">
+              {/* With the clock gone from the bubble, the held message shows its
+                  exact sent time here. */}
+              <span className="rounded-full bg-surface/95 px-3 py-1 text-[12.5px] font-medium tabular-nums text-muted shadow-sm ring-1 ring-hairline/[0.08]">
+                {chatDay(trayFor.created_at)} · {chatTime(trayFor.created_at)}
+              </span>
               <div className="flex items-center gap-0.5 rounded-full bg-surface px-1.5 py-1 shadow-lift ring-1 ring-hairline/[0.08]">
                 {QUICK_REACTIONS.map((e) => {
                   const mine = (reactions[trayFor.id] || []).find((r) => r.user_id === user?.id);
@@ -1374,6 +1447,64 @@ export default function ChatRoom() {
                   Copy
                 </button>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* WHO REACTED — holding a reaction chip lists the people who picked it. */}
+      {whoFor && createPortal(
+        <div className="fixed inset-0 z-[84] flex items-end">
+          <div
+            className="absolute inset-0 bg-scrim/50 backdrop-blur-[2px] fade-in"
+            onClick={() => setWhoFor(null)}
+          />
+          <div className="relative mx-auto flex max-h-[70vh] w-full max-w-lg flex-col rounded-t-[28px] bg-canvas shadow-apple-lg sheet-in">
+            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-hairline/40" />
+            <div className="flex items-start gap-3 px-4 pb-2 pt-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[16px] font-extrabold tracking-tight text-fg">Reactions</p>
+                <p className="mt-0.5 truncate text-[12.5px] text-muted">{whoFor.msg.content}</p>
+              </div>
+              <button
+                onClick={() => setWhoFor(null)}
+                aria-label="Close"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface text-muted ring-1 ring-hairline/10 active:scale-95"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+              {whoGroups.map(({ emoji, ids }) => (
+                <div key={emoji} className="mb-1.5 rounded-2xl bg-surface/70 px-3 py-2.5">
+                  <div className="mb-1 flex items-center gap-1.5">
+                    <Emoji char={emoji} size={22} />
+                    <span className="text-[12.5px] font-semibold tabular-nums text-muted">
+                      {ids.length}
+                    </span>
+                  </div>
+                  {ids.map((sid) => (
+                    <div key={sid} className="flex items-center gap-2.5 py-1">
+                      <Avatar name={reactorLabel(sid)} size={28} />
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-fg">
+                        {reactorLabel(sid)}
+                      </span>
+                      {sid === user?.id && (
+                        <span className="shrink-0 rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-bold text-accent">
+                          You
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {whoGroups.length === 0 && (
+                <p className="py-8 text-center text-[12.5px] text-faint">
+                  No reactions on this message any more.
+                </p>
+              )}
             </div>
           </div>
         </div>,
@@ -1591,6 +1722,24 @@ function groupReactions(rows: Reaction[]) {
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
   return [...counts.entries()].map(([emoji, count]) => ({ emoji, count }));
+}
+
+/**
+ * The same rows grouped per person in the "who reacted" sheet: the emoji that
+ * was held comes first, the rest follow by how many people picked them.
+ */
+function reactionGroups(rows: Reaction[], preferred?: string) {
+  const byEmoji = new Map<string, string[]>();
+  for (const r of rows) {
+    const list = byEmoji.get(r.emoji) || [];
+    list.push(r.user_id);
+    byEmoji.set(r.emoji, list);
+  }
+  return [...byEmoji.entries()]
+    .map(([emoji, ids]) => ({ emoji, ids }))
+    .sort((a, b) =>
+      a.emoji === preferred ? -1 : b.emoji === preferred ? 1 : b.ids.length - a.ids.length
+    );
 }
 
 function MegaphoneIcon() {
