@@ -33,6 +33,8 @@ interface Conversation {
   other_user_avatar: string | null;
   last_message: string | null;
   last_sender_id: string | null;
+  /** Whether the recipient opened my last message — filled in client-side. */
+  last_is_read?: boolean | null;
   last_message_at: string | null;
   unread_count: number;
   pinned: boolean;
@@ -69,6 +71,28 @@ const displayName = (c: Conversation) =>
   c.kind === 'direct'
     ? c.other_user_name || (c.other_username ? `@${c.other_username}` : 'Shega user')
     : c.title || (c.kind === 'channel' ? 'Channel' : 'Group');
+
+/**
+ * The row preview, in Instagram/TikTok language.
+ *
+ * - my own last message: the receipt, never the words ("Sent just now" →
+ *   "Seen just now"). A room has many readers, so a room only ever says Sent.
+ * - their messages, unread: the exact message when one just arrived, then the
+ *   count — "2 New messages" — capped at "4+ New messages".
+ * - already read: the ordinary snippet.
+ */
+const previewLine = (chat: Conversation, me?: string) => {
+  const mine = !!me && chat.last_sender_id === me && !!chat.last_message;
+  if (mine) {
+    const then = chat.last_message_at ? new Date(chat.last_message_at).getTime() : NaN;
+    const fresh = Number.isNaN(then) || Date.now() - then < 60_000;
+    const verb = chat.kind === 'direct' && chat.last_is_read ? 'Seen' : 'Sent';
+    return fresh ? `${verb} just now` : verb;
+  }
+  if (chat.unread_count >= 4) return '4+ New messages';
+  if (chat.unread_count >= 2) return `${chat.unread_count} New messages`;
+  return chat.last_message || (chat.kind === 'direct' ? 'Say hello' : 'No messages yet');
+};
 
 export default function DealsInbox() {
   const { user } = useAuth();
@@ -151,7 +175,7 @@ export default function DealsInbox() {
     const { data: msgs } = ids.length
       ? await supabase
           .from('messages')
-          .select('conversation_id, content, created_at, sender_id')
+          .select('conversation_id, content, created_at, sender_id, is_read')
           .in('conversation_id', ids)
           .order('created_at', { ascending: false })
       : { data: [] as Array<Record<string, string>> };
@@ -159,8 +183,8 @@ export default function DealsInbox() {
     // Same shared source of truth as every other screen.
     await loadProfiles(otherIds);
 
-    const last = new Map<string, { content: string; created_at: string; sender_id: string }>();
-    for (const m of ((msgs || []) as Array<{ conversation_id: string; content: string; created_at: string; sender_id: string }>)) {
+    const last = new Map<string, { content: string; created_at: string; sender_id: string; is_read?: boolean | null }>();
+    for (const m of ((msgs || []) as Array<{ conversation_id: string; content: string; created_at: string; sender_id: string; is_read?: boolean | null }>)) {
       if (!last.has(m.conversation_id)) last.set(m.conversation_id, m);
     }
 
@@ -191,6 +215,7 @@ export default function DealsInbox() {
             null,
           last_message: m?.content ?? null,
           last_sender_id: m?.sender_id ?? null,
+          last_is_read: m?.is_read ?? null,
           last_message_at: (c.last_message_at as string) || m?.created_at || null,
           unread_count:
             kind === 'direct'
@@ -215,6 +240,30 @@ export default function DealsInbox() {
       rows = payload.conversations;
     } else {
       rows = await loadFallback();
+    }
+
+    // The inbox RPC predates read receipts, so fill in the one bit it cannot
+    // know: did the other side open my last message? Without it the row can
+    // only say "Sent" forever.
+    const needRead = rows
+      .filter((r) => r.last_sender_id === user.id && r.last_is_read === undefined)
+      .map((r) => r.conversation_id);
+    if (needRead.length) {
+      const { data: lastRows } = await supabase
+        .from('messages')
+        .select('conversation_id, is_read, created_at')
+        .in('conversation_id', needRead)
+        .order('created_at', { ascending: false })
+        .limit(needRead.length * 10);
+      const seen = new Map<string, boolean>();
+      for (const m of ((lastRows || []) as Array<{ conversation_id: string; is_read: boolean | null }>)) {
+        if (!seen.has(m.conversation_id)) seen.set(m.conversation_id, !!m.is_read);
+      }
+      if (seen.size) {
+        rows = rows.map((r) =>
+          seen.has(r.conversation_id) ? { ...r, last_is_read: seen.get(r.conversation_id) } : r
+        );
+      }
     }
 
     rows.sort((a, b) => {
@@ -597,9 +646,16 @@ export default function DealsInbox() {
                           </span>
                         </div>
                         <div className="mt-0.5 flex items-start gap-2">
-                          <p className={`line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug ${unread ? 'text-fg' : 'text-muted'}`}>
-                            {chat.last_sender_id === user?.id && chat.last_message ? 'You: ' : ''}
-                            {chat.last_message || (isRoom(chat) ? 'No messages yet' : 'Say hello')}
+                          <p
+                            className={`line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug ${
+                              chat.unread_count >= 2 && chat.last_sender_id !== user?.id
+                                ? 'font-semibold text-fg'
+                                : unread && chat.last_sender_id !== user?.id
+                                  ? 'text-fg'
+                                  : 'text-muted'
+                            }`}
+                          >
+                            {previewLine(chat, user?.id)}
                           </p>
                           {unread && (
                             <span className="tnum mt-0.5 grid h-5 min-w-[20px] shrink-0 place-items-center rounded-full bg-solid px-1.5 text-[10.5px] font-bold text-onbrand">

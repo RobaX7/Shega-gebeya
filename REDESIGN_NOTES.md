@@ -2021,3 +2021,45 @@ right-aligned `<span>` beneath that row. `MessageStatus` is deleted, along with 
 * `grep` confirms no `MessageStatus`/`Eye` references remain in `ChatRoom.tsx`.
 * Not verified live: no signed-in session in this checkout, so the label was compiled,
   not seen against real read receipts.
+
+---
+
+## Pass 8 — Inbox previews: receipts for mine, counted arrivals for theirs
+
+### What was wrong
+
+The Deals list repeated the raw message for every row, prefixed with `You: ` when the last
+message was mine. So the sender's own row said "You: Huh" and gave no clue whether it
+had been read, and a burst of arrivals was indistinguishable from a single one.
+
+### Fix (`DealsInbox.tsx`)
+
+The preview line now follows the same Instagram/TikTok grammar as the thread:
+
+* **Last message is mine (direct chat)** → the receipt, not the words: `Sent just now`,
+  flipping to `Seen just now` when `messages.is_read` turns true. Once the minute passes
+  the "just now" drops (the clock is already on the right).
+* **Last message is mine (room)** → `Sent` only. A room has many readers, so "Seen"
+  would claim more than one read proves.
+* **Theirs, 1 unread** → the exact message, unchanged.
+* **Theirs, 2–3 unread** → `2 New messages`, `3 New messages`, bolded.
+* **Theirs, 4+ unread** → `4+ New messages`, bolded (no more counting).
+* **Already read** → the ordinary snippet, as before.
+
+### Root cause
+
+`get_deals_inbox` returns `last_message`, `last_sender_id` and `unread_count` but no read
+flag, and the page printed `last_message` unconditionally. The page now derives
+`previewLine(chat, user.id)` and fills the missing bit with one batched query for the
+conversations whose last message is mine (first row per conversation wins); rows that
+fall back to the client path already carry `is_read` from their own message select. The
+existing realtime `messages` subscription reloads the inbox, so `Sent` flips to `Seen`
+live without a refresh.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 6.39s`).
+* No `You: ` prefix remains anywhere in `src/`.
+* Not verified live: the batched read-flag query and the counts were compiled, not seen
+  against real rows (no signed-in session here).
