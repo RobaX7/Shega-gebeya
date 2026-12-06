@@ -13,7 +13,8 @@ import Skeleton from '@/components/ui/Skeleton';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { isVerifiedUser } from '@/lib/chat';
+import { isVerifiedUser, timeAgo } from '@/lib/chat';
+import useNow from '@/lib/useNow';
 import { getCachedProfile, loadProfiles, primeProfiles, resolveAvatarSources } from '@/lib/profile';
 import { hapticTap } from '@/lib/haptics';
 
@@ -35,6 +36,8 @@ interface Conversation {
   last_sender_id: string | null;
   /** Whether the recipient opened my last message — filled in client-side. */
   last_is_read?: boolean | null;
+  /** When they opened it (null until the read_at migration is applied). */
+  last_read_at?: string | null;
   last_message_at: string | null;
   unread_count: number;
   pinned: boolean;
@@ -81,13 +84,13 @@ const displayName = (c: Conversation) =>
  *   count — "2 New messages" — capped at "4+ New messages".
  * - already read: the ordinary snippet.
  */
-const previewLine = (chat: Conversation, me?: string) => {
+const previewLine = (chat: Conversation, now: number, me?: string) => {
   const mine = !!me && chat.last_sender_id === me && !!chat.last_message;
   if (mine) {
-    const then = chat.last_message_at ? new Date(chat.last_message_at).getTime() : NaN;
-    const fresh = Number.isNaN(then) || Date.now() - then < 60_000;
-    const verb = chat.kind === 'direct' && chat.last_is_read ? 'Seen' : 'Sent';
-    return fresh ? `${verb} just now` : verb;
+    const seen = chat.kind === 'direct' && !!chat.last_is_read;
+    // Measure the read when we know it; the send time is only the fallback.
+    const at = seen ? chat.last_read_at || chat.last_message_at : chat.last_message_at;
+    return `${seen ? 'Seen' : 'Sent'} ${timeAgo(at, now)}`;
   }
   if (chat.unread_count >= 4) return '4+ New messages';
   if (chat.unread_count >= 2) return `${chat.unread_count} New messages`;
@@ -109,6 +112,9 @@ export default function DealsInbox() {
   const [actionChat, setActionChat] = useState<Conversation | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Rows say "Sent 3 min ago" / "Seen just now", so the list needs a clock.
+  const now = useNow();
 
   const reloadTimer = useRef<number | null>(null);
   const pressTimer = useRef<number | null>(null);
@@ -175,7 +181,7 @@ export default function DealsInbox() {
     const { data: msgs } = ids.length
       ? await supabase
           .from('messages')
-          .select('conversation_id, content, created_at, sender_id, is_read')
+          .select('conversation_id, content, created_at, sender_id, is_read, read_at')
           .in('conversation_id', ids)
           .order('created_at', { ascending: false })
       : { data: [] as Array<Record<string, string>> };
@@ -183,8 +189,8 @@ export default function DealsInbox() {
     // Same shared source of truth as every other screen.
     await loadProfiles(otherIds);
 
-    const last = new Map<string, { content: string; created_at: string; sender_id: string; is_read?: boolean | null }>();
-    for (const m of ((msgs || []) as Array<{ conversation_id: string; content: string; created_at: string; sender_id: string; is_read?: boolean | null }>)) {
+    const last = new Map<string, { content: string; created_at: string; sender_id: string; is_read?: boolean | null; read_at?: string | null }>();
+    for (const m of ((msgs || []) as Array<{ conversation_id: string; content: string; created_at: string; sender_id: string; is_read?: boolean | null; read_at?: string | null }>)) {
       if (!last.has(m.conversation_id)) last.set(m.conversation_id, m);
     }
 
@@ -216,6 +222,7 @@ export default function DealsInbox() {
           last_message: m?.content ?? null,
           last_sender_id: m?.sender_id ?? null,
           last_is_read: m?.is_read ?? null,
+          last_read_at: m?.read_at ?? null,
           last_message_at: (c.last_message_at as string) || m?.created_at || null,
           unread_count:
             kind === 'direct'
@@ -251,18 +258,21 @@ export default function DealsInbox() {
     if (needRead.length) {
       const { data: lastRows } = await supabase
         .from('messages')
-        .select('conversation_id, is_read, created_at')
+        .select('conversation_id, is_read, read_at, created_at')
         .in('conversation_id', needRead)
         .order('created_at', { ascending: false })
         .limit(needRead.length * 10);
-      const seen = new Map<string, boolean>();
-      for (const m of ((lastRows || []) as Array<{ conversation_id: string; is_read: boolean | null }>)) {
-        if (!seen.has(m.conversation_id)) seen.set(m.conversation_id, !!m.is_read);
+      const seen = new Map<string, { read: boolean; readAt: string | null }>();
+      for (const m of ((lastRows || []) as Array<{ conversation_id: string; is_read: boolean | null; read_at?: string | null }>)) {
+        if (!seen.has(m.conversation_id)) {
+          seen.set(m.conversation_id, { read: !!m.is_read, readAt: m.read_at ?? null });
+        }
       }
       if (seen.size) {
-        rows = rows.map((r) =>
-          seen.has(r.conversation_id) ? { ...r, last_is_read: seen.get(r.conversation_id) } : r
-        );
+        rows = rows.map((r) => {
+          const hit = seen.get(r.conversation_id);
+          return hit ? { ...r, last_is_read: hit.read, last_read_at: hit.readAt } : r;
+        });
       }
     }
 
@@ -655,7 +665,7 @@ export default function DealsInbox() {
                                   : 'text-muted'
                             }`}
                           >
-                            {previewLine(chat, user?.id)}
+                            {previewLine(chat, now, user?.id)}
                           </p>
                           {unread && (
                             <span className="tnum mt-0.5 grid h-5 min-w-[20px] shrink-0 place-items-center rounded-full bg-solid px-1.5 text-[10.5px] font-bold text-onbrand">

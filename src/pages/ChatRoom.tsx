@@ -10,7 +10,8 @@ import Avatar from '@/components/ui/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { initials } from '@/lib/utils';
-import { chatDay, chatTime, isVerifiedUser } from '@/lib/chat';
+import { chatDay, chatTime, isVerifiedUser, timeAgo } from '@/lib/chat';
+import useNow from '@/lib/useNow';
 import {
   resolveAvatarSources, useProfile, getCachedProfile, loadProfiles, primeProfiles,
 } from '@/lib/profile';
@@ -28,6 +29,8 @@ interface Message {
   content: string;
   created_at: string;
   is_read?: boolean | null;
+  /** Set by mark_conversation_read; absent until that migration is applied. */
+  read_at?: string | null;
   pending?: boolean;
 }
 
@@ -73,6 +76,10 @@ export default function ChatRoom() {
   const nav = useNavigate();
   const { user, profile } = useAuth();
   const { push } = useToast();
+
+  // The receipt is a live label ("Seen 4 min ago"), so the thread keeps its own
+  // clock rather than freezing at paint time.
+  const now = useNow();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -683,9 +690,9 @@ export default function ChatRoom() {
                       >
                         {msg.pending
                           ? 'Sending…'
-                          : isRoom
-                            ? sentLabel(msg.created_at)
-                            : receiptLabel(msg.is_read ? 'seen' : 'sent', msg.created_at)}
+                          : msg.is_read
+                            ? receiptLabel('seen', msg.read_at || msg.created_at, now)
+                            : receiptLabel('sent', msg.created_at, now)}
                       </span>
                     </div>
                   )}
@@ -986,19 +993,13 @@ const Composer = memo(function Composer({
 
 /**
  * Receipt wording, the way Instagram and TikTok do it: the phrase carries the
- * meaning, so there is no tick to decode. Fresh activity reads "just now";
- * once the minute passes the clock replaces it ("Seen 2:14 PM").
+ * meaning, so there is no tick to decode. Always relative — "Sent just now" →
+ * "Seen 4 min ago" — and when the server records a read time it is the read
+ * time that is measured, never the moment the message was written.
  */
-function receiptLabel(state: 'sent' | 'seen', iso: string) {
-  const then = new Date(iso).getTime();
-  const fresh = Number.isNaN(then) || Date.now() - then < 60_000;
+function receiptLabel(state: 'sent' | 'seen', iso: string, now: number) {
   const verb = state === 'seen' ? 'Seen' : 'Sent';
-  return fresh ? `${verb} just now` : `${verb} ${chatTime(iso)}`;
-}
-
-/** A room has many readers, so it only reports that the message was sent. */
-function sentLabel(iso: string) {
-  return receiptLabel('sent', iso);
+  return `${verb} ${timeAgo(iso, now)}`;
 }
 
 function MegaphoneIcon() {

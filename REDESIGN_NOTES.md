@@ -2063,3 +2063,55 @@ live without a refresh.
 * No `You: ` prefix remains anywhere in `src/`.
 * Not verified live: the batched read-flag query and the counts were compiled, not seen
   against real rows (no signed-in session here).
+
+---
+
+## Pass 9 — Receipts are relative, and "Seen" measures the read
+
+### What was wrong
+
+Two separate faults made the receipt lie:
+
+1. **The wrong moment.** A message sent at 8:07 and opened at 8:53 still read
+   `Seen 8:07 PM`, because the label was formatted from `messages.created_at` — the
+   send time — and nothing anywhere recorded *when* it was read.
+2. **The wrong shape.** After the first minute the label switched to a clock reading.
+   A clock can never tell you whether the other side just opened the thread or opened
+   it an hour ago, so the one thing a receipt exists to answer was the one thing it
+   could not answer. The Deals rows had the same problem: bare `Sent` / `Seen`, with no
+   sense of how long ago, and never updating while the screen stayed open.
+
+### Fix
+
+* **`supabase/migrations/20261204040000_message_read_at.sql`** — adds
+  `messages.read_at` and stamps it (`coalesce(read_at, now())`) inside
+  `mark_conversation_read`, the only place a message becomes read. Additive and
+  idempotent; already-read rows are backfilled to `created_at`. The client reads the
+  column through `select('*')`, so an un-migrated database still works and simply falls
+  back to the send time rather than breaking.
+* **`src/lib/chat.ts` — `timeAgo(iso, now)`** — one relative formatter:
+  `just now` → `4 min ago` → `3 hours ago` → `2 days ago`. Never a clock.
+* **`src/lib/useNow.ts`** — a shared ticking clock (30 s, plus an immediate tick when
+  the app returns to the foreground), so a label cannot freeze at the moment it painted.
+* **`ChatRoom.tsx`** — the single receipt line under the newest own message now reads
+  `Sent just now` / `Sent 4 min ago`, and once read `Seen 2 min ago` measured from
+  `read_at` (falling back to `created_at` while the migration is not applied). Rooms
+  keep saying `Sent …` only. The per-bubble clock is untouched.
+* **`DealsInbox.tsx`** — `previewLine(chat, now, me)` returns `Sent <ago>` /
+  `Seen <ago>` for my own last message, where `Seen` is measured from `last_read_at`,
+  filled by the same batched query that already fetched `is_read` (and by the fallback
+  message select). Rows re-render on the shared clock, so an open inbox counts up
+  instead of sitting on a stale word. The exact-text / `N New messages` /
+  `4+ New messages` arrival grammar is unchanged.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 7.29s`).
+* `grep` confirms no `sentLabel` reference remains (the room branch folded into the
+  read/sent ternary).
+* Not verified live: no signed-in session and no database credentials in this checkout,
+  so the relative labels, the ticking clock and `read_at` were compiled, never watched
+  on a device. **The behaviour change depends on migration
+  `20261204040000_message_read_at.sql` being applied**; until then "Seen" counts from
+  the send time.

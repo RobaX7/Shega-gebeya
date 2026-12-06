@@ -9,6 +9,25 @@ export const chatTime = (iso?: string | null) => {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
 
+/**
+ * How long ago something happened, in the language receipts use:
+ * "just now", "4 min ago", "3 hours ago", "2 days ago". Relative on purpose
+ * — a clock reading can never tell you whether the other side just opened the
+ * thread or opened it an hour ago.
+ */
+export const timeAgo = (iso?: string | null, now = Date.now()) => {
+  if (!iso) return 'just now';
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return 'just now';
+  const mins = Math.floor(Math.max(0, now - then) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+};
+
 export const chatDay = (iso?: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
