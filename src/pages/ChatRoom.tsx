@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
-  AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound,
+  AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Reply,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -21,6 +21,7 @@ import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
 import ChatKickoff from '@/components/ui/ChatKickoff';
 import VerifiedBadge from '@/components/ui/VerifiedBadge';
+import Emoji, { EmojiText, EMOJI_SET, QUICK_REACTIONS } from '@/components/ui/Emoji';
 
 interface Message {
   id: string;
@@ -31,7 +32,15 @@ interface Message {
   is_read?: boolean | null;
   /** Set by mark_conversation_read; absent until that migration is applied. */
   read_at?: string | null;
+  /** The message this bubble quotes; absent until the reply migration lands. */
+  reply_to_id?: string | null;
   pending?: boolean;
+}
+
+interface Reaction {
+  message_id: string;
+  user_id: string;
+  emoji: string;
 }
 
 interface Conv {
@@ -56,11 +65,9 @@ interface Member {
   role: string;
 }
 
-const EMOJIS = [
-  '👍', '❤️', '😂', '🙏', '🔥', '😍', '😊', '👌',
-  '🙌', '💯', '✅', '🎉', '💰', '🛒', '📦', '🚚',
-  '😅', '😮', '😢', '🤝', '👋', '⭐', '⚡', '💬',
-];
+// The picker and the reaction tray share one artwork-backed set, so no emoji
+// in this app is ever drawn by the Android system font.
+const EMOJIS = EMOJI_SET;
 
 const GROUP_GAP = 5 * 60 * 1000;
 
@@ -100,6 +107,13 @@ export default function ChatRoom() {
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
 
+  // ---- Replies and reactions -------------------------------------------
+  const [reactions, setReactions] = useState<Record<string, Reaction[]>>({});
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [trayFor, setTrayFor] = useState<Message | null>(null);
+  const [burstId, setBurstId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const firstLoad = useRef(true);
@@ -120,6 +134,24 @@ export default function ChatRoom() {
   // A touch only dismisses the keyboard when it was a tap, never a scroll.
   const listTouch = useRef<{ x: number; y: number; t: number } | null>(null);
 
+  // Both gestures are decided on pointerup, so a scroll through the history
+  // can never trigger them: a held finger opens the tray, a second quick tap
+  // on the same bubble is the ❤️ double-tap.
+  const pressRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const longPress = useRef<number | null>(null);
+  const lastTap = useRef<{ id: string; t: number } | null>(null);
+  const burstTimer = useRef<number | null>(null);
+  const flashTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (longPress.current) window.clearTimeout(longPress.current);
+      if (burstTimer.current) window.clearTimeout(burstTimer.current);
+      if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    },
+    []
+  );
+
   const kind = conv?.kind || 'direct';
   const isRoom = kind === 'group' || kind === 'channel';
   const isChannel = kind === 'channel';
@@ -127,6 +159,8 @@ export default function ChatRoom() {
 
   // The receipt belongs under the newest message you sent, like Instagram and
   // TikTok — never inside every bubble.
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
   const lastMineId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       if (messages[i].sender_id === user?.id) return messages[i].id;
@@ -227,6 +261,37 @@ export default function ChatRoom() {
     }
   }, [id]);
 
+  /** Merge one reaction row (from realtime or a reload) into the thread. */
+  const applyReaction = useCallback((row: Reaction | null, removed?: Reaction) => {
+    const next = row || removed;
+    if (!next?.message_id || !next.user_id) return;
+    setReactions((prev) => {
+      const rest = (prev[next.message_id] || []).filter((r) => r.user_id !== next.user_id);
+      if (!row) return { ...prev, [next.message_id]: rest };
+      return { ...prev, [next.message_id]: [...rest, row] };
+    });
+  }, []);
+
+  const loadReactions = useCallback(async () => {
+    if (!id) return;
+    try {
+      const { data, error } = await supabase
+        .from('message_reactions')
+        .select('message_id,user_id,emoji,messages!inner(conversation_id)')
+        .eq('messages.conversation_id', id);
+      if (error) return;
+      const next: Record<string, Reaction[]> = {};
+      for (const row of (data as Reaction[]) || []) {
+        (next[row.message_id] ||= []).push({ message_id: row.message_id, user_id: row.user_id, emoji: row.emoji });
+      }
+      setReactions(next);
+    } catch (e) {
+      // Until the reaction migration is applied this read fails; the thread
+      // simply shows no reactions rather than an error.
+      console.error('[chat] reactions failed to load', e);
+    }
+  }, [id]);
+
   const loadConversation = useCallback(async () => {
     if (!id || !user) return;
     const { data, error } = await supabase.from('conversations').select('*').eq('id', id).maybeSingle();
@@ -268,6 +333,7 @@ export default function ChatRoom() {
     (async () => {
       await loadConversation();
       await loadMessages();
+      await loadReactions();
       if (!cancelled) setLoading(false);
     })();
 
@@ -304,6 +370,21 @@ export default function ChatRoom() {
           );
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'message_reactions' },
+        (payload) => applyReaction(payload.new as Reaction)
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'message_reactions' },
+        (payload) => applyReaction(payload.new as Reaction)
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'message_reactions' },
+        (payload) => applyReaction(null, payload.old as Reaction)
+      )
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         const p = payload as { user_id?: string; typing?: boolean } | null;
         if (!p?.user_id || p.user_id === user.id) return;
@@ -327,16 +408,19 @@ export default function ChatRoom() {
       if (typingStop.current) window.clearTimeout(typingStop.current);
       supabase.removeChannel(channel);
     };
-  }, [id, user, loadConversation, loadMessages]);
+  }, [id, user, loadConversation, loadMessages, loadReactions, applyReaction]);
 
   // Coming back from the background should never show a stale thread.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') loadMessages();
+      if (document.visibilityState === 'visible') {
+        loadMessages();
+        loadReactions();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [loadMessages]);
+  }, [loadMessages, loadReactions]);
 
   useEffect(() => {
     if (!isRoom) return;
@@ -482,11 +566,121 @@ export default function ChatRoom() {
     [user, stopTyping]
   );
 
+  /**
+   * One emoji per person per message: tapping the same one again takes it
+   * back, exactly like Instagram. The bubble updates before the server
+   * answers, and a failure reloads the truth instead of leaving a reaction
+   * nobody else can see.
+   */
+  const toggleReaction = useCallback(
+    async (msg: Message, emoji: string) => {
+      if (!user || msg.pending || msg.id.startsWith('temp-')) return;
+      const mine = (reactions[msg.id] || []).find((r) => r.user_id === user.id);
+      const next = mine?.emoji === emoji ? null : emoji;
+      setReactions((prev) => {
+        const rest = (prev[msg.id] || []).filter((r) => r.user_id !== user.id);
+        return {
+          ...prev,
+          [msg.id]: next
+            ? [...rest, { message_id: msg.id, user_id: user.id, emoji: next }]
+            : rest,
+        };
+      });
+      if (next) navigator.vibrate?.(10);
+
+      const { data, error } = await supabase.rpc('react_to_message', {
+        p_message: msg.id,
+        p_emoji: emoji,
+      });
+      const res = data as { error?: string } | null;
+      const failure = error?.message || res?.error;
+      if (failure) {
+        push(failure, 'error');
+        void loadReactions();
+      }
+    },
+    [user, reactions, push, loadReactions]
+  );
+
+  const cancelPress = useCallback(() => {
+    if (longPress.current) {
+      window.clearTimeout(longPress.current);
+      longPress.current = null;
+    }
+    pressRef.current = null;
+  }, []);
+
+  /** A held finger on a bubble opens the emoji tray. */
+  const startPress = useCallback((msg: Message, e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Handling a bubble must not blur the composer or dismiss the keyboard.
+    e.stopPropagation();
+    pressRef.current = { id: msg.id, x: e.clientX, y: e.clientY };
+    if (longPress.current) window.clearTimeout(longPress.current);
+    longPress.current = window.setTimeout(() => {
+      longPress.current = null;
+      pressRef.current = null;
+      navigator.vibrate?.(12);
+      setTrayFor(msg);
+    }, 420);
+  }, []);
+
+  const movePress = useCallback(
+    (e: React.PointerEvent) => {
+      const p = pressRef.current;
+      if (!p) return;
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) cancelPress();
+    },
+    [cancelPress]
+  );
+
+  /** A quick second tap on the same bubble is the ❤️ double-tap. */
+  const endPress = useCallback(
+    (msg: Message, e: React.PointerEvent) => {
+      e.stopPropagation();
+      if (longPress.current) {
+        window.clearTimeout(longPress.current);
+        longPress.current = null;
+      }
+      const p = pressRef.current;
+      pressRef.current = null;
+      if (!p || p.id !== msg.id) return;
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) return;
+
+      const last = lastTap.current;
+      if (last && last.id === msg.id && Date.now() - last.t < 320) {
+        lastTap.current = null;
+        setBurstId(msg.id);
+        if (burstTimer.current) window.clearTimeout(burstTimer.current);
+        burstTimer.current = window.setTimeout(() => setBurstId(null), 700);
+        void toggleReaction(msg, '❤️');
+        return;
+      }
+      lastTap.current = { id: msg.id, t: Date.now() };
+    },
+    [toggleReaction]
+  );
+
+  /** Tap a quote to go back to the message it answers, and flash it once. */
+  const jumpTo = useCallback((messageId: string) => {
+    const list = listRef.current;
+    const node = list?.querySelector<HTMLElement>(`[data-mid="${messageId}"]`);
+    if (!list || !node) return;
+    list.scrollTo({ top: Math.max(0, node.offsetTop - 72), behavior: 'smooth' });
+    setFlashId(messageId);
+    if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlashId(null), 1400);
+  }, []);
+
   const sendMessage = async (raw?: string) => {
     const body = (raw ?? text).trim();
     if (!body || !user || !id || sending) return;
 
+    // A pending bubble has no server id yet, so it can never be quoted.
+    const replyId = replyTo && !replyTo.pending && !replyTo.id.startsWith('temp-') ? replyTo.id : null;
+
     if (raw === undefined) setText('');
+    setReplyTo(null);
     setEmojiOpen(false);
     setAttachOpen(false);
     stopTyping();
@@ -499,6 +693,7 @@ export default function ChatRoom() {
       sender_id: user.id,
       content: body,
       created_at: new Date().toISOString(),
+      reply_to_id: replyId,
       pending: true,
     };
     // A sent message always takes you to the newest message, wherever you were.
@@ -506,10 +701,18 @@ export default function ChatRoom() {
     setMessages((prev) => [...prev, temp]);
     setSending(true);
 
-    const { data, error } = await supabase.rpc('send_chat_message', {
+    let { data, error } = await supabase.rpc('send_chat_message', {
       p_conversation: id,
       p_content: body,
+      p_reply_to: replyId,
     });
+    // Until the reply migration is applied the three-argument function does
+    // not exist. Sending must never break for that: retry without the quote.
+    if (error && /could not find the function|does not exist/i.test(error.message)) {
+      const retry = await supabase.rpc('send_chat_message', { p_conversation: id, p_content: body });
+      data = retry.data;
+      error = retry.error;
+    }
     setSending(false);
     inputRef.current?.focus({ preventScroll: true });
 
@@ -530,6 +733,20 @@ export default function ChatRoom() {
       )
     );
   };
+
+  /** The composer's reply strip: who you are answering and what they said. */
+  const replyPreview = useMemo(() => {
+    if (!replyTo) return null;
+    const name =
+      replyTo.sender_id === user?.id
+        ? 'You'
+        : isRoom
+          ? senderNames[replyTo.sender_id] || 'Member'
+          : headerName || 'Shega user';
+    return { name, text: replyTo.content };
+  }, [replyTo, user?.id, isRoom, senderNames, headerName]);
+
+  const handleCancelReply = useCallback(() => setReplyTo(null), []);
 
   const title = isRoom ? conv?.title || 'Untitled chat' : headerName;
   const memberCount = members.length || 1;
@@ -729,9 +946,17 @@ export default function ChatRoom() {
               const firstInRun = !sameRun(prev, msg) || day !== prevDay;
               const lastInRun = !sameRun(next, msg);
               const showSender = isRoom && !isMe && firstInRun;
+              const mine = reactions[msg.id] || [];
+              const replyMsg = msg.reply_to_id ? byId.get(msg.reply_to_id) : null;
+              const labelFor = (sid: string) =>
+                sid === user?.id
+                  ? 'You'
+                  : isRoom
+                    ? senderNames[sid] || 'Member'
+                    : headerName || 'Shega user';
 
               return (
-                <div key={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
+                <div key={msg.id} data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
                       <span className="px-3 py-1 rounded-full bg-surface/70 backdrop-blur-md text-[11px] font-bold text-muted ring-1 ring-hairline/[0.06] shadow-sm">
@@ -751,28 +976,95 @@ export default function ChatRoom() {
                       </div>
                     )}
 
-                    <div
-                      className={`max-w-[75%] rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
-                        isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
-                      } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
-                        msg.pending ? 'opacity-70' : ''
-                      }`}
-                    >
-                      {showSender && (
-                        <p className="text-[11.5px] font-bold text-accent mb-0.5">
-                          {senderNames[msg.sender_id] || 'Member'}
-                        </p>
-                      )}
-                      <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                    <div className="relative min-w-0 max-w-[75%]">
                       <div
-                        className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] font-medium tabular-nums ${
-                          isMe ? 'text-onbrand/70' : 'text-faint'
-                        }`}
+                        onPointerDown={(e) => startPress(msg, e)}
+                        onPointerMove={movePress}
+                        onPointerUp={(e) => endPress(msg, e)}
+                        onPointerCancel={cancelPress}
+                        onContextMenu={(e) => { e.preventDefault(); setTrayFor(msg); }}
+                        className={`relative w-fit max-w-full select-none rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
+                          isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
+                        } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
+                          msg.pending ? 'opacity-70' : ''
+                        } ${flashId === msg.id ? 'msg-flash' : ''}`}
                       >
-                        {chatTime(msg.created_at)}
+                        {msg.reply_to_id && (
+                          <button
+                            type="button"
+                            onPointerDown={keepKeyboard}
+                            onClick={() => msg.reply_to_id && jumpTo(msg.reply_to_id)}
+                            className={`mb-1.5 flex w-full max-w-[240px] items-center gap-2 overflow-hidden rounded-xl px-2 py-1 text-left ${
+                              isMe ? 'bg-onbrand/15' : 'bg-fg/[0.07]'
+                            }`}
+                          >
+                            <span
+                              className={`h-7 w-[2.5px] shrink-0 rounded-full ${
+                                isMe ? 'bg-onbrand/60' : 'bg-accent'
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span
+                                className={`block truncate text-[11px] font-bold ${
+                                  isMe ? 'text-onbrand' : 'text-accent'
+                                }`}
+                              >
+                                {replyMsg ? labelFor(replyMsg.sender_id) : 'Message'}
+                              </span>
+                              <span
+                                className={`block truncate text-[11.5px] ${
+                                  isMe ? 'text-onbrand/80' : 'text-muted'
+                                }`}
+                              >
+                                {replyMsg ? replyMsg.content : 'Original message'}
+                              </span>
+                            </span>
+                          </button>
+                        )}
+
+                        {showSender && (
+                          <p className="text-[11.5px] font-bold text-accent mb-0.5">
+                            {senderNames[msg.sender_id] || 'Member'}
+                          </p>
+                        )}
+                        <p className="whitespace-pre-wrap break-words">
+                          <EmojiText text={msg.content} size={18} />
+                        </p>
+                        <div
+                          className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] font-medium tabular-nums ${
+                            isMe ? 'text-onbrand/70' : 'text-faint'
+                          }`}
+                        >
+                          {chatTime(msg.created_at)}
+                        </div>
+
+                        {/* The double-tap heart, the way Instagram/TikTok burst it */}
+                        {burstId === msg.id && (
+                          <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+                            <span className="reaction-burst">
+                              <Emoji char="❤️" size={52} />
+                            </span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
+
+                  {/* Reactions sit just under the bubble, clustered like Instagram */}
+                  {mine.length > 0 && (
+                    <div className={`relative -mt-1.5 flex ${isMe ? 'justify-end pr-1' : 'justify-start pl-1'}`}>
+                      <div className="reaction-chip flex items-center gap-0.5 rounded-full bg-surface px-1 py-0.5 shadow-sm ring-1 ring-hairline/10">
+                        {groupReactions(mine).map(({ emoji, count }) => (
+                          <span key={emoji} className="flex items-center gap-0.5 px-0.5">
+                            <Emoji char={emoji} size={15} />
+                            {count > 1 && (
+                              <span className="text-[10px] font-bold text-muted">{count}</span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Receipt line: one place, under the newest message you
                       sent — "Sent just now" until they open it, then
@@ -835,6 +1127,8 @@ export default function ChatRoom() {
         inputRef={inputRef}
         onAttach={handleAttach}
         onEmoji={handleEmoji}
+        replyingTo={replyPreview}
+        onCancelReply={handleCancelReply}
       />
 
       {/* ---------- portalled popovers (never clipped or overlapped by the thread) ---------- */}
@@ -921,11 +1215,74 @@ export default function ChatRoom() {
                   key={e}
                   onClick={() => setText((t) => t + e)}
                   onPointerDown={keepKeyboard}
-                  className="h-10 rounded-xl text-[21px] active:bg-surface2 transition"
+                  className="grid h-10 place-items-center rounded-xl transition active:bg-surface2"
+                  aria-label={e}
                 >
-                  {e}
+                  <Emoji char={e} size={22} />
                 </button>
               ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* REACTION TRAY — a held finger (or right-click) on a bubble. The
+          emoji animate on their own, so the row reads alive, not static. */}
+      {trayFor && createPortal(
+        <div className="fixed inset-0 z-[82]">
+          <div className="absolute inset-0" onClick={() => setTrayFor(null)} />
+          <div
+            className="absolute inset-x-0 px-3 sheet-in"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 84px)' }}
+          >
+            <div className="mx-auto flex max-w-md flex-col items-center gap-2">
+              <div className="flex items-center gap-0.5 rounded-full bg-surface px-1.5 py-1 shadow-lift ring-1 ring-hairline/[0.08]">
+                {QUICK_REACTIONS.map((e) => {
+                  const mine = (reactions[trayFor.id] || []).find((r) => r.user_id === user?.id);
+                  return (
+                    <button
+                      key={e}
+                      onClick={() => { void toggleReaction(trayFor, e); setTrayFor(null); }}
+                      onPointerDown={keepKeyboard}
+                      aria-label={`React ${e}`}
+                      className={`emoji-wiggle grid h-11 w-11 place-items-center rounded-full transition active:scale-90 ${
+                        mine?.emoji === e ? 'bg-accent/12' : ''
+                      }`}
+                    >
+                      <Emoji char={e} size={27} />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    setReplyTo(trayFor);
+                    setTrayFor(null);
+                    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+                  }}
+                  onPointerDown={keepKeyboard}
+                  className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-[13px] font-semibold text-fg shadow-lift ring-1 ring-hairline/[0.08] active:scale-95"
+                >
+                  <Reply size={15} /> Reply
+                </button>
+                {/* Long-press is how text used to be selectable; keep a way to
+                    copy without the system selection handles fighting the tray. */}
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(trayFor.content).then(
+                      () => push('Message copied', 'success'),
+                      () => push('Could not copy', 'error')
+                    );
+                    setTrayFor(null);
+                  }}
+                  onPointerDown={keepKeyboard}
+                  className="rounded-full bg-surface px-4 py-2.5 text-[13px] font-semibold text-muted shadow-lift ring-1 ring-hairline/[0.08] active:scale-95"
+                >
+                  Copy
+                </button>
+              </div>
             </div>
           </div>
         </div>,
@@ -1016,6 +1373,7 @@ const keepKeyboard = (e: React.SyntheticEvent) => e.preventDefault();
 const Composer = memo(function Composer({
   text, onTextChange, onSend, sending, canPost,
   attachOpen, emojiOpen, keyboardOpen, inputRef, onAttach, onEmoji,
+  replyingTo, onCancelReply,
 }: {
   text: string;
   onTextChange: (value: string) => void;
@@ -1028,6 +1386,8 @@ const Composer = memo(function Composer({
   inputRef: React.RefObject<HTMLInputElement>;
   onAttach: () => void;
   onEmoji: () => void;
+  replyingTo: { name: string; text: string } | null;
+  onCancelReply: () => void;
 }) {
   return (
     <div
@@ -1036,6 +1396,29 @@ const Composer = memo(function Composer({
          directly on the keyboard when it is open. */
       style={{ paddingBottom: keyboardOpen ? 8 : 'calc(8px + env(safe-area-inset-bottom))' }}
     >
+      {/* The reply strip, Instagram-style: who you are answering, what they
+          said, and one tap to drop it. */}
+      {replyingTo && (
+        <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-2xl bg-surface2/80 px-3 py-2">
+          <span className="h-8 w-[3px] shrink-0 rounded-full bg-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11.5px] font-bold text-accent">
+              Replying to {replyingTo.name}
+            </span>
+            <span className="block truncate text-[12px] text-muted">{replyingTo.text}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onCancelReply}
+            onPointerDown={keepKeyboard}
+            aria-label="Cancel reply"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted active:bg-surface"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {!canPost ? (
         <p className="flex items-center justify-center gap-1.5 py-2.5 text-center text-[12px] font-semibold text-faint">
           <Lock size={12} /> Only admins can post in this channel
@@ -1110,6 +1493,13 @@ const Composer = memo(function Composer({
 function receiptLabel(state: 'sent' | 'seen', iso: string, now: number) {
   const verb = state === 'seen' ? 'Seen' : 'Sent';
   return `${verb} ${timeAgo(iso, now)}`;
+}
+
+/** One chip per emoji, with a count when more than one person picked it. */
+function groupReactions(rows: Reaction[]) {
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
+  return [...counts.entries()].map(([emoji, count]) => ({ emoji, count }));
 }
 
 function MegaphoneIcon() {

@@ -2173,3 +2173,74 @@ Three separate faults in `ChatRoom.tsx`, all in the thread's own scroll handling
   jump-to-latest on send, the keyboard staying up during a scroll, the focus position and
   the typing dots were compiled, not watched. Typing uses Supabase Realtime broadcast on
   the thread channel that already exists — no migration needed.
+
+## Pass 11 — Replies, reactions, and emoji that are not Android's
+
+Requested: reply and reactions on a message, the way TikTok and Instagram do it — double
+tap for ❤️ — and no Android emoji.
+
+### Cause
+
+Nothing existed. `messages` had no parent pointer, there was no reaction table, the bubble
+was a plain `<div>` with no gesture handling, and every emoji in the chat (the composer
+picker, and any emoji sent in a message) was drawn by the device font — Android's own art
+on Android, Apple's on iOS, so the same thread looked like two different apps.
+
+### Fix
+
+* **`supabase/migrations/20261206000000_message_reply_reactions.sql`**
+  * `messages.reply_to_id` (self-reference, `on delete set null`) + index.
+  * `message_reactions` — `(message_id, user_id)` primary key: one emoji per person per
+    message, which is exactly what makes a double-tap toggle instead of stacking hearts.
+    RLS read policy scoped through the existing `messages` policy, no write policies,
+    `replica identity full` so realtime `DELETE` events carry the row, and the table is
+    added to the `supabase_realtime` publication.
+  * `send_chat_message(uuid, text, uuid default null)` — the two-argument signature is
+    **dropped**, not overloaded, so an old call can never become ambiguous. A quote is
+    accepted only when the quoted message belongs to the same thread.
+  * `react_to_message(uuid, text)` — validates membership, upserts the emoji, and deletes
+    it when the same emoji is sent again.
+  * Escrow, refunds, disputes and wallet protection are untouched.
+* **Gestures on the bubble** (`ChatRoom.tsx`): `pointerdown` starts a 420 ms hold →
+  haptic tick → reaction tray; `pointermove > 10 px` cancels it, so scrolling the history
+  never opens anything. A quick second `pointerup` on the same bubble within 320 ms is
+  the double-tap: the ❤️ bursts over the bubble (`reaction-burst`) and toggles through the
+  same `react_to_message` RPC. Right-click opens the same tray on desktop. The bubble
+  `stopPropagation`s, so handling a message no longer blurs the composer or drops the
+  keyboard.
+* **Reply**: the tray's Reply button sets the quoted message and focuses the input; the
+  composer grows a strip reading "Replying to <name>" with the message text and an ✕.
+  The sent bubble carries a quoted block (accent bar, sender, one truncated line) and the
+  quote is tappable: it scrolls the original into view and flashes it once (`msg-flash`).
+* **Reactions on the bubble**: a small clustered pill under the bubble, one chip per
+  emoji with a count when several people chose it, so a reaction is visible without
+  opening anything. Realtime `message_reactions` inserts, updates and deletes merge into
+  the thread live; a failed RPC reloads the truth instead of leaving a reaction nobody
+  else can see.
+* **Emoji art** (`src/components/ui/Emoji.tsx`, `public/emoji/*.png`): 24 emoji from
+  Microsoft's Fluent 3D set (MIT), 256 px PNGs, shipped with the app — the same picture on
+  Android, iOS and desktop instead of the system font. `Emoji` renders the art and falls
+  back to the platform glyph if a file ever fails to load; `EmojiText` swaps the same art
+  inline inside message text. The composer picker and the reaction tray share one set
+  (`EMOJI_SET`, `QUICK_REACTIONS`), and the tray chips breathe continuously
+  (`emoji-wiggle`), with a static reduced-motion fallback. App-wide still uses design
+  tokens; the artwork itself is an image asset, not a colour.
+* **Copy kept**: long-press used to be how text was selected, so the tray also offers
+  Copy — the system selection handles would otherwise fight the tray.
+* **Older database stays working**: if `send_chat_message` rejects the third argument
+  (migration not applied yet), the send retries without the quote instead of failing, and
+  a missing `message_reactions` read simply shows no reactions.
+
+### Checks run
+
+* `.verify/reactions.mjs` (PGlite, real Postgres) → **17/17 PASS**: migration applies,
+  reply stored, a quote from another thread rejected, outsider cannot post, react, switch
+  emoji, re-send the same emoji to remove it, outsider and signed-out cannot react, a
+  missing message is a clean error.
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 6.75s`), 24 emoji files copied into `dist/emoji`.
+* Not verified on a device: no signed-in session and no browser in this checkout, so the
+  hold gesture, the double-tap burst, the tray, the reply strip, the quoted block, the
+  flash-on-jump and the live reaction merge were compiled, not watched. **The migration is
+  not applied to the live database from here** — until it is, replies send without their
+  quote (silent fallback) and reactions cannot be saved.
