@@ -1980,3 +1980,44 @@ chat header the badge was too small.
 * Not verified visually: no signed-in browser session here, so the centred name against a
   long name, the seal at 18px on a 360px header, and dark-mode contrast of `#1D9BF0` were
   compiled but not seen.
+
+---
+
+## Pass 7 — Chat receipts the way Instagram and TikTok do them
+
+### What was wrong
+
+The thread drew a receipt *inside every outgoing bubble*: a faded tick while sending, a
+solid tick once stored, and the recipient's little avatar (an eye in rooms) when read.
+That is WhatsApp grammar, not Instagram/TikTok grammar, and on a phone the 10px tick
+next to the clock was unreadable anyway — the screenshot showed a green bubble with a
+white blob at the corner and no words to explain it.
+
+### Fix
+
+One receipt line, under the **newest message you sent**, in plain words:
+
+* still uploading → `Sending…`
+* stored, not yet read → `Sent just now`
+* the other side opened the thread → `Seen just now` (brightened a step)
+* once the minute has passed the clock replaces "just now" (`Sent 9:49 PM`,
+  `Seen 9:49 PM`), so the line never lies about time.
+* rooms have many readers, so a room only ever says `Sent …`.
+
+### Root cause, precisely
+
+`MessageStatus` was mounted per message (`state={pending ? 'sent' : is_read ? 'seen' :
+'delivered'}`) and encoded the state as an icon shape. Nothing was broken in the data —
+`messages.is_read`, `mark_conversation_read` and the realtime `UPDATE` handler all
+already worked; the *presentation* had no words. `ChatRoom.tsx` now derives
+`lastMineId` (the last message whose `sender_id` is yours) and renders a single
+right-aligned `<span>` beneath that row. `MessageStatus` is deleted, along with its
+`Eye` import and the avatar-in-bubble markup; the bubble keeps only its clock.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 6.54s`).
+* `grep` confirms no `MessageStatus`/`Eye` references remain in `ChatRoom.tsx`.
+* Not verified live: no signed-in session in this checkout, so the label was compiled,
+  not seen against real read receipts.

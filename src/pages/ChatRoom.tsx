@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
-  AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Eye,
+  AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -103,6 +103,15 @@ export default function ChatRoom() {
   const isRoom = kind === 'group' || kind === 'channel';
   const isChannel = kind === 'channel';
   const canPost = !isChannel || (!!conv && conv.owner_id === user?.id);
+
+  // The receipt belongs under the newest message you sent, like Instagram and
+  // TikTok — never inside every bubble.
+  const lastMineId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].sender_id === user?.id) return messages[i].id;
+    }
+    return null;
+  }, [messages, user?.id]);
 
   // ---- ONE profile source of truth for the header, the profile page and the
   // inbox. Roles are never inferred from who started the DM.
@@ -657,18 +666,29 @@ export default function ChatRoom() {
                         }`}
                       >
                         {chatTime(msg.created_at)}
-                        {isMe && (
-                          <MessageStatus
-                            state={msg.pending ? 'sent' : msg.is_read ? 'seen' : 'delivered'}
-                            photo={isRoom ? null : avatarUrl}
-                            photoFallback={isRoom ? null : avatarFallback}
-                            name={isRoom ? null : headerName}
-                            room={isRoom}
-                          />
-                        )}
                       </div>
                     </div>
                   </div>
+
+                  {/* Receipt line: one place, under the newest message you
+                      sent — "Sent just now" until they open it, then
+                      "Seen just now", exactly like Instagram and TikTok. */}
+                  {isMe && msg.id === lastMineId && (
+                    <div className="mt-1 flex justify-end pr-1 fade-in">
+                      <span
+                        className={`text-[11px] font-medium ${
+                          !msg.pending && !isRoom && msg.is_read ? 'text-fg/75' : 'text-muted'
+                        }`}
+                        aria-live="polite"
+                      >
+                        {msg.pending
+                          ? 'Sending…'
+                          : isRoom
+                            ? sentLabel(msg.created_at)
+                            : receiptLabel(msg.is_read ? 'seen' : 'sent', msg.created_at)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -965,61 +985,20 @@ const Composer = memo(function Composer({
 });
 
 /**
- * Message status — never a double tick.
- *
- * A single check means the message left this device (faded) or reached the
- * server (solid). Once it has been read, the recipient's own face appears
- * beside the time, which says "seen" more clearly than two ticks ever did. In
- * a room the reader is not one person, so the mark is an eye instead.
+ * Receipt wording, the way Instagram and TikTok do it: the phrase carries the
+ * meaning, so there is no tick to decode. Fresh activity reads "just now";
+ * once the minute passes the clock replaces it ("Seen 2:14 PM").
  */
-function MessageStatus({
-  state, photo, photoFallback, name, room,
-}: {
-  state: 'sent' | 'delivered' | 'seen';
-  photo?: string | null;
-  photoFallback?: string | null;
-  name?: string | null;
-  room?: boolean;
-}) {
-  if (state !== 'seen') {
-    return (
-      <span
-        className={`inline-flex h-[11px] w-3.5 shrink-0 items-center ${
-          state === 'sent' ? 'text-onbrand/50' : 'text-onbrand/75'
-        }`}
-        aria-label={state === 'sent' ? 'Sent' : 'Delivered'}
-        title={state === 'sent' ? 'Sent' : 'Delivered'}
-      >
-        <svg width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden>
-          <path
-            d="M1 6.2 4.2 9.4 10.8 1.6"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-    );
-  }
+function receiptLabel(state: 'sent' | 'seen', iso: string) {
+  const then = new Date(iso).getTime();
+  const fresh = Number.isNaN(then) || Date.now() - then < 60_000;
+  const verb = state === 'seen' ? 'Seen' : 'Sent';
+  return fresh ? `${verb} just now` : `${verb} ${chatTime(iso)}`;
+}
 
-  const label = name ? `Read by ${name}` : 'Read';
-
-  if (room || !(photo || photoFallback)) {
-    return (
-      <span className="inline-flex items-center text-onbrand" aria-label={label} title={label}>
-        <Eye size={12} strokeWidth={2.3} />
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center" aria-label={label} title={label}>
-      <span className="grid h-[16px] w-[16px] place-items-center overflow-hidden rounded-full ring-[1.5px] ring-onbrand/45">
-        <Avatar src={photo} fallbackSrc={photoFallback} name={name || '?'} size={16} />
-      </span>
-    </span>
-  );
+/** A room has many readers, so it only reports that the message was sent. */
+function sentLabel(iso: string) {
+  return receiptLabel('sent', iso);
 }
 
 function MegaphoneIcon() {
