@@ -70,6 +70,10 @@ interface Member {
 const EMOJIS = EMOJI_SET;
 
 const GROUP_GAP = 5 * 60 * 1000;
+// Swipe-to-reply: how far the bubble has to travel, and how far it can travel.
+const REPLY_SWIPE_TRIGGER = 56;
+const REPLY_SWIPE_MAX = 88;
+const SWIPE_EASE = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
 
 const sameRun = (a?: Message, b?: Message) => {
   if (!a || !b) return false;
@@ -138,6 +142,15 @@ export default function ChatRoom() {
   // can never trigger them: a held finger opens the tray, a second quick tap
   // on the same bubble is the ❤️ double-tap.
   const pressRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  // The same finger can turn a press into a sideways drag (reply) or a scroll.
+  // The bubble is translated through the DOM here, not through state, so a
+  // drag never re-renders the whole thread at 60 fps.
+  const swipeRef = useRef<{
+    id: string;
+    dx: number;
+    engaged: boolean;
+    el: HTMLElement;
+  } | null>(null);
   const longPress = useRef<number | null>(null);
   const lastTap = useRef<{ id: string; t: number } | null>(null);
   const burstTimer = useRef<number | null>(null);
@@ -602,13 +615,25 @@ export default function ChatRoom() {
     [user, reactions, push, loadReactions]
   );
 
+  /** Drop a swipe and put the bubble back where the thread laid it out. */
+  const resetSwipe = useCallback(() => {
+    const s = swipeRef.current;
+    swipeRef.current = null;
+    if (!s?.engaged) return;
+    s.el.style.transition = SWIPE_EASE;
+    s.el.style.transform = '';
+    const hint = s.el.parentElement?.querySelector<HTMLElement>('[data-swipe-hint]');
+    if (hint) hint.style.opacity = '0';
+  }, []);
+
   const cancelPress = useCallback(() => {
     if (longPress.current) {
       window.clearTimeout(longPress.current);
       longPress.current = null;
     }
     pressRef.current = null;
-  }, []);
+    resetSwipe();
+  }, [resetSwipe]);
 
   /** A held finger on a bubble opens the emoji tray. */
   const startPress = useCallback((msg: Message, e: React.PointerEvent) => {
@@ -616,6 +641,7 @@ export default function ChatRoom() {
     // Handling a bubble must not blur the composer or dismiss the keyboard.
     e.stopPropagation();
     pressRef.current = { id: msg.id, x: e.clientX, y: e.clientY };
+    swipeRef.current = { id: msg.id, dx: 0, engaged: false, el: e.currentTarget as HTMLElement };
     if (longPress.current) window.clearTimeout(longPress.current);
     longPress.current = window.setTimeout(() => {
       longPress.current = null;
@@ -625,11 +651,41 @@ export default function ChatRoom() {
     }, 420);
   }, []);
 
+  /**
+   * One finger, three outcomes: a straight tap (double-tap heart), a still hold
+   * (tray) or a sideways drag to the right (reply, Telegram-style). Scrolling
+   * wins until the movement is clearly horizontal, so the history still scrolls.
+   */
   const movePress = useCallback(
     (e: React.PointerEvent) => {
       const p = pressRef.current;
-      if (!p) return;
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) cancelPress();
+      const s = swipeRef.current;
+      if (!p || !s) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+
+      if (!s.engaged) {
+        // Only a clear drag to the right is a reply; anything else is a scroll.
+        if (dx < 12 || dx < Math.abs(dy)) {
+          if (Math.hypot(dx, dy) > 10) cancelPress();
+          return;
+        }
+        // A mouse drag is text selection territory, never a swipe.
+        if (e.pointerType === 'mouse') return;
+        // A drag is not a hold: stop the tray from opening mid-swipe.
+        if (longPress.current) {
+          window.clearTimeout(longPress.current);
+          longPress.current = null;
+        }
+        s.engaged = true;
+        s.el.style.transition = 'none';
+      }
+
+      const d = Math.max(0, Math.min(REPLY_SWIPE_MAX, dx));
+      s.dx = d;
+      s.el.style.transform = `translateX(${d}px)`;
+      const hint = s.el.parentElement?.querySelector<HTMLElement>('[data-swipe-hint]');
+      if (hint) hint.style.opacity = String(Math.min(1, d / REPLY_SWIPE_TRIGGER));
     },
     [cancelPress]
   );
@@ -644,6 +700,25 @@ export default function ChatRoom() {
       }
       const p = pressRef.current;
       pressRef.current = null;
+
+      // The drag already answered the question: past the trigger it replies,
+      // short of it the bubble springs back and nothing else happens.
+      const s = swipeRef.current;
+      if (s?.engaged) {
+        // A bubble that has not reached the server cannot be quoted yet.
+        const passed =
+          s.dx >= REPLY_SWIPE_TRIGGER && !msg.pending && !msg.id.startsWith('temp-');
+        resetSwipe();
+        lastTap.current = null;
+        if (passed) {
+          navigator.vibrate?.(10);
+          setReplyTo(msg);
+          requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+        }
+        return;
+      }
+      swipeRef.current = null;
+
       if (!p || p.id !== msg.id) return;
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) return;
 
@@ -658,7 +733,7 @@ export default function ChatRoom() {
       }
       lastTap.current = { id: msg.id, t: Date.now() };
     },
-    [toggleReaction]
+    [toggleReaction, resetSwipe]
   );
 
   /** Tap a quote to go back to the message it answers, and flash it once. */
@@ -977,43 +1052,55 @@ export default function ChatRoom() {
                     )}
 
                     <div className="relative min-w-0 max-w-[75%]">
+                      {/* Revealed by the bubble sliding over it, exactly as
+                          WhatsApp/Telegram show the reply arrow mid-swipe. */}
+                      <span
+                        data-swipe-hint
+                        aria-hidden
+                        className={`pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-150 ${
+                          isMe ? 'text-onbrand/70' : 'text-accent'
+                        }`}
+                      >
+                        <Reply size={17} strokeWidth={2.2} />
+                      </span>
                       <div
                         onPointerDown={(e) => startPress(msg, e)}
                         onPointerMove={movePress}
                         onPointerUp={(e) => endPress(msg, e)}
                         onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); setTrayFor(msg); }}
-                        className={`relative w-fit max-w-full select-none rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
+                        className={`relative w-fit max-w-full touch-pan-y select-none rounded-[18px] px-3.5 py-2 text-[14.5px] leading-[1.45] ${
                           isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
                         } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
                           msg.pending ? 'opacity-70' : ''
                         } ${flashId === msg.id ? 'msg-flash' : ''}`}
                       >
                         {msg.reply_to_id && (
+                          /* Telegram's quote block: full bubble width, a flush
+                             accent bar down the whole block, the sender in the
+                             accent colour and one truncated preview line. */
                           <button
                             type="button"
                             onPointerDown={keepKeyboard}
                             onClick={() => msg.reply_to_id && jumpTo(msg.reply_to_id)}
-                            className={`mb-1.5 flex w-full max-w-[240px] items-center gap-2 overflow-hidden rounded-xl px-2 py-1 text-left ${
-                              isMe ? 'bg-onbrand/15' : 'bg-fg/[0.07]'
+                            className={`mb-1 flex w-full min-w-0 items-stretch gap-1.5 overflow-hidden rounded-[7px] pr-2 text-left active:opacity-80 ${
+                              isMe ? 'bg-onbrand/15' : 'bg-fg/[0.06]'
                             }`}
                           >
                             <span
-                              className={`h-7 w-[2.5px] shrink-0 rounded-full ${
-                                isMe ? 'bg-onbrand/60' : 'bg-accent'
-                              }`}
+                              className={`w-[3px] shrink-0 ${isMe ? 'bg-onbrand/70' : 'bg-accent'}`}
                             />
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-1 py-[3px]">
                               <span
-                                className={`block truncate text-[11px] font-bold ${
+                                className={`block truncate text-[11.5px] font-semibold leading-tight ${
                                   isMe ? 'text-onbrand' : 'text-accent'
                                 }`}
                               >
                                 {replyMsg ? labelFor(replyMsg.sender_id) : 'Message'}
                               </span>
                               <span
-                                className={`block truncate text-[11.5px] ${
-                                  isMe ? 'text-onbrand/80' : 'text-muted'
+                                className={`mt-px block truncate text-[12px] leading-snug ${
+                                  isMe ? 'text-onbrand/75' : 'text-muted'
                                 }`}
                               >
                                 {replyMsg ? replyMsg.content : 'Original message'}
@@ -1027,16 +1114,20 @@ export default function ChatRoom() {
                             {senderNames[msg.sender_id] || 'Member'}
                           </p>
                         )}
-                        <p className="whitespace-pre-wrap break-words">
+                        {/* The timestamp rides the last line of the text instead
+                            of adding a row under it, so a one-word message stays
+                            one line tall. It only drops below when the line is
+                            full — the same rule Telegram and iMessage use. */}
+                        <p className="block whitespace-pre-wrap break-words">
                           <EmojiText text={msg.content} size={18} />
+                          <span
+                            className={`float-right ml-2 mt-[5px] select-none text-[10.5px] font-medium tabular-nums ${
+                              isMe ? 'text-onbrand/70' : 'text-faint'
+                            }`}
+                          >
+                            {chatTime(msg.created_at)}
+                          </span>
                         </p>
-                        <div
-                          className={`flex items-center justify-end gap-1 mt-0.5 text-[10.5px] font-medium tabular-nums ${
-                            isMe ? 'text-onbrand/70' : 'text-faint'
-                          }`}
-                        >
-                          {chatTime(msg.created_at)}
-                        </div>
 
                         {/* The double-tap heart, the way Instagram/TikTok burst it */}
                         {burstId === msg.id && (

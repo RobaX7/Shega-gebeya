@@ -2244,3 +2244,74 @@ on Android, Apple's on iOS, so the same thread looked like two different apps.
   flash-on-jump and the live reaction merge were compiled, not watched. **The migration is
   not applied to the live database from here** — until it is, replies send without their
   quote (silent fallback) and reactions cannot be saved.
+
+---
+
+## Pass 12 — reply block, inline timestamp, swipe-to-reply
+
+The screenshots from the phone showed three specific things: the quoted block read like a
+floating chip instead of Telegram's quote, every bubble carried the clock on a third row
+(so "No" was three lines tall), and replying needed the long-press tray even though a
+sideways drag is the gesture everyone already knows.
+
+### 1. The quote block is Telegram's, not a chip
+
+**Cause.** The quoted block was `max-w-[240px]`, shrink-wrapped to its own text, with the
+accent bar as a separate 28 px pill inside the padding and a 12 px corner radius. It never
+shared the bubble's width, so a two-word quote looked like a badge floating above the text.
+
+**Fix.** One inset block the full width of the bubble: a 3 px bar flush down the whole left
+edge (`items-stretch`, so the bar is exactly the block height), radius 7 px, `bg-fg/[0.06]`
+on received bubbles and `bg-onbrand/15` on your own, the sender name in the accent colour
+(`text-[11.5px] font-semibold`, white on your own bubble) and one truncated preview line
+under it. `max-w-[240px]` is gone; the bubble's own `max-w-[75%]` caps a long quote, so the
+quote and the message share one right edge — exactly the Telegram shape.
+
+### 2. The clock no longer adds a row
+
+**Cause.** The timestamp was its own `flex justify-end` row under the text with
+`mt-0.5`. Every bubble was at least text + one line of clock + 2 px, which is why a
+one-word "No" came out three lines tall.
+
+**Fix.** The timestamp is now a `float-right` span **inside** the text paragraph, with
+`mt-[5px] ml-2` and tabular numerals, so it sits on the last line of the message and the
+bubble stays one line tall. Floats are placed at the end of the inline flow, so a short
+message shows `No   10:19 PM` on one line, a wrapped message puts the clock at the
+bottom-right of its last line, and only when that line is full does the clock drop to a
+line of its own — the same rule Telegram and iMessage use. Nothing was removed: the time
+is still in every bubble.
+
+### 3. Swipe a bubble to the right to reply
+
+**Cause.** Replying required the long-press tray (`Reply` button), so it was two gestures
+and a menu away.
+
+**Fix.** A second touch gesture on the same handlers, decided on `pointerup` so it can
+never fire by accident:
+
+* `startPress` also records the bubble element and a "swipe not engaged yet" flag.
+* `movePress` engages only when the finger has moved **12 px to the right** and further
+  horizontally than vertically. Until then the old rule stands (more than 10 px of motion
+  cancels the press), so scrolling the history still scrolls and a hold still opens the
+  tray — engaging a swipe clears the pending long-press timer.
+* The bubble is translated through the DOM (`style.transform`) rather than React state,
+  so the drag never re-renders the thread at 60 fps; it is clamped to 88 px with the reply
+  arrow behind it fading in (`opacity = dx / 56`).
+* Past 56 px on `pointerup` the bubble springs back (`transform 160ms cubic-bezier(.22,1,.36,1)`),
+  it buzzes once and the message is quoted in the composer with the input focused; short of
+  it the bubble springs back and nothing else happens. `pointercancel` restores it too.
+* A mouse drag is excluded (`pointerType === 'mouse'`) — that is text-selection territory on
+  desktop — and a pending bubble (no server id yet) can never be quoted by a swipe.
+* `touch-pan-y` on the bubble lets the browser keep vertical panning while horizontal
+  movement is left to the gesture.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 6.48s`).
+* Layout verified in a real browser on a static reproduction of the exact bubble markup
+  (`artifacts/bubble-check.html`): "No" and "Cool!" render one line tall with the clock on
+  the same line, a wrapped message keeps the clock on its last line, the quote block spans
+  the bubble in both colours, and the mid-swipe bubble shows the arrow behind it.
+* Not verified on a device: no signed-in session in this checkout, so the drag gesture
+  itself (thresholds, spring-back, arrow fade) was compiled and reasoned through, never
+  swiped. The gesture is pure DOM math with no server dependency.
