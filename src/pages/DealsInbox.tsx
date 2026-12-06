@@ -588,7 +588,7 @@ export default function DealsInbox() {
                             {name}
                           </p>
                           {verified && (
-                            <BadgeCheck size={14} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                            <BadgeCheck size={14} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                           )}
                           {chat.pinned && <Pin size={11} className="shrink-0 text-faint" fill="currentColor" />}
                           {chat.muted && <BellOff size={11} className="shrink-0 text-faint" />}
@@ -650,7 +650,7 @@ export default function DealsInbox() {
                 <div className="flex items-center gap-1">
                   <p className="truncate text-[15px] font-semibold text-fg">{displayName(actionChat)}</p>
                   {actionChat.kind === 'direct' && isVerifiedUser(actionChat.other_username) && (
-                    <BadgeCheck size={15} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                    <BadgeCheck size={15} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                   )}
                 </div>
                 <p className="truncate text-[11.5px] font-medium text-faint">

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
-  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound,
+  BadgeCheck, AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Eye,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -18,6 +18,7 @@ import { usePresenceLabel } from '@/lib/presence';
 import { REVIEWS_ENABLED } from '@/lib/features';
 import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
+import ChatKickoff from '@/components/ui/ChatKickoff';
 
 interface Message {
   id: string;
@@ -539,7 +540,7 @@ export default function ChatRoom() {
                   </span>
                 )}
                 {otherVerified && (
-                  <BadgeCheck size={14} className="shrink-0 text-accent" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                  <BadgeCheck size={14} className="shrink-0 text-verified" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                 )}
               </span>
               <span className="mt-0.5 block truncate text-[11.5px] font-normal text-muted">
@@ -591,9 +592,13 @@ export default function ChatRoom() {
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-8">
-            <div className="w-20 h-20 rounded-[20px] bg-surface/80 backdrop-blur shadow-lift flex items-center justify-center mb-5 ring-1 ring-hairline/10">
-              {isRoom ? <Users size={26} className="text-accent" /> : <Sparkles size={26} className="text-accent" />}
-            </div>
+            {isRoom ? (
+              <div className="w-20 h-20 rounded-[20px] bg-surface/80 backdrop-blur shadow-lift flex items-center justify-center mb-5 ring-1 ring-hairline/10">
+                <Users size={26} className="text-accent" />
+              </div>
+            ) : (
+              <ChatKickoff size={84} className="mb-5" />
+            )}
             <p className="text-[16px] font-extrabold tracking-tight text-fg">
               {isRoom ? `Welcome to ${title}` : 'No messages yet'}
             </p>
@@ -654,8 +659,12 @@ export default function ChatRoom() {
                       >
                         {chatTime(msg.created_at)}
                         {isMe && (
-                          <MessageTicks
+                          <MessageStatus
                             state={msg.pending ? 'sent' : msg.is_read ? 'seen' : 'delivered'}
+                            photo={isRoom ? null : avatarUrl}
+                            photoFallback={isRoom ? null : avatarFallback}
+                            name={isRoom ? null : headerName}
+                            room={isRoom}
                           />
                         )}
                       </div>
@@ -832,7 +841,7 @@ export default function ChatRoom() {
                     <div className="flex items-center gap-1">
                       <p className="text-[14px] font-bold text-fg truncate">{m.full_name || 'Member'}</p>
                       {isVerifiedUser(m.username) && (
-                        <BadgeCheck size={14} className="text-accent shrink-0" fill="rgb(var(--brand))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
+                        <BadgeCheck size={14} className="text-verified shrink-0" fill="rgb(var(--verified-solid))" strokeWidth={1.5} color="rgb(var(--on-brand))" />
                       )}
                     </div>
                     <p className="text-[11.5px] text-faint truncate">
@@ -958,29 +967,60 @@ const Composer = memo(function Composer({
   );
 });
 
-function MessageTicks({ state }: { state: 'sent' | 'delivered' | 'seen' }) {
-  const seen = state === 'seen';
-  const color = seen ? 'text-onbrand' : 'text-onbrand/60';
-  return (
-    <span className={`inline-flex h-[11px] w-4 shrink-0 items-center ${color}`} aria-label={state}>
-      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" aria-hidden>
-        <path
-          d="M1 6.3 4.3 9.5 10.3 1.6"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {state !== 'sent' && (
+/**
+ * Message status — never a double tick.
+ *
+ * A single check means the message left this device (faded) or reached the
+ * server (solid). Once it has been read, the recipient's own face appears
+ * beside the time, which says "seen" more clearly than two ticks ever did. In
+ * a room the reader is not one person, so the mark is an eye instead.
+ */
+function MessageStatus({
+  state, photo, photoFallback, name, room,
+}: {
+  state: 'sent' | 'delivered' | 'seen';
+  photo?: string | null;
+  photoFallback?: string | null;
+  name?: string | null;
+  room?: boolean;
+}) {
+  if (state !== 'seen') {
+    return (
+      <span
+        className={`inline-flex h-[11px] w-3.5 shrink-0 items-center ${
+          state === 'sent' ? 'text-onbrand/50' : 'text-onbrand/75'
+        }`}
+        aria-label={state === 'sent' ? 'Sent' : 'Delivered'}
+        title={state === 'sent' ? 'Sent' : 'Delivered'}
+      >
+        <svg width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden>
           <path
-            d="M6.2 6.3 9.5 9.5 15.5 1.6"
+            d="M1 6.2 4.2 9.4 10.8 1.6"
             stroke="currentColor"
-            strokeWidth="1.6"
+            strokeWidth="1.7"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-        )}
-      </svg>
+        </svg>
+      </span>
+    );
+  }
+
+  const label = name ? `Read by ${name}` : 'Read';
+
+  if (room || !(photo || photoFallback)) {
+    return (
+      <span className="inline-flex items-center text-onbrand" aria-label={label} title={label}>
+        <Eye size={12} strokeWidth={2.3} />
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center" aria-label={label} title={label}>
+      <span className="grid h-[16px] w-[16px] place-items-center overflow-hidden rounded-full ring-[1.5px] ring-onbrand/45">
+        <Avatar src={photo} fallbackSrc={photoFallback} name={name || '?'} size={16} />
+      </span>
     </span>
   );
 }

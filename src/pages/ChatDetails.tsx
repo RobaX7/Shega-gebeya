@@ -9,6 +9,7 @@ import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
 import Skeleton from '@/components/ui/Skeleton';
 import Sheet from '@/components/ui/Sheet';
+import ExpandableBio from '@/components/ui/ExpandableBio';
 import ImageCropper from '@/components/ui/ImageCropper';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -361,7 +362,7 @@ export default function ChatDetails() {
           <h1 className="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[22px] font-semibold tracking-tight text-fg">
             <span className="truncate">{roomName}</span>
             {otherVerified && (
-              <BadgeCheck size={18} className="shrink-0 text-accent" aria-label="Verified account" />
+              <BadgeCheck size={18} className="shrink-0 text-verified" aria-label="Verified account" />
             )}
           </h1>
 
@@ -399,9 +400,10 @@ export default function ChatDetails() {
           )}
 
           {(isDirect ? other?.bio : details.description) && (
-            <p className="mt-3 max-w-[40ch] whitespace-pre-wrap text-[13.5px] leading-relaxed text-muted">
-              {isDirect ? other?.bio : details.description}
-            </p>
+            <ExpandableBio
+              text={isDirect ? other?.bio : details.description}
+              className="mt-3 max-w-[40ch] text-[13.5px] leading-relaxed text-muted"
+            />
           )}
         </div>
 

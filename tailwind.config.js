@@ -30,6 +30,8 @@ export default {
         warn: 'rgb(var(--warning) / <alpha-value>)',
         danger: 'rgb(var(--danger) / <alpha-value>)',
         info: 'rgb(var(--info) / <alpha-value>)',
+        verified: 'rgb(var(--verified) / <alpha-value>)',
+        'verified-solid': 'rgb(var(--verified-solid) / <alpha-value>)',
         'ok-solid': 'rgb(var(--ok-solid) / <alpha-value>)',
         'warn-solid': 'rgb(var(--warn-solid) / <alpha-value>)',
         'danger-solid': 'rgb(var(--danger-solid) / <alpha-value>)',

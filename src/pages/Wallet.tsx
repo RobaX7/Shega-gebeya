@@ -1,6 +1,6 @@
 import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Wallet as WalletIcon, ArrowDownToLine, ArrowUpFromLine, Copy, Check, Clock, CheckCircle2, XCircle, Loader2, Send, Building2, Smartphone } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -13,6 +13,7 @@ export default function Wallet() {
   const { user, profile, refreshProfile } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
+  const [params] = useSearchParams();
   
   const [requests, setRequests] = useState<any[]>([]);
   const [txs, setTxs] = useState<any[]>([]);
@@ -47,6 +48,13 @@ export default function Wallet() {
   };
 
   useEffect(() => { load(); }, [user]);
+
+  // The wallet card on the profile deep-links straight into an action
+  // (`/wallet?action=send`), so Send and Deposit are always one tap away.
+  useEffect(() => {
+    const action = params.get('action');
+    if (action === 'send' || action === 'deposit') setModal(action);
+  }, [params]);
 
   const spendable = Number(profile?.balance ?? 0);
   const withdrawable = Number((profile as any)?.withdrawable_balance ?? 0);
@@ -128,16 +136,32 @@ export default function Wallet() {
             </div>
           </div>
 
-          {/* Action Buttons */}
+          {/* Action Buttons — every wallet action is visible here: Deposit,
+              Send and Withdraw, all the same height so none reads as missing. */}
           <div className="grid grid-cols-3 gap-2 mt-4">
-            <button onClick={() => setModal('deposit')} className="h-12 rounded-2xl bg-solid text-onbrand text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition shadow-sm">
-              <ArrowDownToLine size={16} /> Top Up
+            <button
+              type="button"
+              onClick={() => setModal('deposit')}
+              aria-label="Deposit money"
+              className="h-[60px] rounded-2xl bg-solid text-onbrand text-[12.5px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-95 transition shadow-sm"
+            >
+              <ArrowDownToLine size={17} /> Deposit
             </button>
-            <button onClick={() => setModal('send')} className="h-12 rounded-2xl bg-surface text-accent shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-hairline/10">
-              <Send size={16} /> Send
+            <button
+              type="button"
+              onClick={() => setModal('send')}
+              aria-label="Send money"
+              className="h-[60px] rounded-2xl bg-surface text-accent shadow-sm text-[12.5px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-95 transition border border-hairline/10"
+            >
+              <Send size={17} /> Send
             </button>
-            <button onClick={() => { if (withdrawable < 10) return push('Min withdraw is 10 ETB', 'error'); setModal('withdraw'); }} className="h-12 rounded-2xl bg-surface text-fg shadow-sm text-[13px] font-semibold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition border border-hairline/10">
-              <ArrowUpFromLine size={16} /> Withdraw
+            <button
+              type="button"
+              onClick={() => { if (withdrawable < 10) return push('Min withdraw is 10 ETB', 'error'); setModal('withdraw'); }}
+              aria-label="Withdraw money"
+              className="h-[60px] rounded-2xl bg-surface text-fg shadow-sm text-[12.5px] font-semibold flex flex-col items-center justify-center gap-1 active:scale-95 transition border border-hairline/10"
+            >
+              <ArrowUpFromLine size={17} /> Withdraw
             </button>
           </div>
 
@@ -274,7 +298,7 @@ function AutoDepositModal({ onClose, onDone }: { onClose: () => void; onDone: ()
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-scrim/55 backdrop-blur-sm">
       <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
-        <h3 className="font-bold text-[20px] text-center mb-1">Top Up Wallet</h3>
+        <h3 className="font-bold text-[20px] text-center mb-1">Deposit to Wallet</h3>
         <p className="text-[13px] text-center text-muted mb-4">
           {step === 'amount'
             ? 'Choose the amount and how you will pay.'
@@ -498,7 +522,9 @@ function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () =
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-scrim/55 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 shadow-2xl animate-slide-up">
+      {/* Scrolls on a short screen so the Send button is never pushed off the
+          bottom of the sheet. */}
+      <div className="relative w-full max-w-md bg-surface rounded-t-[32px] sm:rounded-[32px] p-6 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto overscroll-contain">
         {step === 'details' ? (
           <>
             <h3 className="font-bold text-[20px] text-center mb-1">Send Money</h3>

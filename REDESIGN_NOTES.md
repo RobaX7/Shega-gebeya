@@ -1864,3 +1864,75 @@ Also re-ran `node .verify/transfer.mjs` (30/30, no regression), `tsc --noEmit` (
   `verified_at` in this change.
 * Not verified visually: no browser pass this turn. The profile header, badge and offer
   composer were checked by type-check and build, not by pixels.
+
+---
+
+## Pass 5 — wallet actions, seen marks, and a profile that reads properly
+
+Seven small fixes, all in the client except one new token pair. Nothing about escrow,
+refunds, disputes or wallet protection was touched.
+
+### 1. Wallet: Deposit and Send are now visible actions
+
+* **Root cause.** Two surfaces call themselves "the wallet". `/wallet` already had three
+  buttons, but the wallet card on **You** (`Profile.tsx`) only offered *Top up* and
+  *History* — so Send was genuinely missing there, and "Top up" never read as Deposit.
+  The Send sheet also had no height cap, so on a short screen the `Confirm & send`
+  button could sit below the fold.
+* **Fix.** The wallet card is now `Deposit / Send / History`, deep-linking to
+  `/wallet?action=deposit` and `/wallet?action=send`; `Wallet` reads `action` and opens
+  that sheet. On `/wallet` the three actions are `Deposit / Send / Withdraw`, all 60px
+  tall with aria-labels, and *Top Up* is renamed *Deposit* ("Deposit to Wallet").
+  The Send sheet is `max-h-[92vh] overflow-y-auto` with a safe-area bottom pad, so the
+  send button is always reachable.
+
+### 2. Read state: no more double ticks
+
+`MessageTicks` (one tick = sent, two ticks = delivered *and* seen, at two opacities) is
+replaced by `MessageStatus`:
+
+| State | Mark |
+| --- | --- |
+| pending | faded single tick ("Sent") |
+| delivered | solid single tick ("Delivered") |
+| seen, direct chat | the recipient's own 16px photo beside the time, ring on brand |
+| seen, room / no photo | small eye icon ("Read") |
+
+The photo comes from the same header avatar already resolved for the conversation, so
+nothing new is fetched and there is no flicker.
+
+### 3. Profile text realigned
+
+`UserProfile` was a fully centred stack (avatar, name, handle, ID chip, bio), which
+ragged every line of a multi-line bio. It is now a left-aligned identity row — 88px
+photo, then name + blue badge, handle and ID chip on one axis — with the bio starting
+at the same left edge and no centre column.
+
+### 4. Verified badge is blue
+
+New tokens `--verified` / `--verified-solid` (light `32 94 178` / `37 99 235`, dark
+`128 174 255` / `47 107 224`) and `verified` / `verified-solid` colour utilities. Every
+user-facing `BadgeCheck` — profile, chat details, chat header, room member rows, deals
+inbox — now uses them instead of the brand green.
+
+### 5. First-message art
+
+The `Sparkles` (AI-looking) glyph on an empty direct chat is replaced by
+`ChatKickoff`: two overlapping chat bubbles (brand→info gradient, token surface) with a
+spark, drawn as inline SVG on a token gradient tile. It also removes the "this chat has
+an AI assistant" impression. Rooms keep their `Users` tile.
+
+### 6. Bios are clamped
+
+New `ExpandableBio` (word limit 28 by default) renders a `…` preview plus **Read more**
+/ **Show less**. Used on the public profile and in chat details. A 5,000-word bio is now
+three lines with a toggle instead of the whole page.
+
+### 7. Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 6.01s`).
+* Built CSS contains all four `--verified` values and the `.text-verified` utility.
+* Not verified visually: no browser pass and no live session in this checkout, so the
+  seen-avatar mark, the new kickoff art, the 360/430 layouts and light/dark contrast of
+  the blue badge were checked by compile only.

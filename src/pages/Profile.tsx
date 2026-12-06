@@ -178,17 +178,23 @@ export default function Profile() {
             </p>
             <p className="relative mt-1 text-[11.5px] font-medium text-onbrand/75">Available · Shega wallet</p>
 
-            <div className="relative mt-4 flex gap-2">
+            <div className="relative mt-4 grid grid-cols-3 gap-2">
               <Link
-                to="/wallet"
-                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-onink text-[13px] font-semibold"
+                to="/wallet?action=deposit"
+                className="press inline-flex h-10 items-center justify-center rounded-full bg-onink text-[12.5px] font-semibold"
                 style={{ color: 'rgb(var(--brand-ink))' }}
               >
-                Top up
+                Deposit
+              </Link>
+              <Link
+                to="/wallet?action=send"
+                className="press inline-flex h-10 items-center justify-center rounded-full bg-onbrand/15 text-[12.5px] font-semibold text-onbrand"
+              >
+                Send
               </Link>
               <Link
                 to="/wallet"
-                className="press inline-flex h-10 flex-1 items-center justify-center rounded-full bg-onbrand/15 text-[13px] font-semibold text-onbrand"
+                className="press inline-flex h-10 items-center justify-center rounded-full bg-onbrand/15 text-[12.5px] font-semibold text-onbrand"
               >
                 History
               </Link>

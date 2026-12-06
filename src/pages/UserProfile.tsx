@@ -7,6 +7,7 @@ import {
 import { Screen, TopBar } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
 import Skeleton from '@/components/ui/Skeleton';
+import ExpandableBio from '@/components/ui/ExpandableBio';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -202,41 +203,48 @@ export default function UserProfile() {
     <Screen>
       <TopBar title="Profile" />
       <div className="mx-auto w-full max-w-lg px-5 pb-10">
-        <div className="flex flex-col items-center pt-2 text-center">
+        {/* Identity sits on one left-aligned axis (photo, name, handle, ID) so
+            the text never fights the avatar for the centre line, and a long
+            bio starts at the same edge as everything else. */}
+        <div className="flex items-start gap-4 pt-2">
           <button
             type="button"
             onClick={() => avatar && setViewer(true)}
-            className="press rounded-full"
+            className="press shrink-0 rounded-full"
             aria-label="View profile picture"
           >
-            <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={96} ring />
+            <Avatar src={avatar} fallbackSrc={avatarFallback} name={name} size={88} ring />
           </button>
-          <h1 className="mt-3 flex max-w-full items-center justify-center gap-1.5 text-[22px] font-semibold tracking-tight text-fg">
-            <span className="truncate">{name}</span>
-            {verified && (
-              <BadgeCheck size={18} className="shrink-0 text-accent" aria-label="Verified account" />
+          <div className="min-w-0 flex-1 pt-0.5 text-left">
+            <h1 className="flex min-w-0 items-center gap-1.5 text-[21px] font-semibold leading-tight tracking-tight text-fg">
+              <span className="truncate">{name}</span>
+              {verified && (
+                <BadgeCheck size={18} className="shrink-0 text-verified" aria-label="Verified account" />
+              )}
+            </h1>
+            {person.username && (
+              <p className="mt-1 truncate text-[13.5px] text-muted">@{person.username}</p>
             )}
-          </h1>
-          {person.username && (
-            <p className="mt-0.5 truncate text-[13.5px] text-muted">@{person.username}</p>
-          )}
-          {person.member_id && (
-            <button
-              type="button"
-              onClick={copyId}
-              className="press mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[12px] font-semibold text-fg"
-              aria-label="Copy member ID"
-            >
-              <span className="tnum">ID {formatMemberId(person.member_id)}</span>
-              {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
-            </button>
-          )}
-          {person.bio && (
-            <p className="mt-3 max-w-[38ch] whitespace-pre-wrap text-[13.5px] leading-relaxed text-muted">
-              {person.bio}
-            </p>
-          )}
+            {person.member_id && (
+              <button
+                type="button"
+                onClick={copyId}
+                className="press mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[12px] font-semibold text-fg"
+                aria-label="Copy member ID"
+              >
+                <span className="tnum">ID {formatMemberId(person.member_id)}</span>
+                {copied ? <Check size={12} className="text-ok" /> : <Copy size={12} className="text-muted" />}
+              </button>
+            )}
+          </div>
         </div>
+
+        {person.bio && (
+          <ExpandableBio
+            text={person.bio}
+            className="mt-4 text-left text-[13.5px] leading-relaxed text-muted"
+          />
+        )}
 
         <div className="mt-6 flex gap-2">
           <button
