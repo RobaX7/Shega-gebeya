@@ -2115,3 +2115,61 @@ Two separate faults made the receipt lie:
   on a device. **The behaviour change depends on migration
   `20261204040000_message_read_at.sql` being applied**; until then "Seen" counts from
   the send time.
+
+---
+
+## Pass 10 — Sending jumps to the newest message, scrolling keeps the keyboard, typing dots
+
+### What was wrong
+
+Three separate faults in `ChatRoom.tsx`, all in the thread's own scroll handling:
+
+1. **Sending while scrolled up left you where you were.** The auto-scroll effect only
+   pinned to the bottom when the reader was already within 280 px of it
+   (`scrollHeight - scrollTop - clientHeight < 280`). That guard exists so an incoming
+   message does not yank a reader away from history — but it was applied to *my own*
+   send too, so a message sent from the top of the thread appeared off-screen below.
+2. **Tapping the input moved the thread.** `onFocus` called `pinToLatest()` immediately,
+   and the keyboard-open effect called it again unconditionally, so simply focusing the
+   box scrolled the conversation to the bottom. The jump up was the list's content
+   moving under the finger, not a page pan.
+3. **Any scroll closed the keyboard.** The message list had
+   `onPointerDown={() => document.activeElement.blur()}`. A `pointerdown` fires on the
+   first frame of a swipe, so scrolling the history blurred the input and dismissed the
+   keyboard before the scroll even began.
+
+### Fix
+
+* **Sending always returns you to the newest message.** `sendMessage()` sets a
+  `forcePin` ref before it appends the optimistic bubble; the scroll effect treats
+  `forcePin` like the first load, pins to the bottom and clears the flag. Incoming
+  messages keep the old "only if you were near the bottom" rule, so history is still
+  never yanked away.
+* **Focus no longer scrolls.** The `onFocus` handler was removed from the composer and
+  the input. The keyboard-open effect now only pins when the reader was already reading
+  the newest messages (same 320 px band); a reader scrolled up stays exactly where they
+  were. The composer keeps its own `focus({ preventScroll: true })` calls on send.
+* **Scrolling keeps the keyboard.** The blur is now decided on `pointerup`: the
+  `pointerdown` position and time are recorded, and the input is blurred only if the
+  pointer moved under 8 px and lifted within 400 ms — a tap, never a swipe or a flick.
+  `pointercancel` clears the record.
+* **Typing indicator, Instagram/TikTok grammar.** `ChatRoom.tsx` joins the thread's
+  existing realtime channel with a `broadcast` listener for event `typing`
+  (`{ user_id, typing }`). The composer emits one throttled ping per 1.5 s burst of
+  keystrokes and a `typing: false` 2.5 s after the last character (also on send, on an
+  emptied box, and on unmount), so the dots never hang. The receiver keeps the flag for
+  4 s as a watchdog, clears it the moment the message actually arrives, and renders
+  three bouncing dots in a received-side bubble where the next message will land —
+  no avatar, no text, direct chats only. The indicator scrolls into view only for a
+  reader already at the bottom.
+* **`src/index.css` — `.typing-dots`** — three 7 px `--muted` dots on a 1.2 s staggered
+  `typing-bounce` keyframe, with a static reduced-motion fallback. Design tokens only.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0.
+* `vite build` → exit 0 (`✓ built in 8.73s`).
+* Not verified on a phone: no signed-in session and no browser in this checkout, so the
+  jump-to-latest on send, the keyboard staying up during a scroll, the focus position and
+  the typing dots were compiled, not watched. Typing uses Supabase Realtime broadcast on
+  the thread channel that already exists — no migration needed.

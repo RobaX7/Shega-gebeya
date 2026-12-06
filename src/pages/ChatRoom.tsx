@@ -106,6 +106,20 @@ export default function ChatRoom() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
+  // "Typing" is ephemeral: a broadcast on this thread's own channel, cleared by
+  // the sender's stop signal or by a 4s timeout in case that signal is lost.
+  const [typingId, setTypingId] = useState<string | null>(null);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const typingClear = useRef<number | null>(null);
+  const typingStop = useRef<number | null>(null);
+  const typingSentAt = useRef(0);
+
+  // Sending always brings the thread back to the newest message, even when the
+  // reader had scrolled up.
+  const forcePin = useRef(false);
+  // A touch only dismisses the keyboard when it was a tap, never a scroll.
+  const listTouch = useRef<{ x: number; y: number; t: number } | null>(null);
+
   const kind = conv?.kind || 'direct';
   const isRoom = kind === 'group' || kind === 'channel';
   const isChannel = kind === 'channel';
@@ -273,6 +287,8 @@ export default function ChatRoom() {
             return [...prev, row];
           });
           if (row.sender_id !== user.id) {
+            // A delivered message ends their typing state immediately.
+            setTypingId(null);
             supabase.rpc('mark_conversation_read', { p_conversation: id });
           }
         }
@@ -288,10 +304,27 @@ export default function ChatRoom() {
           );
         }
       )
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        const p = payload as { user_id?: string; typing?: boolean } | null;
+        if (!p?.user_id || p.user_id === user.id) return;
+        if (p.typing === false) {
+          setTypingId(null);
+          return;
+        }
+        setTypingId(p.user_id);
+        if (typingClear.current) window.clearTimeout(typingClear.current);
+        typingClear.current = window.setTimeout(() => setTypingId(null), 4000);
+      })
       .subscribe();
+
+    channelRef.current = channel;
 
     return () => {
       cancelled = true;
+      channelRef.current = null;
+      setTypingId(null);
+      if (typingClear.current) window.clearTimeout(typingClear.current);
+      if (typingStop.current) window.clearTimeout(typingStop.current);
       supabase.removeChannel(channel);
     };
   }, [id, user, loadConversation, loadMessages]);
@@ -341,11 +374,21 @@ export default function ChatRoom() {
     const el = listRef.current;
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 280;
-    if (firstLoad.current || nearBottom) {
+    if (firstLoad.current || forcePin.current || nearBottom) {
       pinToLatest(!firstLoad.current);
       firstLoad.current = false;
+      forcePin.current = false;
     }
   }, [messages, pinToLatest]);
+
+  // The dots must be visible the moment they appear, without yanking a reader
+  // who is scrolled up back down.
+  useEffect(() => {
+    if (!typingId) return;
+    const el = listRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) pinToLatest(true);
+  }, [typingId, pinToLatest]);
 
   // The thread is a locked, full-screen layout: the document itself must never
   // scroll while this route is open, or the browser can drag the page around
@@ -378,9 +421,14 @@ export default function ChatRoom() {
     };
   }, []);
 
-  // Opening the keyboard keeps the last message above the input bar.
+  // Opening the keyboard keeps the last message above the input bar — but only
+  // for someone who was already reading the newest messages. A reader scrolled
+  // up must not be dragged to the bottom by tapping the input.
   useEffect(() => {
-    if (keyboardOpen) pinToLatest(false);
+    if (!keyboardOpen) return;
+    const el = listRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) pinToLatest(false);
   }, [keyboardOpen, pinToLatest]);
 
   // Opening/closing the offer composer scrolls it into view instead of leaving
@@ -397,6 +445,43 @@ export default function ChatRoom() {
     setEmojiOpen(false);
   };
 
+  /** Tell the other side you stopped typing (or sent). */
+  const stopTyping = useCallback(() => {
+    if (typingStop.current) {
+      window.clearTimeout(typingStop.current);
+      typingStop.current = null;
+    }
+    typingSentAt.current = 0;
+    const ch = channelRef.current;
+    if (!ch || !user) return;
+    void ch.send({ type: 'broadcast', event: 'typing', payload: { user_id: user.id, typing: false } });
+  }, [user]);
+
+  /**
+   * Typing, the way Instagram and TikTok do it: the dots appear as soon as the
+   * other side starts writing, one throttled ping per keystroke burst, and a
+   * stop signal 2.5s after the last character so they never hang.
+   */
+  const handleTextChange = useCallback(
+    (value: string) => {
+      setText(value);
+      if (!value.trim()) {
+        stopTyping();
+        return;
+      }
+      const ch = channelRef.current;
+      if (!ch || !user) return;
+      const tick = Date.now();
+      if (tick - typingSentAt.current > 1500) {
+        typingSentAt.current = tick;
+        void ch.send({ type: 'broadcast', event: 'typing', payload: { user_id: user.id, typing: true } });
+      }
+      if (typingStop.current) window.clearTimeout(typingStop.current);
+      typingStop.current = window.setTimeout(stopTyping, 2500);
+    },
+    [user, stopTyping]
+  );
+
   const sendMessage = async (raw?: string) => {
     const body = (raw ?? text).trim();
     if (!body || !user || !id || sending) return;
@@ -404,6 +489,7 @@ export default function ChatRoom() {
     if (raw === undefined) setText('');
     setEmojiOpen(false);
     setAttachOpen(false);
+    stopTyping();
     // Keep the keyboard up: the input keeps focus through the send.
     inputRef.current?.focus({ preventScroll: true });
 
@@ -415,6 +501,8 @@ export default function ChatRoom() {
       created_at: new Date().toISOString(),
       pending: true,
     };
+    // A sent message always takes you to the newest message, wherever you were.
+    forcePin.current = true;
     setMessages((prev) => [...prev, temp]);
     setSending(true);
 
@@ -510,7 +598,6 @@ export default function ChatRoom() {
     setAttachOpen(false);
     setMenuOpen(false);
   }, []);
-  const handleFocus = useCallback(() => pinToLatest(false), [pinToLatest]);
 
   return (
     <div className="app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg">
@@ -589,11 +676,21 @@ export default function ChatRoom() {
       <div
         ref={listRef}
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
-        /* Tapping the conversation dismisses the keyboard; sending never does. */
-        onPointerDown={() => {
+        /* Tapping the conversation dismisses the keyboard; scrolling must NOT.
+           Only a motionless tap closes it, so a swipe keeps the keyboard up. */
+        onPointerDown={(e) => {
+          listTouch.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+        }}
+        onPointerUp={(e) => {
+          const start = listTouch.current;
+          listTouch.current = null;
+          if (!start) return;
+          const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+          if (moved > 8 || Date.now() - start.t > 400) return;
           const el = document.activeElement;
           if (el instanceof HTMLInputElement) el.blur();
         }}
+        onPointerCancel={() => { listTouch.current = null; }}
       >
         {loading ? (
           <div className="mx-auto max-w-3xl space-y-2.5 pt-2">
@@ -700,6 +797,22 @@ export default function ChatRoom() {
               );
             })}
             <div ref={bottomRef} className="h-2" />
+
+            {/* Three bouncing dots on the receiving side, exactly where their
+                next message will land — the Instagram/TikTok indicator. */}
+            {typingId && !isRoom && (
+              <div className="fade-in mt-1 flex justify-start">
+                <div
+                  className="rounded-[18px] rounded-bl-[5px] bg-surface2 px-3.5 py-[13px]"
+                  role="status"
+                  aria-label={`${title} is typing`}
+                >
+                  <span className="typing-dots">
+                    <i /><i /><i />
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -712,9 +825,8 @@ export default function ChatRoom() {
           re-focuses) the input. */}
       <Composer
         text={text}
-        onTextChange={setText}
+        onTextChange={handleTextChange}
         onSend={handleSend}
-        onFocus={handleFocus}
         sending={sending}
         canPost={canPost}
         attachOpen={attachOpen}
@@ -902,13 +1014,12 @@ const keepKeyboard = (e: React.SyntheticEvent) => e.preventDefault();
  * or blurred — the keyboard stays open, Telegram-style.
  */
 const Composer = memo(function Composer({
-  text, onTextChange, onSend, onFocus, sending, canPost,
+  text, onTextChange, onSend, sending, canPost,
   attachOpen, emojiOpen, keyboardOpen, inputRef, onAttach, onEmoji,
 }: {
   text: string;
   onTextChange: (value: string) => void;
   onSend: () => void;
-  onFocus: () => void;
   sending: boolean;
   canPost: boolean;
   attachOpen: boolean;
@@ -949,7 +1060,6 @@ const Composer = memo(function Composer({
               type="text"
               value={text}
               onChange={(e) => onTextChange(e.target.value)}
-              onFocus={onFocus}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); onSend(); }
               }}
