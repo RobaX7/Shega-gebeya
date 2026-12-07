@@ -7,6 +7,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr, formatMemberId } from '@/lib/utils';
 import Avatar from '@/components/ui/Avatar';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
+import { isVerifiedUser } from '@/lib/chat';
 import { resolveAvatarSources } from '@/lib/profile';
 
 export default function Wallet() {
@@ -402,6 +404,7 @@ type TransferRecipient = {
   member_id: string | null;
   avatar_url: string | null;
   is_self?: boolean;
+  is_verified?: boolean;
 };
 
 /**
@@ -591,8 +594,9 @@ function SendMoneyModal({ onClose, onDone }: { onClose: () => void; onDone: () =
                 ring
               />
               <div className="min-w-0 flex-1">
-                <p className="text-[15.5px] font-bold text-fg truncate">
-                  {to.full_name || 'Shega user'}
+                <p className="flex items-center gap-1.5 text-[15.5px] font-bold text-fg">
+                  <span className="truncate">{to.full_name || 'Shega user'}</span>
+                  {(to.is_verified || isVerifiedUser(to.username)) && <VerifiedBadge size={15} />}
                 </p>
                 {to.username && (
                   <p className="text-[12.5px] text-muted truncate">@{to.username}</p>

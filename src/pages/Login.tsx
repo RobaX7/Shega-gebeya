@@ -3,9 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
-import Segmented from '@/components/ui/Segmented';
+import { cn } from '@/lib/utils';
 
 type Mode = 'signin' | 'signup';
+
+const INPUT =
+  'h-[52px] w-full rounded-[14px] border border-hairline/[0.08] bg-surface2 px-4 text-[15px] text-fg outline-none ' +
+  'transition placeholder:text-faint focus:border-accent/55 focus:ring-4 focus:ring-accent/[0.12]';
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin');
@@ -68,123 +72,151 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
-      <div className="flex flex-1 items-center justify-center px-5 py-8">
-        <div className="w-full max-w-[420px]">
-          {/* Brand */}
-          <div className="flex flex-col items-center text-center">
-            <img src="/logo.png" alt="Shega Gebeya" className="h-16 w-16 rounded-[20px] object-contain" />
-            <h1 className="mt-4 text-[30px] font-light leading-tight tracking-tighter text-fg">Shega Gebeya</h1>
-            <p className="mt-1 text-[30px] font-light leading-tight tracking-tighter text-faint">
+    <div className="relative flex min-h-screen flex-col bg-canvas">
+      {/* Soft brand wash behind the mark — fades out long before the form. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[340px]"
+        style={{
+          background:
+            'radial-gradient(115% 90% at 50% -12%, rgb(var(--brand) / 0.16) 0%, rgb(var(--brand) / 0.05) 46%, transparent 74%)'
+        }}
+      />
+
+      <div className="relative flex flex-1 flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+40px)] lg:justify-center">
+        <div className="mx-auto w-full max-w-[420px]">
+          <header className="flex flex-col items-center text-center">
+            <div className="grid h-[104px] w-[104px] place-items-center rounded-[30px] bg-surface shadow-lift ring-1 ring-hairline/[0.06]">
+              <img src="/logo.png" alt="Shega Gebeya" className="h-[92px] w-[92px] object-contain" />
+            </div>
+            <h1 className="mt-5 text-[26px] font-semibold leading-tight tracking-tighter text-fg">
+              Shega Gebeya
+            </h1>
+            <p className="mt-1 text-[14px] font-medium text-muted">
               {mode === 'signin' ? 'Welcome back' : 'Create your account'}
             </p>
-            <p className="mt-2 text-[13px] text-muted">
-              {mode === 'signin' ? 'Sign in to your wallet, orders and saved items.' : 'It takes less than a minute.'}
+          </header>
+
+          <div className="mt-7 rounded-bento border border-hairline/[0.06] bg-surface p-4 shadow-soft">
+            <div className="grid grid-cols-2 gap-1 rounded-full bg-surface2 p-1">
+              {(['signin', 'signup'] as Mode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => { setMode(m); setError(null); }}
+                  aria-pressed={mode === m}
+                  className={cn(
+                    'press h-10 rounded-full text-[13.5px] font-semibold transition-colors duration-200',
+                    mode === m ? 'bg-raised text-fg shadow-soft' : 'text-muted'
+                  )}
+                >
+                  {m === 'signin' ? 'Sign in' : 'Sign up'}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-3 px-1 text-[12.5px] leading-snug text-muted">
+              {mode === 'signin'
+                ? 'Sign in to your wallet, orders and saved items.'
+                : 'It takes less than a minute.'}
             </p>
-          </div>
 
-          <div className="mt-6">
-            <Segmented<Mode>
-              items={[{ key: 'signin', label: 'Sign in' }, { key: 'signup', label: 'Sign up' }]}
-              value={mode}
-              onChange={(v) => { setMode(v); setError(null); }}
-              className="flex justify-center"
-            />
-          </div>
+            <form className="mt-4 space-y-3.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+              {mode === 'signup' && (
+                <Field icon={<User size={15} />} label="Full name">
+                  <input
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Your name"
+                    className={INPUT}
+                  />
+                </Field>
+              )}
 
-          <form className="mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            {mode === 'signup' && (
-              <Field icon={<User size={17} />} label="Full name">
+              <Field icon={<Mail size={15} />} label="Email">
                 <input
-                  type="text"
-                  autoComplete="name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Your name"
-                  className="inp"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className={INPUT}
                 />
               </Field>
-            )}
 
-            <Field icon={<Mail size={17} />} label="Email">
-              <input
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="inp"
-              />
-            </Field>
+              <Field icon={<Lock size={15} />} label="Password">
+                <div className="relative">
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className={cn(INPUT, 'pr-12')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    aria-label={showPass ? 'Hide password' : 'Show password'}
+                    className="press absolute right-2.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-faint"
+                  >
+                    {showPass ? <Eye size={17} /> : <EyeOff size={17} />}
+                  </button>
+                </div>
+              </Field>
 
-            <Field icon={<Lock size={17} />} label="Password">
-              <input
-                type={showPass ? 'text' : 'password'}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="inp pr-12"
-              />
+              {mode === 'signin' && (
+                <div className="flex items-center justify-between px-1 pt-0.5">
+                  <label className="flex items-center gap-2 text-[12.5px] text-muted">
+                    <input type="checkbox" className="h-4 w-4 rounded accent-[rgb(var(--brand))]" />
+                    Remember me
+                  </label>
+                  <button type="button" className="text-[12.5px] font-semibold text-accent">
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+
+              {error && (
+                <p className="rounded-tile bg-danger/10 px-3 py-2.5 text-[12.5px] font-medium text-danger">{error}</p>
+              )}
+
               <button
-                type="button"
-                onClick={() => setShowPass(!showPass)}
-                aria-label={showPass ? 'Hide password' : 'Show password'}
-                className="press absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-faint"
+                type="submit"
+                disabled={loading}
+                className="press mt-1 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
               >
-                {showPass ? <Eye size={17} /> : <EyeOff size={17} />}
+                {loading ? 'Processing…' : (
+                  <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight size={18} /></>
+                )}
               </button>
-            </Field>
+            </form>
 
-            {mode === 'signin' && (
-              <div className="flex items-center justify-between px-1 pt-0.5">
-                <label className="flex items-center gap-2 text-[12.5px] text-muted">
-                  <input type="checkbox" className="h-4 w-4 rounded accent-[rgb(var(--brand))]" />
-                  Remember me
-                </label>
-                <button type="button" className="text-[12.5px] font-semibold text-accent">
-                  Forgot password?
-                </button>
-              </div>
-            )}
-
-            {error && (
-              <p className="rounded-tile bg-danger/10 px-3 py-2.5 text-[12.5px] font-medium text-danger">{error}</p>
-            )}
+            <div className="my-4 flex items-center gap-3">
+              <span className="h-px flex-1 bg-hairline/10" />
+              <span className="text-[11.5px] text-faint">or continue with</span>
+              <span className="h-px flex-1 bg-hairline/10" />
+            </div>
 
             <button
-              type="submit"
+              type="button"
+              onClick={loginWithGoogle}
               disabled={loading}
-              className="press flex h-14 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15.5px] font-semibold text-onbrand shadow-float disabled:opacity-60"
+              className="press flex h-12 w-full items-center justify-center gap-3 rounded-full border border-hairline/[0.08] bg-surface2 text-[14.5px] font-semibold text-fg disabled:opacity-50"
             >
-              {loading ? 'Processing…' : (
-                <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight size={18} /></>
-              )}
+              <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z" />
+                <path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z" />
+                <path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z" />
+              </svg>
+              Google
             </button>
-          </form>
-
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-hairline/10" />
-            <span className="text-[11.5px] text-faint">or continue with</span>
-            <span className="h-px flex-1 bg-hairline/10" />
           </div>
 
-          <button
-            type="button"
-            onClick={loginWithGoogle}
-            disabled={loading}
-            className="press flex h-14 w-full items-center justify-center gap-3 rounded-full bg-surface text-[14.5px] font-semibold text-fg disabled:opacity-50"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
-              <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z" />
-              <path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z" />
-              <path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z" />
-            </svg>
-            Google
-          </button>
-
-          <div className="mt-6 flex items-center justify-center gap-1.5 text-center text-[11.5px] text-faint">
+          <div className="mt-5 flex items-center justify-center gap-1.5 text-center text-[11.5px] text-faint">
             <ShieldCheck size={14} className="shrink-0 text-accent" />
             <span>
               By continuing you agree to our{' '}
@@ -199,13 +231,11 @@ export default function Login() {
 
 function Field({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
-    <label className="relative block">
-      <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-muted">
+    <label className="block">
+      <span className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold text-muted">
         {icon}{label}
       </span>
-      <span className="relative block">
-        {children}
-      </span>
+      {children}
     </label>
   );
 }

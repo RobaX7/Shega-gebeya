@@ -2363,3 +2363,68 @@ Instagram, and the tray's reaction buttons are unchanged.
 * Not verified on a device: no signed-in session, so the bigger type, the time pill and the
   who-reacted sheet were compiled, not held on a phone. The who-reacted names still depend
   on migration `20261206000000_message_reply_reactions.sql` being applied.
+
+## Pass 14 — your own badge, the badge before a transfer, a taller hero, one clean sign-in
+
+Reported from the phone: (1) a verified account showed no badge next to its own name on
+the You page, and no badge when someone is about to send money to it; (2) the home hero
+card felt short; (3) the login page looked bad and its logo was small.
+
+### 1. The You page renders the badge again
+
+**Cause.** Verification was never a data problem on this screen — `AuthContext` loads the
+whole `profiles` row and `@shega` is in the official-handle list — but `Profile.tsx` simply
+never rendered a `VerifiedBadge`. Every other surface (chat header, thread, chat details,
+public profile, inbox) already did, which is why the badge existed everywhere except the
+one place you look at yourself.
+
+**Fix.** The name row is now a flex line of `full_name` + `VerifiedBadge` (16 px), using the
+same rule as the rest of the app: `profile.verified_at` (or a server `is_verified`) when
+present, otherwise `isVerifiedUser(profile.username)`. `Profile` gained the two optional
+fields so nothing is cast. Nothing else on the page moved.
+
+### 2. The recipient is marked verified in Send Money
+
+**Cause.** Two gaps, not one. `SendMoneyModal` had no badge in its confirmation card, and
+the `resolve_transfer_recipient()` RPC did not return a verification field at all — so even
+a UI badge would have had nothing to read. That confirmation is the last screen before
+money leaves the wallet, which is exactly where the badge matters.
+
+**Fix.** The confirmation card shows the badge beside the recipient's name, reading
+`is_verified` and falling back to the official handles. New migration
+`20261207000000_transfer_recipient_verified.sql` replaces the lookup function so it returns
+`is_verified` using the same rule as `profile_is_verified` (inlined so it does not depend on
+the earlier migration being applied). Public fields only — still no email, wallet or role.
+
+### 3. The hero is 30 px taller
+
+`HeroBanner`'s band goes from `h-[160px]` to `h-[190px]`, still `object-cover` with the
+same 20 px radius and no shadow, so the artwork crops slightly tighter instead of being
+letterboxed. Measured in the browser at 390 px wide: the slide box is 335 × 190.
+
+### 4. The sign-in screen
+
+**Cause.** The old page stacked two 30 px `font-light` lines ("Shega Gebeya" and "Welcome
+back") over a 64 px logo, then dropped floating fields straight onto the canvas. On a phone
+that reads as a wall of pale, oversized type with no structure, and the fields had no
+visible surface of their own.
+
+**Fix.** Rebuilt around one raised card: a soft brand wash at the top (`radial-gradient`
+from `--brand` at 16%), the logo at 104 px on a 30 px-radius surface tile with `shadow-lift`,
+a 26 px semibold wordmark with "Welcome back" at 14 px muted beneath it, then a
+`rounded-bento` surface card holding a full-width two-tab switch (`bg-surface2` track,
+`bg-raised` active pill), the fields on `bg-surface2` with a focus ring, the primary
+button, the divider and a Google button that now has its own surface. All colours come
+from the existing tokens; the `Field` label is 12 px semibold.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 5.64s`).
+* Sign-in rendered in the cloud browser at 390 × 844 (`login-mobile.png`): logo tile, tabs,
+  fields, primary button, Google and the terms line all fit with no scroll
+  (`scrollHeight === innerHeight === 844`). Home rendered at the same width (`home-hero.png`),
+  hero box 335 × 190.
+* Not verified: the two badges need a signed-in account, and there is still no Supabase
+  project or session in this checkout, so both are compile-verified only. The transfer
+  badge's server field also needs `20261207000000_transfer_recipient_verified.sql` applied;
+  until then the client falls back to the official handles.

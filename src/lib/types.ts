@@ -20,6 +20,9 @@ export interface Profile {
   username_changed_at?: string | null;
   /** Settings → "Show my online status and last seen" (default on). */
   show_online_status?: boolean | null;
+  /** Set by the server when the account is verified (see profile_is_verified). */
+  verified_at?: string | null;
+  is_verified?: boolean | null;
   created_at: string;
 }
 

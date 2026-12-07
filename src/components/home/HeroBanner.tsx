@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * The brand banner carousel — the original artwork, unchanged. Only the frame
- * is restyled: a 160px band with a 20px radius, no shadow, no coloured block
+ * is restyled: a 190px band with a 20px radius, no shadow, no coloured block
  * behind it, so the first product cards are visible without scrolling.
  */
 const SLIDES = [
@@ -57,7 +57,7 @@ export default function HeroBanner() {
             <Link
               key={s.src}
               to={s.to}
-              className="relative h-[160px] w-full shrink-0 snap-center overflow-hidden bg-surface2"
+              className="relative h-[190px] w-full shrink-0 snap-center overflow-hidden bg-surface2"
               aria-label={s.label}
             >
               <img

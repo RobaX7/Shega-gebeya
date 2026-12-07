@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import Segmented from '@/components/ui/Segmented';
 import Avatar from '@/components/ui/Avatar';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
+import { isVerifiedUser } from '@/lib/chat';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -30,6 +32,10 @@ export default function Profile() {
   const [savingOnline, setSavingOnline] = useState(false);
 
   const onlineOn = profile?.show_online_status !== false;
+  // Your own badge follows the same server rule as everyone else's: the
+  // verified timestamp when the account has one, otherwise the official
+  // handles. This page simply never rendered it.
+  const verified = Boolean(profile?.verified_at ?? profile?.is_verified) || isVerifiedUser(profile?.username);
 
   const toggleOnline = async () => {
     const next = !onlineOn;
@@ -111,9 +117,12 @@ export default function Profile() {
               </Link>
 
               <Link to="/profile/edit" className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-semibold tracking-tight text-fg">
-                  {profile?.full_name || 'Shega user'}
-                </p>
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-[17px] font-semibold tracking-tight text-fg">
+                    {profile?.full_name || 'Shega user'}
+                  </span>
+                  {verified && <VerifiedBadge size={16} />}
+                </span>
                 {profile?.username ? (
                   <p className="mt-0.5 truncate text-[12.5px] text-muted">@{profile.username}</p>
                 ) : (
