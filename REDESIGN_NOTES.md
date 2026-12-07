@@ -2488,3 +2488,64 @@ state measured: border `rgba(20,122,68,0.6)`, shadow `0 0 0 3px rgba(20,122,68,0
   focused state `artifacts/login-polish-focus.png`). Computed styles confirmed for all six
   changes; the page still fits without scrolling (`scrollHeight === innerHeight === 844`).
 * Not verified on the phone itself; the changes are layout and colour only.
+
+---
+
+## Pass 16 — order details page
+
+The page answered one question badly: "I paid, now what?" It had a refund button as the only
+action, said "completed" twice, and left the bottom half of the phone empty.
+
+### 1. The delivered item was not accessible
+
+**Cause.** The buyer's actual delivery (the mail credentials the seller assigned) lives in
+`digital_product_items`, surfaced by the `my_products` view — and only the Library read it.
+`OrderDetails` never queried it, so after purchase the order page had nothing to tap.
+
+**Fix.** The page now loads `my_products` for this order and groups the payloads by product.
+Each purchased item gets a primary **View delivery** button that opens a sheet listing every
+delivered block (`Account details` / delivered content / provider delivery data) with a
+**Copy** per block and **Copy all**. Empty or `null` payloads are filtered out so no blank
+rows appear. A download button is still shown when the product has a file.
+
+### 2. "Request Refund" was the loudest thing on the page
+
+**Cause.** A full-width `bg-danger/10` pill sat directly under the item — the biggest target
+on a page whose happy path is "here is what you bought".
+
+**Fix.** It is now a small underlined text link, **Need help?**, under the item. That opens a
+sheet with **Contact support** (prefills the order ID into the Telegram message) and
+**Request a refund**. The refund modal and the `refund_requests` insert are unchanged — same
+fields, same behaviour, just one tap further away.
+
+### 3. Duplicate completion
+
+**Cause.** `StatusBadge` already rendered a green `completed` pill in the top bar, and the
+banner below repeated "Order Completed / delivered successfully".
+
+**Fix.** The `status === 'completed'` banner is gone; the pill carries it. The `paid` banners
+stay, because there the pill says `ACTIVATION PENDING` / `ACTIVATING` and the banner is the
+only thing that explains what that means.
+
+### 4. The empty bottom half
+
+**Fix.** A new **Order Information** card lists Order ID (with copy), Placed, Paid (when
+present) and Payment method (the `payment_methods.name`, falling back to Transfer / Shega
+Wallet). The loose "Order #…" line above the cards was removed since the card now owns it.
+
+### 5. Total paid weight
+
+**Fix.** `ETB` on the ink card was `font-light` at 24 px while the line-item price above was
+`font-extrabold`. It is now `font-semibold`, so the two read as the same family of number.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 6.99s`).
+* Rendered `/orders/:id` at 390 × 844 with stubbed REST responses (completed order, one
+  credential delivery): `artifacts/order-details.png`, the delivery sheet
+  `artifacts/order-delivery-sheet.png` (payload shown, copy actions present) and the help
+  sheet `artifacts/order-help-sheet.png` (Contact support / Request a refund / Close).
+* Page text reads: pill `completed`, items, `View delivery`, `Need help?`, Order
+  Information, Total Paid — no duplicate "Order Completed" banner.
+* Not verified against a real account: this checkout has no Supabase credentials, so the
+  payloads were stubbed. The query is the same `my_products` view the Library already uses.
