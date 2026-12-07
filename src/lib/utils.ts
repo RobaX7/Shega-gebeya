@@ -17,6 +17,41 @@ export const priceParts = (n: number) => {
   return { whole: Number(whole).toLocaleString('en-US'), cents, fixed, under1: (Number(n) || 0) < 1 };
 };
 
+/**
+ * Short, human-readable order code: "SG-7K4M-9Q2X".
+ * Derived from the order UUID with a stable hash, so it never needs a column,
+ * a migration or a backfill: the same order shows the same code everywhere.
+ */
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+const hash53 = (str: string) => {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+};
+
+export const orderCode = (id?: string | null) => {
+  if (!id) return '';
+  let n = hash53(id);
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out = CODE_ALPHABET[n % 32] + out;
+    n = Math.floor(n / 32);
+  }
+  return `SG-${out.slice(0, 4)}-${out.slice(4)}`;
+};
+
+/** Normalise what a customer pastes into support ("sg 7k4m 9q2x") for matching. */
+export const normalizeOrderCode = (value: string) =>
+  value.toUpperCase().replace(/[\s-]/g, '');
+
 /** Username rules: 3–20 chars, lowercase letters/numbers/underscore, starts with a letter. */
 export const USERNAME_RE = /^[a-z][a-z0-9_]{2,19}$/;
 export const usernameError = (value: string): string | null => {

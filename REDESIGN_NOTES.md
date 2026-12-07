@@ -2549,3 +2549,38 @@ Wallet). The loose "Order #…" line above the cards was removed since the card 
   Information, Total Paid — no duplicate "Order Completed" banner.
 * Not verified against a real account: this checkout has no Supabase credentials, so the
   payloads were stubbed. The query is the same `my_products` view the Library already uses.
+
+---
+
+## Pass 17 — short order IDs
+
+The order page showed a raw 36-character UUID as the Order ID, so the row had to truncate
+(`4882a34d-7240-482a-9dff-6e080aa…`) and the copy button copied something nobody would read
+out loud. That UUID is the database key; it was never meant to be the customer-facing number.
+
+### Fix
+
+* A new `orderCode(id)` helper in `src/lib/utils.ts` derives a stable, readable code from the
+  order's UUID — `SG-9M1E-NV7J`. Same order, same code on every device. It needs no new
+  column, no migration and no backfill, so **existing orders get a short ID immediately**.
+  The alphabet is Crockford base32 (no I/L/O/U), so `0/O` and `1/I` cannot be confused when a
+  customer reads it over the phone.
+* The Order Information row now shows the code and its copy button copies the code. The
+  support message prefill (`Contact support`) uses the code too, and the same code appears in
+  the Orders list, the payment page, My Products support messages and the admin order lists.
+* Admin → Lookup now accepts `SG-XXXX-XXXX` (dashes and spaces optional) by matching the code
+  against the 500 most recent orders, in addition to email / UUID / product ID. That keeps
+  "customer sends the number, support pastes it" working.
+
+Internal identifiers (`/orders/:uuid` routes, `order_id` foreign keys, delivery RPCs, refunds)
+are untouched — only what a human reads changed. No escrow, refund or dispute logic was
+touched.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 8.12s`).
+* Rendered `/orders/4882a34d-7240-482a-9dff-6e080aab1234` at 390 × 844 with stubbed REST
+  responses: Order ID reads **SG-9M1E-NV7J** on one line with the copy button beside it; the
+  page does not scroll horizontally (`scrollWidth` 375 ≤ 390) — `artifacts/order-code-id.png`.
+* Not verified on a real account: this checkout has no Supabase credentials, so the order was
+  stubbed. The code is a pure function of the same `orders.id` the live page already loads.

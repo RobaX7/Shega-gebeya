@@ -4,7 +4,7 @@ import { Package, Loader2, Download, Star, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr, cn } from '@/lib/utils';
+import { birr, cn, orderCode } from '@/lib/utils';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { REVIEWS_ENABLED } from '@/lib/features';
 
@@ -126,7 +126,7 @@ export default function MyProducts() {
   };
 
   const support = async (r: any) => {
-    const template = `Hi Shega Gebeya support,\n\nOrder ID: #${r.order_id.slice(0, 8)}\nProduct: ${r.product_name}\n\nIssue: `;
+    const template = `Hi Shega Gebeya support,\n\nOrder ID: ${orderCode(r.order_id)}\nProduct: ${r.product_name}\n\nIssue: `;
     try { await navigator.clipboard.writeText(template); push('Order info copied', 'success'); } catch {}
     setTimeout(() => window.open('https://t.me/Shegagebeyasupport', '_blank'), 300);
   };

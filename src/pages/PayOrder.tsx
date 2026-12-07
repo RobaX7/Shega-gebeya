@@ -7,7 +7,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr } from '@/lib/utils';
+import { birr, orderCode } from '@/lib/utils';
 import { hapticTap } from '@/lib/haptics';
 import type { Order, OrderItem } from '@/lib/types';
 
@@ -252,7 +252,7 @@ export default function PayOrder() {
             {birr(payable)}
           </p>
           <p className="mt-2 text-[12px] text-muted">
-            Order #{order.id.slice(0, 8)} · {totalItems} item{totalItems === 1 ? '' : 's'}
+            Order {orderCode(order.id)} · {totalItems} item{totalItems === 1 ? '' : 's'}
           </p>
         </section>
 

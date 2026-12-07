@@ -4,7 +4,7 @@ import {
   AlertTriangle, Loader2, BadgeCheck, Zap
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { birr } from '@/lib/utils';
+import { birr, orderCode } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
 interface OrderItem {
@@ -113,7 +113,7 @@ export default function AdminOrders() {
   };
 
   const rejectPayment = async (o: OrderRow) => {
-    if (!confirm(`Reject payment for order #${o.id.slice(0, 8)}?`)) return;
+    if (!confirm(`Reject payment for order ${orderCode(o.id)}?`)) return;
     setBusyId(o.id);
     await supabase.from('orders').update({ status: 'cancelled' }).eq('id', o.id);
     setBusyId(null);
@@ -223,7 +223,7 @@ export default function AdminOrders() {
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-[11px] text-ink-500">#{o.id.slice(0, 8)}</p>
+                    <p className="font-mono text-[11px] text-ink-500">{orderCode(o.id)}</p>
                     <p className="font-bold text-sm">{birr(o.total)}</p>
                   </div>
                   <p className="text-[11px] text-ink-500 mt-0.5">

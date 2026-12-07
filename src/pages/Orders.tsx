@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Receipt, ChevronRight, Clock, CheckCircle2, Hourglass, CreditCard } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { cn } from '@/lib/utils';
+import { cn, orderCode } from '@/lib/utils';
 import type { Order } from '@/lib/types';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import Segmented from '@/components/ui/Segmented';
@@ -131,7 +131,7 @@ export default function Orders() {
 
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-medium text-faint">
-                      #{o.id.slice(0, 8)}
+                      {orderCode(o.id)}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2">
                       <Price amount={Number(o.total)} size="sm" />

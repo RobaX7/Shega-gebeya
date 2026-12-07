@@ -3,7 +3,7 @@ import {
   Search, Package, Copy, Loader2, AlertTriangle, RotateCcw
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { birr } from '@/lib/utils';
+import { birr, orderCode, normalizeOrderCode } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
 type Result =
@@ -45,7 +45,28 @@ export default function AdminLookup() {
         }
       }
 
-      // ---- 2. UUID exact match (36 chars) ----
+      // ---- 2. Order code ("SG-7K4M-9Q2X") ----
+      const code = normalizeOrderCode(raw);
+      if (/^SG[0-9A-Z]{8}$/.test(code)) {
+        const { data: recent } = await supabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(500);
+
+        const matched = (recent ?? []).find((o: any) => normalizeOrderCode(orderCode(o.id)) === code);
+        if (matched) {
+          const [{ data: items }, { data: profile }] = await Promise.all([
+            supabase.from('order_items').select('*').eq('order_id', matched.id),
+            supabase.from('profiles').select('*').eq('id', matched.user_id).maybeSingle()
+          ]);
+          setResult({ kind: 'order', order: matched, items: items ?? [], profile });
+          setBusy(false);
+          return;
+        }
+      }
+
+      // ---- 3. UUID exact match (36 chars) ----
       if (raw.length === 36) {
         const [orderRes, productRes] = await Promise.all([
           supabase.from('orders').select('*').eq('id', raw).maybeSingle(),
@@ -77,7 +98,7 @@ export default function AdminLookup() {
         }
       }
 
-      // ---- 3. Short ID → fetch recent and prefix-match client side ----
+      // ---- 4. Short ID → fetch recent and prefix-match client side ----
       if (raw.length >= 4 && /^[0-9a-f]+$/i.test(raw)) {
         // recent orders
         const { data: recentOrders } = await supabase
@@ -149,7 +170,7 @@ export default function AdminLookup() {
     <div>
       <h2 className="font-bold">Lookup</h2>
       <p className="text-[11px] text-ink-500 mt-1">
-        Paste any order ID, product ID, or user email. <code className="font-mono">#</code> prefix is fine.
+        Paste an order code (<code className="font-mono">SG-XXXX-XXXX</code>), product ID, or user email.
       </p>
 
       <div className="mt-3 flex gap-2">
@@ -159,7 +180,7 @@ export default function AdminLookup() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && search()}
-            placeholder="#orderId / productId / email"
+            placeholder="SG-XXXX-XXXX / productId / email"
             className="flex-1 bg-transparent outline-none text-sm font-mono"
           />
         </div>
@@ -237,7 +258,7 @@ function OrderView({
   return (
     <>
       <Section title="Order">
-        <KV label="Order ID" value={order.id} onCopy={() => copy(order.id)} />
+        <KV label="Order ID" value={orderCode(order.id)} onCopy={() => copy(orderCode(order.id))} />
         <KV label="Status" value={order.status.replace('_', ' ')} />
         <KV label="Total" value={birr(order.total)} />
         <KV label="Created" value={new Date(order.created_at).toLocaleString()} />
@@ -341,7 +362,7 @@ function ProductView({ product, orders, copy }: any) {
         {orders.map((o: any) => (
           <div key={o.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-mono text-ink-500">#{o.order?.id?.slice(0, 8)}</p>
+              <p className="text-[11px] font-mono text-ink-500">{orderCode(o.order?.id)}</p>
               <p className="text-[11px] text-ink-600">
                 {o.order?.status?.replace('_', ' ')} · {new Date(o.order?.created_at).toLocaleDateString()}
               </p>
@@ -380,7 +401,7 @@ function UserView({ profile, orders, purchases, copy }: any) {
         {orders.slice(0, 10).map((o: any) => (
           <div key={o.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-mono">#{o.id.slice(0, 8)}</p>
+              <p className="text-[11px] font-mono">{orderCode(o.id)}</p>
               <p className="text-[11px] text-ink-600">
                 {o.status.replace('_', ' ')} · {new Date(o.created_at).toLocaleDateString()}
               </p>
