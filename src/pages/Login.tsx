@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 type Mode = 'signin' | 'signup';
 
 const INPUT =
-  'h-[52px] w-full rounded-[14px] border border-hairline/[0.08] bg-surface2 px-4 text-[15px] text-fg outline-none ' +
-  'transition placeholder:text-faint focus:border-accent/55 focus:ring-4 focus:ring-accent/[0.12]';
+  'h-[52px] w-full rounded-[14px] border border-hairline/[0.08] bg-surface2/60 px-4 text-[15px] text-fg outline-none ' +
+  'transition placeholder:text-faint focus:border-accent/60 focus:ring-[3px] focus:ring-accent/[0.16]';
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin');
@@ -97,7 +97,7 @@ export default function Login() {
             </p>
           </header>
 
-          <div className="mt-7 rounded-bento border border-hairline/[0.06] bg-surface p-4 shadow-soft">
+          <div className="mt-4 rounded-bento border border-hairline/[0.06] bg-surface p-4 shadow-soft">
             <div className="grid grid-cols-2 gap-1 rounded-full bg-surface2 p-1">
               {(['signin', 'signup'] as Mode[]).map((m) => (
                 <button
@@ -107,7 +107,7 @@ export default function Login() {
                   aria-pressed={mode === m}
                   className={cn(
                     'press h-10 rounded-full text-[13.5px] font-semibold transition-colors duration-200',
-                    mode === m ? 'bg-raised text-fg shadow-soft' : 'text-muted'
+                    mode === m ? 'bg-raised text-fg shadow-soft' : 'text-fg/75 hover:text-fg'
                   )}
                 >
                   {m === 'signin' ? 'Sign in' : 'Sign up'}
@@ -173,7 +173,7 @@ export default function Login() {
                     <input type="checkbox" className="h-4 w-4 rounded accent-[rgb(var(--brand))]" />
                     Remember me
                   </label>
-                  <button type="button" className="text-[12.5px] font-semibold text-accent">
+                  <button type="button" className="text-[11.5px] font-medium text-accent">
                     Forgot password?
                   </button>
                 </div>
@@ -204,7 +204,7 @@ export default function Login() {
               type="button"
               onClick={loginWithGoogle}
               disabled={loading}
-              className="press flex h-12 w-full items-center justify-center gap-3 rounded-full border border-hairline/[0.08] bg-surface2 text-[14.5px] font-semibold text-fg disabled:opacity-50"
+              className="press flex h-12 w-full items-center justify-center gap-3 rounded-full border border-hairline/[0.14] bg-surface text-[14.5px] font-semibold text-fg disabled:opacity-50"
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
                 <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />

@@ -2428,3 +2428,63 @@ from the existing tokens; the `Field` label is 12 px semibold.
   project or session in this checkout, so both are compile-verified only. The transfer
   badge's server field also needs `20261207000000_transfer_recipient_verified.sql` applied;
   until then the client falls back to the official handles.
+
+---
+
+## Pass 15 — sign-in polish
+
+Seven small corrections on the screen rebuilt in Pass 14. Everything else on the page is
+unchanged: same logo tile, wordmark, tabs, buttons, copy and tokens.
+
+### 1. The Google button read as disabled
+
+**Cause.** It shared `bg-surface2` with the inputs — the same grey fill as a disabled field —
+and only a `/[0.08]` hairline, so on a white card it looked like an inactive control.
+
+**Fix.** `bg-surface` (white) with a `border-hairline/[0.14]` 1 px border, so it now reads as
+a second, secondary action rather than a dead one. Measured: `rgb(255,255,255)` fill,
+`1px rgba(17,17,19,0.14)` border.
+
+### 2. Grey fields inside a white card
+
+**Cause.** `bg-surface2` (`240 239 234`) is the inset-row token; used at full strength inside
+a white card it weighted the form down.
+
+**Fix.** The same token at 60% (`bg-surface2/60`) blends to a much lighter warm grey
+(`rgba(240,239,234,0.6)`) while staying on the token, and still works in dark mode where it
+lands slightly lighter than the card.
+
+### 3. Too much air under "Welcome back"
+
+**Cause.** The card sat at `mt-7` (28 px) below the subheading.
+
+**Fix.** `mt-4`, so the measured gap between the subheading's baseline box and the card's top
+edge is 16 px. The card now starts at y = 237.5 on a 390 × 844 viewport.
+
+### 4. "Sign up" tab looked untappable
+
+**Cause.** The inactive tab used `text-muted`, which at 13.5 px reads as a label rather than a
+control.
+
+**Fix.** Inactive tab is `text-fg/75` with `hover:text-fg`; the active pill still uses
+`bg-raised text-fg shadow-soft`. Measured inactive colour: `rgba(17,17,19,0.75)`.
+
+### 5. Green focus ring
+
+**Cause.** There was a ring, but at `focus:ring-4` / `[0.12]` with a `/[0.55]` border it was
+barely visible on the light fill.
+
+**Fix.** `focus:border-accent/60` plus `focus:ring-[3px] focus:ring-accent/[0.16]`. Focused
+state measured: border `rgba(20,122,68,0.6)`, shadow `0 0 0 3px rgba(20,122,68,0.16)`.
+
+### 6. "Forgot password?" competed with the primary button
+
+**Fix.** 12.5 px semibold → 11.5 px medium. Same `text-accent`, still a 4.5:1 contrast target.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 6.94s`).
+* Sign-in rendered in the cloud browser at 390 × 844 (`artifacts/login-polish.png` and the
+  focused state `artifacts/login-polish-focus.png`). Computed styles confirmed for all six
+  changes; the page still fits without scrolling (`scrollHeight === innerHeight === 844`).
+* Not verified on the phone itself; the changes are layout and colour only.
