@@ -158,7 +158,7 @@ export default function ChatRoom() {
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const firstLoad = useRef(true);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   // "Typing" is ephemeral: a broadcast on this thread's own channel, cleared by
@@ -1075,7 +1075,7 @@ export default function ChatRoom() {
           const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
           if (moved > 8 || Date.now() - start.t > 400) return;
           const el = document.activeElement;
-          if (el instanceof HTMLInputElement) el.blur();
+          if (el instanceof HTMLTextAreaElement) el.blur();
         }}
         onPointerCancel={() => { listTouch.current = null; }}
       >
@@ -1639,7 +1639,7 @@ const Composer = memo(function Composer({
   attachOpen: boolean;
   emojiOpen: boolean;
   keyboardOpen: boolean;
-  inputRef: React.RefObject<HTMLInputElement>;
+  inputRef: React.RefObject<HTMLTextAreaElement>;
   onAttach: () => void;
   onEmoji: () => void;
   replyingTo: { name: string; text: string } | null;
@@ -1647,10 +1647,22 @@ const Composer = memo(function Composer({
   /** A pre-filled draft is still untouched: keep the caret after it. */
   pinCaretEnd?: boolean;
 }) {
-  const caretToEnd = (el: HTMLInputElement) => {
+  const caretToEnd = (el: HTMLTextAreaElement) => {
     if (!pinCaretEnd) return;
     try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* unsupported */ }
   };
+
+  /* The box grows with the message, like a chat app: one line to start, then
+     as many lines as the text needs, up to five before it scrolls. */
+  const grow = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto';
+    const next = Math.min(el.scrollHeight, 132);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > 132 ? 'auto' : 'hidden';
+  };
+  useEffect(() => {
+    if (inputRef.current) grow(inputRef.current);
+  }, [text, inputRef]);
   return (
     <div
       className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
@@ -1700,27 +1712,33 @@ const Composer = memo(function Composer({
           </button>
 
           <div className="relative min-w-0 flex-1">
-            <input
+            <textarea
               ref={inputRef}
-              type="text"
+              rows={1}
               value={text}
               onChange={(e) => onTextChange(e.target.value)}
               onFocus={(e) => caretToEnd(e.currentTarget)}
               onClick={(e) => caretToEnd(e.currentTarget)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); onSend(); }
+                // Enter writes a new line, like the phone keyboard's return
+                // key; the round button sends. Ctrl/Cmd+Enter sends quickly
+                // for people on a physical keyboard.
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  onSend();
+                }
               }}
               placeholder="Message"
-              enterKeyHint="send"
+              enterKeyHint="enter"
               autoComplete="off"
-              className="h-11 w-full rounded-full bg-surface2 pl-4 pr-11 text-[15px] text-fg outline-none ring-1 ring-hairline/[0.06] transition placeholder:text-faint focus:bg-surface focus:ring-2 focus:ring-accent/40"
+              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[22px] bg-surface2 py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-hairline/[0.06] transition placeholder:text-faint focus:bg-surface focus:ring-2 focus:ring-accent/40"
             />
             <button
               type="button"
               onClick={onEmoji}
               onPointerDown={keepKeyboard}
               aria-label="Emoji"
-              className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full transition ${
+              className={`absolute bottom-[3px] right-1 flex h-9 w-9 items-center justify-center rounded-full transition ${
                 emojiOpen ? 'bg-accent/12 text-accent' : 'text-faint active:bg-surface2'
               }`}
             >

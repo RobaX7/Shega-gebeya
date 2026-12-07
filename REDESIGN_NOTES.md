@@ -2684,3 +2684,46 @@ Escrow release, refunds and disputes are untouched.
 * Not verified against the live database (no credentials here). The account that reported
   this is the official one, so support from *that* account cannot open a chat with itself by
   design — it needs a customer account to prove the happy path end to end.
+
+---
+
+## Pass 20 — The message box shows what you wrote, and Enter makes a line
+
+*Reported from a phone, next to a Telegram screenshot of the same support draft:*
+
+> the difference is clear, the telegram one expandes and the shega only one line. users
+> doesn't even know what it says. and look at the 'enter' key on my keyboard, the telegram
+> one isn't 'send' that's what i want, i want a new line instead of sending
+
+### Root cause
+
+The composer was a single-line `<input type="text">` with `enterKeyHint="send"` and an
+`onKeyDown` that called `preventDefault()` on Enter. The support draft is three lines
+("Hi Shega support / Order SG-… / Issue:"), so the browser scrolled the one visible line
+sideways and the last two lines were invisible — the buyer saw a clipped fragment of the
+greeting and nothing else. On the phone keyboard, `enterKeyHint="send"` put a send glyph on
+the return key, which is the opposite of a chat where Enter starts a new line.
+
+### Fix
+
+* `src/pages/ChatRoom.tsx`: the composer is now a `<textarea rows={1}>` that grows with the
+  text (`scrollHeight`, one line → five) and then scrolls, so a multi-line draft or a long
+  message is shown in full instead of one clipped line. The emoji button sits on the bottom
+  line as the box grows; the attach and send buttons already sat on the bottom.
+* Enter writes a newline again; `enterKeyHint="enter"` puts the return glyph back on the
+  phone keyboard. Sending is the round button, and Ctrl/Cmd+Enter still sends immediately
+  for anyone on a physical keyboard.
+* The tap-anywhere-to-dismiss-keyboard check and the support draft's caret-at-end behaviour
+  were moved to the textarea; nothing else about the composer changed.
+
+Escrow release, refunds and disputes are untouched.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 10.77s`).
+* 390 × 844 with stubbed REST/auth: filled the three-line support draft →
+  `textarea` height 88 px (three lines, no clipping), `enterkeyhint="enter"`; pressing Enter
+  appended `\n` and did **not** send; typing continued after it.
+  Screenshot: `artifacts/chat-composer-multiline.png`.
+* Not checked on a real phone keyboard (no device here); the phone screenshots are the
+  report, and the rendered textarea on a 390 px viewport is above.
