@@ -54,6 +54,7 @@ export default function OrderDetails() {
 
   const [deliveryItem, setDeliveryItem] = useState<{ name: string; blocks: DeliveryBlock[] } | null>(null);
   const [helpItem, setHelpItem] = useState<any>(null);
+  const [supportBusy, setSupportBusy] = useState(false);
 
   const [refundItem, setRefundItem] = useState<any>(null);
   const [refundReason, setRefundReason] = useState('');
@@ -148,10 +149,14 @@ export default function OrderDetails() {
   const startHelp = (item: any) => setHelpItem(item);
 
   const support = async () => {
+    setSupportBusy(true);
     try {
       await openSupportChat(nav, { orderId: order?.id });
+      setHelpItem(null);
     } catch (err) {
       push((err as Error).message || 'Could not open the support chat', 'error');
+    } finally {
+      setSupportBusy(false);
     }
   };
 
@@ -389,11 +394,14 @@ export default function OrderDetails() {
             </div>
 
             <button
-              onClick={() => { setHelpItem(null); support(); }}
-              className="press flex w-full items-center justify-between rounded-[14px] bg-surface2 px-3.5 py-3 text-left text-[13.5px] font-semibold text-fg"
+              onClick={support}
+              disabled={supportBusy}
+              className="press flex w-full items-center justify-between rounded-[14px] bg-surface2 px-3.5 py-3 text-left text-[13.5px] font-semibold text-fg disabled:opacity-60"
             >
-              Contact support
-              <Send size={14} className="text-faint" />
+              {supportBusy ? 'Opening the chat…' : 'Contact support'}
+              {supportBusy
+                ? <Loader2 size={14} className="animate-spin text-faint" />
+                : <Send size={14} className="text-faint" />}
             </button>
 
             <button

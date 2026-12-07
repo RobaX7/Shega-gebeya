@@ -2633,3 +2633,54 @@ insert are byte-for-byte what they were, and only the support destination change
 * Not verified on a real account: this checkout has no Supabase credentials, so the RPCs and
   the order were stubbed. **The live database must have an account whose username is
   `shega`** — that handle is what the support button resolves.
+
+---
+
+## Pass 19 — Support looked up the customer's own account (`Pick another person`)
+
+### Symptom
+
+Tapping "Contact support" on an order went quiet for about a second and then showed the
+toast **"Pick another person"**.
+
+### Root cause
+
+That sentence is SQL, not a product message: `start_direct_conversation` returns it when
+`p_user is null or p_user = auth.uid()`. The support lookup only knew one handle (`shega`)
+and never excluded the person signed in, so when the signed-in profile is the official
+account (the owner's phone, where @shega is the account in use) the lookup resolved to
+*you*, the chat RPC refused a chat with yourself, and `support.ts` passed the function's
+raw `error` string straight to the toast.
+
+### Fix
+
+* `src/lib/support.ts` now tries both official handles (`shega`, then `robel` — the two
+  verified handles from the profile migrations) and **skips any hit that is the caller**
+  (`is_self` from `resolve_transfer_recipient`, or an id equal to the signed-in user).
+  `search_users` never returns the caller, so its hits stay usable.
+* A profile named `Shega Gebeya` is accepted when the storefront account has no username
+  set yet — the reason the single-handle lookup could find nothing at all.
+* SQL wording never reaches a buyer any more: a rejected/absent chat RPC becomes
+  "Could not open the support chat. Please try again." (the SQL text goes to `console.warn`),
+  no match becomes "Support chat isn't available right now…", and the self case says so
+  plainly: "You are signed in as the Shega support account, so there is no support chat to
+  open."
+* The one-second silence is gone: the "Contact support" row shows "Opening the chat…" with
+  a spinner and stays disabled until the conversation opens (or the toast explains why), and
+  the Library's Support link shows "Opening…".
+
+Escrow release, refunds and disputes are untouched.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 7.08s`).
+* 390 × 844 with stubbed REST/auth, three scenarios:
+  * support account is someone else → navigates to `/chat/c0000000-…` (prefill unchanged);
+  * `resolve_transfer_recipient` returns `is_self` (the reported failure) → stays on the
+    order page and shows "You are signed in as the Shega support account, so there is no
+    support chat to open.";
+  * `start_direct_conversation` returns `{ error: 'Pick another person' }` → shows
+    "Could not open the support chat. Please try again." — `artifacts/support-error-toast.png`.
+* Not verified against the live database (no credentials here). The account that reported
+  this is the official one, so support from *that* account cannot open a chat with itself by
+  design — it needs a customer account to prove the happy path end to end.

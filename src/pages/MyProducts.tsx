@@ -37,6 +37,7 @@ export default function MyProducts() {
   const [rating, setRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
   const [isRating, setIsRating] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
 
   const load = useCallback(async (silent = false) => {
     if (!user) return;
@@ -127,10 +128,13 @@ export default function MyProducts() {
   };
 
   const support = async (r: any) => {
+    setSupportBusy(true);
     try {
       await openSupportChat(nav, { orderId: r.order_id, product: r.product_name });
     } catch (err) {
       push((err as Error).message || 'Could not open the support chat', 'error');
+    } finally {
+      setSupportBusy(false);
     }
   };
 
@@ -263,8 +267,13 @@ export default function MyProducts() {
                           Rate
                         </button>
                       )}
-                      <button onClick={() => support(r)} className="press text-[12px] font-semibold text-accent">
-                        Support
+                      <button
+                        onClick={() => support(r)}
+                        disabled={supportBusy}
+                        className="press flex items-center gap-1 text-[12px] font-semibold text-accent disabled:opacity-60"
+                      >
+                        {supportBusy ? 'Opening…' : 'Support'}
+                        {supportBusy && <Loader2 size={11} className="animate-spin" />}
                       </button>
                     </div>
                   </div>
