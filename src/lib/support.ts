@@ -26,15 +26,21 @@ export interface SupportContext {
 }
 
 /**
- * The first line of the message. Kept on one line on purpose: the composer is
- * a single-line input, so a newline would be swallowed by the browser.
+ * The draft, one detail per line, the way it was typed on the phone:
+ *
+ *   Hi Shega support 👋
+ *   Order: SG-FY9Z-BT27
+ *   Issue: 
+ *
+ * The composer is a multi-line box (Enter = newline), so the person lands on
+ * the "Issue:" line with the caret after the space and just types.
  */
 export const supportDraft = ({ orderId, product }: SupportContext = {}) => {
-  const bits: string[] = [];
-  if (orderId) bits.push(`Order ${orderCode(orderId)}`);
-  if (product) bits.push(product.trim());
-  const head = bits.length ? `Hi Shega support — ${bits.join(' · ')}.` : 'Hi Shega support.';
-  return `${head} Issue: `;
+  const lines = ['Hi Shega support 👋'];
+  if (orderId) lines.push(`Order: ${orderCode(orderId)}`);
+  if (product) lines.push(`Item: ${product.trim()}`);
+  lines.push('Issue: ');
+  return lines.join('\n');
 };
 
 const norm = (value?: string | null) => (value ?? '').trim().toLowerCase().replace(/^@/, '');

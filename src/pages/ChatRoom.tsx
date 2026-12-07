@@ -1236,6 +1236,7 @@ export default function ChatRoom() {
                           <MessageText
                             text={msg.content}
                             onOrderCode={isOfficialAccount ? openOrderLookup : undefined}
+                            onBrand={isMe}
                           />
                         </p>
 
@@ -1649,9 +1650,12 @@ const ORDER_CODE_RE = /(SG-[0-9A-Z]{4}-[0-9A-Z]{4})/gi;
 function MessageText({
   text,
   onOrderCode,
+  onBrand,
 }: {
   text: string;
   onOrderCode?: (code: string) => void;
+  /** The bubble is a green "mine" bubble: the chip has to invert to be seen. */
+  onBrand?: boolean;
 }) {
   if (!onOrderCode) return <EmojiText text={text} size={20} />;
 
@@ -1668,7 +1672,11 @@ function MessageText({
               onOrderCode(part.toUpperCase());
             }}
             aria-label={`Copy order ${part} and open it in admin Lookup`}
-            className="inline-flex items-center gap-1 rounded-md bg-accent/12 px-1.5 py-0.5 align-baseline font-mono text-[13px] font-semibold text-accent ring-1 ring-accent/20 active:scale-[0.98]"
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 align-baseline font-mono text-[13px] font-semibold ring-1 active:scale-[0.98] ${
+              onBrand
+                ? 'bg-onbrand/15 text-onbrand ring-onbrand/30'
+                : 'bg-accent/15 text-accent ring-accent/20'
+            }`}
           >
             {part}
             <Copy size={10} strokeWidth={2.4} />
@@ -1796,7 +1804,7 @@ const Composer = memo(function Composer({
               placeholder="Message"
               enterKeyHint="enter"
               autoComplete="off"
-              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[22px] bg-surface2 py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-hairline/[0.06] transition placeholder:text-faint focus:bg-surface focus:ring-2 focus:ring-accent/40"
+              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[20px] bg-surface py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-accent/25 transition placeholder:text-faint focus:ring-2 focus:ring-accent/50"
             />
             <button
               type="button"

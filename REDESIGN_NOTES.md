@@ -2767,3 +2767,45 @@ Escrow release, refunds and disputes are untouched.
 * Signed in as an ordinary buyer (`@buyer`): the same message shows the code as plain text, chip
   count 0 (`artifacts/order-code-plain-buyer.png`).
 * Not checked against the live database or a real device.
+
+---
+
+## Pass 22 — The composer, exactly like the phone screenshot
+
+*Asked with a screenshot of the draft in the message box:*
+
+> i want it to be like this exactly
+
+### What changed
+
+* `src/lib/support.ts` — `supportDraft()` is now one detail per line, the way it was typed:
+  ```
+  Hi Shega support 👋
+  Order: SG-FY9Z-BT27
+  Issue: |
+  ```
+  The caret is pinned after `Issue: `, so the person only types the problem. A product (My Products →
+  Support) adds one more line, `Item: <product>`, between the order and the issue; nothing else in the
+  draft changed.
+* `src/pages/ChatRoom.tsx` — the box now reads like the screenshot: white field with a 1 px pale
+  green border (`ring-accent/25`, 20 px radius) instead of the grey fill, the emoji button inside the
+  field on its last line, the `+` on the left, and the round brand-green send button with the paper
+  plane on the right. Multi-line still: Enter writes a new line, the box grows to five lines, the round
+  button sends.
+* `src/pages/ChatRoom.tsx` — the order-code chip keeps its colour on a green "mine" bubble (the
+  official account's own messages): white text on a white-tint chip. It was brand-green on brand-green
+  and unreadable there. The grey bubble keeps the green chip.
+* `bg-accent/12` (the chip's old fill) is not in Tailwind's opacity scale, so it compiled to nothing;
+  the chip uses `/15`, which is generated.
+
+Escrow release, refunds and disputes are untouched.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 9.91s`).
+* 390 × 844 with stubbed REST/auth, signed in as the official account: the box is 88 px tall for the
+  three-line draft, `border-radius: 20px`, white background, `2px rgba(20,122,68,.5)` focus ring, send
+  button `44 × 44`, `rgb(20,122,68)`, fully round (`artifacts/chat-composer-telegram.png`). The chip in
+  the buyer's grey bubble renders `rgb(20,122,68)` text on `rgba(20,122,68,.15)`; inside the official's
+  own green bubble it renders white on `rgba(255,255,255,.15)`.
+* Not checked on a real phone or against the live database.
