@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
+  ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical, Copy,
   AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Reply,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +16,7 @@ import {
   resolveAvatarSources, useProfile, getCachedProfile, loadProfiles, primeProfiles,
 } from '@/lib/profile';
 import { usePresenceLabel } from '@/lib/presence';
+import { SUPPORT_HANDLES } from '@/lib/support';
 import { REVIEWS_ENABLED } from '@/lib/features';
 import DealPanel from '@/components/DealPanel';
 import Skeleton from '@/components/ui/Skeleton';
@@ -93,6 +94,25 @@ export default function ChatRoom() {
   const now = useNow();
 
   const location = useLocation();
+
+  /*
+   * The official account (the one that answers support) can tap an order code
+   * a buyer sends: it is copied and the admin Lookup opens on that order.
+   * Everyone else just sees the code as text.
+   */
+  const isOfficialAccount = SUPPORT_HANDLES.some(
+    (handle) => (profile?.username ?? '').trim().toLowerCase().replace(/^@/, '') === handle
+  );
+  const openOrderLookup = useCallback(
+    (code: string) => {
+      try {
+        void navigator.clipboard?.writeText(code).catch(() => { /* no clipboard */ });
+      } catch { /* no clipboard */ }
+      push(`Order ${code} copied`, 'success');
+      nav(`/admin/lookup?q=${encodeURIComponent(code)}`);
+    },
+    [nav, push]
+  );
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1213,7 +1233,10 @@ export default function ChatRoom() {
                             a row of times looks like a log. The exact sent time
                             lives in the long-press sheet instead. */}
                         <p className="block whitespace-pre-wrap break-words">
-                          <EmojiText text={msg.content} size={20} />
+                          <MessageText
+                            text={msg.content}
+                            onOrderCode={isOfficialAccount ? openOrderLookup : undefined}
+                          />
                         </p>
 
                         {/* The double-tap heart, the way Instagram/TikTok burst it */}
@@ -1613,6 +1636,48 @@ export default function ChatRoom() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A message body. Order codes (SG-XXXX-XXXX) are plain text for everyone, but
+ * the official account gets a chip it can tap: the code is copied and the
+ * admin Lookup opens on that order.
+ */
+const ORDER_CODE_RE = /(SG-[0-9A-Z]{4}-[0-9A-Z]{4})/gi;
+
+function MessageText({
+  text,
+  onOrderCode,
+}: {
+  text: string;
+  onOrderCode?: (code: string) => void;
+}) {
+  if (!onOrderCode) return <EmojiText text={text} size={20} />;
+
+  return (
+    <>
+      {text.split(ORDER_CODE_RE).map((part, i) =>
+        i % 2 === 1 ? (
+          <button
+            key={i}
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOrderCode(part.toUpperCase());
+            }}
+            aria-label={`Copy order ${part} and open it in admin Lookup`}
+            className="inline-flex items-center gap-1 rounded-md bg-accent/12 px-1.5 py-0.5 align-baseline font-mono text-[13px] font-semibold text-accent ring-1 ring-accent/20 active:scale-[0.98]"
+          >
+            {part}
+            <Copy size={10} strokeWidth={2.4} />
+          </button>
+        ) : (
+          <EmojiText key={i} text={part} size={20} />
+        )
+      )}
+    </>
   );
 }
 

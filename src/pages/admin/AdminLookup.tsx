@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search, Package, Copy, Loader2, AlertTriangle, RotateCcw
 } from 'lucide-react';
@@ -7,21 +8,37 @@ import { birr, orderCode, normalizeOrderCode } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
 type Result =
-  | { kind: 'order'; order: any; items: any[]; profile: any }
+  | { kind: 'order'; order: any; items: any[]; profile: any; products: any[] }
   | { kind: 'product'; product: any; orders: any[] }
   | { kind: 'user'; profile: any; orders: any[]; purchases: any[] }
   | null;
 
 export default function AdminLookup() {
   const { push } = useToast();
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  // A tapped order code in the chat arrives as /admin/lookup?q=SG-…
+  const initialQ = (params.get('q') || '').trim();
+  const [q, setQ] = useState(initialQ);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
   const [refundNote, setRefundNote] = useState('');
 
-  const search = async () => {
+  /** One order: the line items, the customer and the products behind them. */
+  const showOrder = async (order: any) => {
+    const [{ data: items }, { data: profile }] = await Promise.all([
+      supabase.from('order_items').select('*').eq('order_id', order.id),
+      supabase.from('profiles').select('*').eq('id', order.user_id).maybeSingle()
+    ]);
+    const ids = [...new Set((items ?? []).map((it: any) => it.product_id).filter(Boolean))];
+    const { data: products } = ids.length
+      ? await supabase.from('products').select('id,name,price,stock,is_active').in('id', ids)
+      : { data: [] as any[] };
+    setResult({ kind: 'order', order, items: items ?? [], profile, products: products ?? [] });
+  };
+
+  const search = async (target?: string) => {
     // Strip leading '#' and whitespace
-    const raw = q.trim().replace(/^#/, '');
+    const raw = (target ?? q).trim().replace(/^#/, '');
     if (!raw) return;
 
     setBusy(true);
@@ -56,11 +73,7 @@ export default function AdminLookup() {
 
         const matched = (recent ?? []).find((o: any) => normalizeOrderCode(orderCode(o.id)) === code);
         if (matched) {
-          const [{ data: items }, { data: profile }] = await Promise.all([
-            supabase.from('order_items').select('*').eq('order_id', matched.id),
-            supabase.from('profiles').select('*').eq('id', matched.user_id).maybeSingle()
-          ]);
-          setResult({ kind: 'order', order: matched, items: items ?? [], profile });
+          await showOrder(matched);
           setBusy(false);
           return;
         }
@@ -74,12 +87,7 @@ export default function AdminLookup() {
         ]);
 
         if (orderRes.data) {
-          const order = orderRes.data;
-          const [{ data: items }, { data: profile }] = await Promise.all([
-            supabase.from('order_items').select('*').eq('order_id', order.id),
-            supabase.from('profiles').select('*').eq('id', order.user_id).maybeSingle()
-          ]);
-          setResult({ kind: 'order', order, items: items ?? [], profile });
+          await showOrder(orderRes.data);
           setBusy(false);
           return;
         }
@@ -109,11 +117,7 @@ export default function AdminLookup() {
 
         const matchedOrder = (recentOrders ?? []).find((o: any) => o.id.startsWith(raw));
         if (matchedOrder) {
-          const [{ data: items }, { data: profile }] = await Promise.all([
-            supabase.from('order_items').select('*').eq('order_id', matchedOrder.id),
-            supabase.from('profiles').select('*').eq('id', matchedOrder.user_id).maybeSingle()
-          ]);
-          setResult({ kind: 'order', order: matchedOrder, items: items ?? [], profile });
+          await showOrder(matchedOrder);
           setBusy(false);
           return;
         }
@@ -146,6 +150,16 @@ export default function AdminLookup() {
 
     setBusy(false);
   };
+
+  // Opening the page with ?q=… (a tapped order code) searches straight away.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!initialQ || autoRan.current) return;
+    autoRan.current = true;
+    void search(initialQ);
+    // Runs once for the code in the URL; typing must not re-trigger it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const refund = async (orderId: string) => {
     if (!confirm('Refund this order? Amount will be credited to the user wallet.')) return;
@@ -186,7 +200,7 @@ export default function AdminLookup() {
         </div>
         <button
           disabled={busy}
-          onClick={search}
+          onClick={() => search()}
           className="h-11 px-4 rounded-xl bg-brand-600 text-white text-sm font-semibold disabled:opacity-60"
         >
           {busy ? <Loader2 size={14} className="animate-spin" /> : 'Search'}
@@ -209,6 +223,7 @@ export default function AdminLookup() {
         <OrderView
           order={result.order}
           items={result.items}
+          products={result.products}
           profile={result.profile}
           onRefund={refund}
           refundNote={refundNote}
@@ -251,7 +266,7 @@ function KV({ label, value, onCopy }: { label: string; value: string; onCopy?: (
 }
 
 function OrderView({
-  order, items, profile, onRefund, refundNote, setRefundNote, busy, copy
+  order, items, profile, products, onRefund, refundNote, setRefundNote, busy, copy
 }: any) {
   const refundable = ['paid', 'processing', 'completed'].includes(order.status);
 
@@ -286,15 +301,23 @@ function OrderView({
       )}
 
       <Section title={`Items (${items.length})`}>
-        {items.map((it: any) => (
-          <div key={it.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold truncate">{it.product_name}</p>
-              <p className="text-[11px] text-ink-500">{birr(Number(it.unit_price))} × {it.quantity}</p>
+        {items.map((it: any) => {
+          const product = (products ?? []).find((p: any) => p.id === it.product_id);
+          return (
+            <div key={it.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold truncate">{it.product_name}</p>
+                <p className="text-[11px] text-ink-500">{birr(Number(it.unit_price))} × {it.quantity}</p>
+                {product && (
+                  <p className="text-[10.5px] text-ink-500 mt-0.5">
+                    Product {birr(Number(product.price))} · stock {product.stock} · {product.is_active ? 'active' : 'disabled'}
+                  </p>
+                )}
+              </div>
+              <p className="font-bold text-sm shrink-0">{birr(Number(it.unit_price) * it.quantity)}</p>
             </div>
-            <p className="font-bold text-sm shrink-0">{birr(Number(it.unit_price) * it.quantity)}</p>
-          </div>
-        ))}
+          );
+        })}
       </Section>
 
       {refundable && (

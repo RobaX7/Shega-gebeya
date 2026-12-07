@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Delete, Fingerprint, ShieldCheck, Lock, Loader2, AlertCircle, KeyRound
 } from 'lucide-react';
@@ -24,6 +24,11 @@ export default function AdminLock() {
   const { user, profile } = useAuth();
   const { push } = useToast();
   const nav = useNavigate();
+  const location = useLocation();
+  // Come back to the page that sent us here (an order tapped in the chat opens
+  // /admin/lookup?q=…), not always to the dashboard.
+  const afterUnlock = () =>
+    nav(((location.state as { from?: string } | null)?.from) || '/admin', { replace: true });
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [unlockMode, setUnlockMode] = useState<UnlockMode>('pin');
@@ -118,7 +123,7 @@ export default function AdminLock() {
     if (!data) { setError('Wrong PIN'); resetPinEntry(); return; }
     markUnlocked(user.id);
     push('Welcome, admin', 'success');
-    nav('/admin', { replace: true });
+    afterUnlock();
   };
 
   // No confirm() dialog here — avoids Android visibility race
@@ -136,7 +141,7 @@ export default function AdminLock() {
     }
     markUnlocked(user.id);
     push('PIN set', 'success');
-    nav('/admin', { replace: true });
+    afterUnlock();
   };
 
   const doFingerprintUnlock = async () => {
@@ -148,7 +153,7 @@ export default function AdminLock() {
     if (ok) {
       markUnlocked(user.id);
       push('Unlocked', 'success');
-      nav('/admin', { replace: true });
+      afterUnlock();
     } else {
       setError('Fingerprint failed. Use PIN.');
       setUnlockMode('pin');

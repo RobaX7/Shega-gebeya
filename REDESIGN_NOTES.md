@@ -2727,3 +2727,43 @@ Escrow release, refunds and disputes are untouched.
   Screenshot: `artifacts/chat-composer-multiline.png`.
 * Not checked on a real phone keyboard (no device here); the phone screenshots are the
   report, and the rendered textarea on a 390 px viewport is above.
+
+---
+
+## Pass 21 — Support can tap an order code in a chat
+
+*Asked from the official account:*
+
+> make the order id click to copy and automatically redirect to lookup on the admin panel and
+> show details of that product. BUT only when user @shega taps it.
+
+### What changed
+
+* `src/pages/ChatRoom.tsx`: message bodies are rendered by a small `MessageText` splitter. For the
+  **official account only** (`profile.username` matching the support handles `shega` / `robel`),
+  every `SG-XXXX-XXXX` in a message is a chip. Tapping it copies the code (toast: "Order SG-… copied")
+  and opens `/admin/lookup?q=SG-…`. For every other account the code is ordinary text — no chip,
+  no tap target, no copy.
+* `src/pages/admin/AdminLookup.tsx`: reads `?q=` and runs the search as soon as the page opens, so the
+  tapped order is already on screen. Order results now also fetch the products behind the line items
+  and show each product's price, stock and active state under the item.
+* `src/pages/admin/AdminLayout.tsx` / `AdminLock.tsx`: the admin lock remembers the page that sent
+  you there, so unlocking returns to `/admin/lookup?q=…` instead of the dashboard. This was the gap
+  that made the redirect land on the wrong page after the PIN.
+
+The composer is unchanged from Pass 20 — it stays the simple growing box that takes Enter as a new
+line, as in the Telegram screenshot.
+
+Escrow release, refunds and disputes are untouched.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 7.80s`).
+* 390 × 844 with stubbed REST/auth, signed in as `@shega` (admin):
+  * the buyer's message shows an `SG-9M1E-NV7J` chip (`artifacts/order-chip-support.png`);
+  * tapping it goes to the admin lock, and after the PIN it opens
+    `/admin/lookup?q=SG-9M1E-NV7J` with the order, its status/total and the product line
+    ("Product ETB 500.00 · stock 10 · active") on screen (`artifacts/admin-lookup-from-chat.png`).
+* Signed in as an ordinary buyer (`@buyer`): the same message shows the code as plain text, chip
+  count 0 (`artifacts/order-code-plain-buyer.png`).
+* Not checked against the live database or a real device.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, Navigate, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Package, Tag, Users, Receipt,
@@ -29,6 +29,7 @@ const items = [
 export default function AdminLayout() {
   const { isAdmin, user } = useAuth();
   const nav = useNavigate();
+  const location = useLocation();
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -38,12 +39,14 @@ export default function AdminLayout() {
 
   if (!isAdmin) return <Navigate to="/" replace />;
   if (unlocked === null) return null;
-  if (!unlocked) return <Navigate to="/admin/lock" replace />;
+  // The lock screen returns to this exact page afterwards, query included.
+  if (!unlocked)
+    return <Navigate to="/admin/lock" replace state={{ from: location.pathname + location.search }} />;
 
   const handleLock = () => {
     if (!user) return;
     lockAdmin(user.id);
-    nav('/admin/lock', { replace: true });
+    nav('/admin/lock', { replace: true, state: { from: location.pathname + location.search } });
   };
 
   return (
