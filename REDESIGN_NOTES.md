@@ -2584,3 +2584,52 @@ touched.
   page does not scroll horizontally (`scrollWidth` 375 ≤ 390) — `artifacts/order-code-id.png`.
 * Not verified on a real account: this checkout has no Supabase credentials, so the order was
   stubbed. The code is a pure function of the same `orders.id` the live page already loads.
+
+---
+
+## Pass 18 — support lives in the app, not in Telegram
+
+"Contact support" copied a block of text to the clipboard and then opened
+`https://t.me/Shegagebeyasupport` in a new tab. That ended the app: the customer lost the
+thread, the order they were looking at and often the copied text too (a browser that opens a
+new app can drop the clipboard), and anyone without Telegram had no support at all.
+
+### Fix
+
+* `src/lib/support.ts` resolves the official **@shega** account (`search_users`, with the Send
+  Money resolver as a fallback), opens (or reuses) the 1:1 conversation with
+  `start_direct_conversation`, and navigates to `/chat/:id` with the message already in the
+  composer. No clipboard, no new tab, no Telegram.
+* The draft is one line — the composer is a single-line input — and carries the short order
+  code and the product: `Hi Shega support — Order SG-9M1E-NV7J · Canva Pro — 1 year. Issue: `.
+  The customer types the issue and taps Send; the composer, receipts, reactions and replies
+  are the normal chat, unchanged.
+* Both entry points use it: the order page's "Need help?" → "Contact support", and the
+  Support button on each Library row.
+* The draft travels in history state and is removed from the entry once typed in, so a reload
+  starts with an empty composer instead of a stale half-written request.
+* **Caret bug caught while testing:** the pre-filled line puts the prompt at the end, but a
+  tap in the middle of the field placed the caret there, so the issue was typed *into* the
+  sentence ("Hi Shega support my file did not download— Order …"). While the text is still
+  exactly the draft, tapping or focusing the field now moves the caret to the end; the moment
+  the customer edits it, normal caret behaviour returns.
+* Terms of Service §6 and the Privacy Policy contact line no longer point at a Telegram
+  support channel.
+
+Escrow release, refunds and disputes are untouched: the refund modal and `refund_requests`
+insert are byte-for-byte what they were, and only the support destination changed.
+
+### Checks run
+
+* `tsc --noEmit` → exit 0; `vite build` → exit 0 (`✓ built in 6.71s`).
+* Order page at 390 × 844 with stubbed REST: "Need help?" → "Contact support" navigates to
+  `/chat/<conversation>` and the composer holds
+  `Hi Shega support — Order SG-9M1E-NV7J. Issue: ` — `artifacts/support-chat-prefill.png`.
+* Library row → Support: composer holds
+  `Hi Shega support — Order SG-9M1E-NV7J · Canva Pro — 1 year. Issue: `.
+* Tapped the middle of the field, typed "my file did not download", tapped Send: the RPC
+  payload was `"Hi Shega support — Order SG-9M1E-NV7J. Issue: my file did not download"` and
+  the composer cleared — `artifacts/support-chat-sent.png`.
+* Not verified on a real account: this checkout has no Supabase credentials, so the RPCs and
+  the order were stubbed. **The live database must have an account whose username is
+  `shega`** — that handle is what the support button resolves.

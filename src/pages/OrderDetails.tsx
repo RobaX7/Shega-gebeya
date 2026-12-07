@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, AtSign, Phone, Send, KeyRound, Loader2, Mail, Download, RotateCcw, Package, Wallet, ShieldCheck, Receipt, LifeBuoy, CalendarDays } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { birr, orderCode } from '@/lib/utils';
+import { openSupportChat } from '@/lib/support';
 import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
 
@@ -146,10 +147,12 @@ export default function OrderDetails() {
 
   const startHelp = (item: any) => setHelpItem(item);
 
-  const support = () => {
-    const template = `Hi Shega Gebeya support,\n\nOrder ID: ${orderCode(order?.id)}\n\nIssue: `;
-    navigator.clipboard.writeText(template).then(() => push('Order info copied', 'success')).catch(() => {});
-    setTimeout(() => window.open('https://t.me/Shegagebeyasupport', '_blank'), 300);
+  const support = async () => {
+    try {
+      await openSupportChat(nav, { orderId: order?.id });
+    } catch (err) {
+      push((err as Error).message || 'Could not open the support chat', 'error');
+    }
   };
 
   const isDigitalOrder = items.length > 0 && items.every(it => !!productsData[it.product_id]?.file_url);

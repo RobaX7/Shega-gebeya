@@ -32,7 +32,7 @@ export default function TermsOfService() {
         <p>We reserve the right to ban users or sellers who violate our policies, attempt to bypass the platform's payment system, or engage in fraudulent activity. Banned users forfeit any pending payouts.</p>
 
         <h2 className="text-lg font-bold text-fg">6. Support</h2>
-        <p>If you need help, please reach out to us via our official Telegram support channel listed in the app.</p>
+        <p>If you need help, open Support on any order. It starts a chat with our official @shega account right inside the app.</p>
       </div>
     </div>
   );

@@ -32,7 +32,7 @@ export default function PrivacyPolicy() {
         <p>We take reasonable measures to help protect your personal information from loss, theft, misuse, and unauthorized access. Files are stored securely, and sensitive PDFs may be protected by our "Disable Sharing" technology.</p>
 
         <h2 className="text-lg font-bold text-fg">6. Contact Us</h2>
-        <p>If you have any questions about this Privacy Policy, please contact us at support@shegagebeya.com or via our Telegram support channel.</p>
+        <p>If you have any questions about this Privacy Policy, please message @shega in the app or email us at support@shegagebeya.com.</p>
       </div>
     </div>
   );

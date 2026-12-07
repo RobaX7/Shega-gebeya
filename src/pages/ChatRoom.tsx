@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical,
   AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Reply,
@@ -92,10 +92,43 @@ export default function ChatRoom() {
   // clock rather than freezing at paint time.
   const now = useNow();
 
+  const location = useLocation();
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+
+  /*
+   * Support opens this thread with the order already written into the box.
+   * The draft travels in history state, is typed in once, then removed from
+   * the entry so a reload starts with an empty composer instead of a stale
+   * half-written request.
+   */
+  const draftApplied = useRef(false);
+  // What the box was pre-filled with, verbatim. While the text is still
+  // exactly that, a tap anywhere must keep the caret at the end: the person is
+  // meant to continue the sentence, not to type into the middle of it.
+  const draftText = useRef<string | null>(null);
+  useEffect(() => {
+    const draft = (location.state as { draft?: string } | null)?.draft;
+    if (!draft || draftApplied.current) return;
+    draftApplied.current = true;
+    draftText.current = draft;
+    setText(draft);
+    nav(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, nav]);
+  const pinCaretEnd = !!draftText.current && text === draftText.current;
+
+  // Put the caret after the pre-filled text once the thread has painted, so
+  // typing continues the sentence instead of replacing it.
+  useEffect(() => {
+    if (loading || !draftApplied.current) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* unsupported */ }
+  }, [loading]);
 
   const [conv, setConv] = useState<Conv | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -1288,6 +1321,7 @@ export default function ChatRoom() {
         onEmoji={handleEmoji}
         replyingTo={replyPreview}
         onCancelReply={handleCancelReply}
+        pinCaretEnd={pinCaretEnd}
       />
 
       {/* ---------- portalled popovers (never clipped or overlapped by the thread) ---------- */}
@@ -1595,7 +1629,7 @@ const keepKeyboard = (e: React.SyntheticEvent) => e.preventDefault();
 const Composer = memo(function Composer({
   text, onTextChange, onSend, sending, canPost,
   attachOpen, emojiOpen, keyboardOpen, inputRef, onAttach, onEmoji,
-  replyingTo, onCancelReply,
+  replyingTo, onCancelReply, pinCaretEnd,
 }: {
   text: string;
   onTextChange: (value: string) => void;
@@ -1610,7 +1644,13 @@ const Composer = memo(function Composer({
   onEmoji: () => void;
   replyingTo: { name: string; text: string } | null;
   onCancelReply: () => void;
+  /** A pre-filled draft is still untouched: keep the caret after it. */
+  pinCaretEnd?: boolean;
 }) {
+  const caretToEnd = (el: HTMLInputElement) => {
+    if (!pinCaretEnd) return;
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* unsupported */ }
+  };
   return (
     <div
       className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
@@ -1665,6 +1705,8 @@ const Composer = memo(function Composer({
               type="text"
               value={text}
               onChange={(e) => onTextChange(e.target.value)}
+              onFocus={(e) => caretToEnd(e.currentTarget)}
+              onClick={(e) => caretToEnd(e.currentTarget)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); onSend(); }
               }}

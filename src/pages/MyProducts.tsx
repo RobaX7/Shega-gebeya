@@ -4,7 +4,8 @@ import { Package, Loader2, Download, Star, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { birr, cn, orderCode } from '@/lib/utils';
+import { birr, cn } from '@/lib/utils';
+import { openSupportChat } from '@/lib/support';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { REVIEWS_ENABLED } from '@/lib/features';
 
@@ -126,9 +127,11 @@ export default function MyProducts() {
   };
 
   const support = async (r: any) => {
-    const template = `Hi Shega Gebeya support,\n\nOrder ID: ${orderCode(r.order_id)}\nProduct: ${r.product_name}\n\nIssue: `;
-    try { await navigator.clipboard.writeText(template); push('Order info copied', 'success'); } catch {}
-    setTimeout(() => window.open('https://t.me/Shegagebeyasupport', '_blank'), 300);
+    try {
+      await openSupportChat(nav, { orderId: r.order_id, product: r.product_name });
+    } catch (err) {
+      push((err as Error).message || 'Could not open the support chat', 'error');
+    }
   };
 
   return (
