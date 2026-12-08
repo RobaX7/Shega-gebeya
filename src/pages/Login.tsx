@@ -60,9 +60,16 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
+      // Come back to /login; once the return URL is read the app is signed in
+      // and the PostLogin route forwards to the page the user was on.
+      const base = import.meta.env.BASE_URL || '/';
+      const redirectTo = new URL(`${base.replace(/\/$/, '')}/login`, window.location.origin).toString();
       const { error: err } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin }
+        options: {
+          redirectTo,
+          queryParams: { prompt: 'select_account' }
+        }
       });
       if (err) throw err;
     } catch (err: any) {

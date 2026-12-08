@@ -8,7 +8,15 @@ if (!url || !anon) {
 }
 
 export const supabase = createClient(url || '', anon || '', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    // The Google button sends the browser to Google and back to this app with
+    // the session in the URL (#access_token=...). If this is false the client
+    // never reads that return URL, so the user comes back signed out.
+    detectSessionInUrl: true,
+    flowType: 'implicit'
+  },
   global: {
     fetch: (input, init) => fetch(input, init)
   }
