@@ -43,6 +43,7 @@ const folders: Folder[] = [
     title: 'Sellers',
     icon: Store,
     items: [
+      { to: '/admin/seller-products', label: 'Products', icon: Package },
       { to: '/admin/sellers?tab=applications', label: 'Applications', icon: ClipboardList },
       { to: '/admin/sellers?tab=products', label: 'Product approvals', icon: Package },
       { to: '/admin/sellers?tab=withdrawals', label: 'Withdrawals', icon: Wallet },

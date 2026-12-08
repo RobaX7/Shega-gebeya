@@ -92,6 +92,18 @@ export default function AdminProductEdit() {
     };
   };
 
+  /** Clears the cover everywhere it is stored, including the bucket. */
+  const removeCover = async () => {
+    if (!form.thumbnail && !form.image) return;
+    if (!confirm('Delete this product image? Save afterwards to apply.')) return;
+    const paths = [form.image, form.thumbnail]
+      .map((u) => u?.split('/product-images/')[1]?.split('?')[0])
+      .filter((p): p is string => !!p);
+    if (paths.length) await supabase.storage.from('product-images').remove(paths);
+    setForm((f) => ({ ...f, thumbnail: '', image: '' }));
+    push('Image deleted — remember to save', 'success');
+  };
+
   const save = async () => {
     setSaving(true);
     const payload = {
@@ -221,7 +233,16 @@ export default function AdminProductEdit() {
             You will crop it to a square (1024 + 512). The original file is kept.
           </p>
           {form.thumbnail && (
-            <img src={form.thumbnail} className="mt-2 h-24 w-24 rounded-xl bg-ink-100 object-contain" alt="" />
+            <div className="mt-2 flex items-center gap-2">
+              <img src={form.thumbnail} className="h-24 w-24 rounded-xl bg-ink-100 object-contain" alt="" />
+              <button
+                type="button"
+                onClick={removeCover}
+                className="h-8 px-2.5 rounded-lg bg-red-50 text-red-600 text-[11px] font-semibold"
+              >
+                Delete image
+              </button>
+            </div>
           )}
         </Field>
 

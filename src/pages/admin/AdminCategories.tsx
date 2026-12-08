@@ -125,6 +125,34 @@ export default function AdminCategories() {
     load();
   };
 
+  /** Drop the file in storage too, so the bucket does not collect orphans. */
+  const removeStored = async (url: string | null | undefined) => {
+    const path = url?.split('/category-images/')[1]?.split('?')[0];
+    if (path) await supabase.storage.from('category-images').remove([path]);
+  };
+
+  const removeImage = async (c: CategoryFull) => {
+    if (!confirm(`Delete the cover image of ${c.name}?`)) return;
+    setUploadingId(c.id);
+    const { error } = await supabase.from('categories').update({ image_url: null }).eq('id', c.id);
+    if (error) { setUploadingId(null); return push(error.message, 'error'); }
+    await removeStored(c.image_url);
+    setUploadingId(null);
+    push('Image deleted', 'success');
+    load();
+  };
+
+  const removeVideo = async (c: CategoryFull) => {
+    if (!confirm(`Delete the cover video of ${c.name}?`)) return;
+    setVideoUploadingId(c.id);
+    const { error } = await supabase.from('categories').update({ video_url: null }).eq('id', c.id);
+    if (error) { setVideoUploadingId(null); return push(error.message, 'error'); }
+    await removeStored(c.video_url);
+    setVideoUploadingId(null);
+    push('Video deleted', 'success');
+    load();
+  };
+
   const toggleCover = async (c: CategoryFull) => {
     const next = (c.cover_mode ?? 'video') === 'video' ? 'image' : 'video';
     if (next === 'video' && !c.video_url) return push('Upload a video first', 'error');
@@ -236,6 +264,16 @@ export default function AdminCategories() {
                 <Video size={11} /> {c.video_url ? 'Replace vid' : 'Video'}
                 <input type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadVideo(c, f); e.target.value = ''; }} />
               </label>
+              {c.image_url && (
+                <button onClick={() => removeImage(c)} className="h-7 px-2 rounded-lg bg-red-50 text-red-600 text-[10px] font-semibold flex items-center gap-1">
+                  <Trash2 size={11} /> Remove img
+                </button>
+              )}
+              {c.video_url && (
+                <button onClick={() => removeVideo(c)} className="h-7 px-2 rounded-lg bg-red-50 text-red-600 text-[10px] font-semibold flex items-center gap-1">
+                  <Trash2 size={11} /> Remove vid
+                </button>
+              )}
               {hasBoth && (
                 <button onClick={() => toggleCover(c)} className="h-7 px-2 rounded-lg bg-amber-100 text-amber-700 text-[10px] font-semibold flex items-center gap-1">
                   Use {cover.type === 'video' ? 'image' : 'video'}

@@ -44,6 +44,8 @@ const FILTERS = ['pending','payment_pending','paid','processing','completed','ca
 export default function AdminOrders() {
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [filter, setFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [refundItemFor, setRefundItemFor] = useState<string | null>(null);
@@ -158,7 +160,17 @@ export default function AdminOrders() {
     push('Copied', 'success');
   };
 
-  const filtered = rows.filter((r) => !filter || r.status === filter);
+  // Dates are compared as local days: "to 8 Dec" includes everything up to the
+  // last millisecond of the 8th, not just midnight.
+  const startMs = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
+  const endMs = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
+  const filtered = rows.filter((r) => {
+    if (filter && r.status !== filter) return false;
+    const created = new Date(r.created_at).getTime();
+    if (startMs !== null && created < startMs) return false;
+    if (endMs !== null && created > endMs) return false;
+    return true;
+  });
   const needsReview = rows.filter((r) => r.status === 'payment_pending' && r.payment_txn_id);
 
   return (
@@ -196,6 +208,42 @@ export default function AdminOrders() {
           ))}
         </div>
       </div>
+
+      <div className="mt-3 flex items-end gap-2">
+        <label className="flex-1">
+          <span className="block text-[10px] font-bold uppercase tracking-wide text-ink-500 mb-1">From</span>
+          <input
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(e) => setFromDate(e.target.value)}
+            className="w-full h-9 px-2 rounded-lg border border-ink-900/10 text-xs bg-white"
+          />
+        </label>
+        <label className="flex-1">
+          <span className="block text-[10px] font-bold uppercase tracking-wide text-ink-500 mb-1">To</span>
+          <input
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(e) => setToDate(e.target.value)}
+            className="w-full h-9 px-2 rounded-lg border border-ink-900/10 text-xs bg-white"
+          />
+        </label>
+        {(fromDate || toDate) && (
+          <button
+            onClick={() => { setFromDate(''); setToDate(''); }}
+            className="h-9 px-3 rounded-lg bg-ink-900/5 text-[11px] font-semibold"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      <p className="mt-2 text-[11px] text-ink-500">
+        {filtered.length} order{filtered.length === 1 ? '' : 's'}
+        {(fromDate || toDate) && ' in this date range'}
+      </p>
 
       <div className="mt-4 space-y-2">
         {filtered.map((o) => {

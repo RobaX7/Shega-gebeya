@@ -33,6 +33,7 @@ import AdminLock from '@/pages/admin/AdminLock';
 import AdminLayout from '@/pages/admin/AdminLayout';
 import AdminDashboard from '@/pages/admin/AdminDashboard';
 import AdminSellerApps from '@/pages/admin/AdminSellerApps';
+import AdminSellerProducts from '@/pages/admin/AdminSellerProducts';
 import AdminArchive from '@/pages/admin/AdminArchive';
 import AdminLookup from '@/pages/admin/AdminLookup';
 import AdminBroadcast from '@/pages/admin/AdminBroadcast';
@@ -173,6 +174,7 @@ export default function App() {
             <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
               <Route index element={<AdminDashboard />} />
               <Route path="sellers" element={<AdminSellerApps />} />
+              <Route path="seller-products" element={<AdminSellerProducts />} />
               <Route path="archive" element={<AdminArchive />} />
               <Route path="lookup" element={<AdminLookup />} />
               <Route path="smm" element={<AdminSmmImport />} />
