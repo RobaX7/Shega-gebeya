@@ -71,6 +71,10 @@ export default function PayOrder() {
   const [copied, setCopied] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [pendingVerification, setPendingVerification] = useState(false);
+  const [configured, setConfigured] = useState<Record<Method, { number: string; holder: string } | null>>({
+    telebirr: null,
+    cbe: null,
+  });
 
   const reload = async () => {
     if (!id || !user) return;
@@ -87,6 +91,32 @@ export default function PayOrder() {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user]);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('payment_methods')
+        .select('*')
+        .eq('is_active', true);
+      if (!Array.isArray(data)) return;
+      const next: Record<Method, { number: string; holder: string } | null> = { telebirr: null, cbe: null };
+      for (const r of data as any[]) {
+        const name = String(r?.name ?? '').toLowerCase();
+        const num = String(r?.account_number ?? '').replace(/\D/g, '');
+        let isCbe = false;
+        if (r?.kind === 'cbe') isCbe = true;
+        else if (r?.kind === 'telebirr') isCbe = false;
+        else if (name.includes('cbe') || name.includes('commercial')) isCbe = true;
+        else if (num.startsWith('1000') && num.length >= 10) isCbe = true;
+        const key: Method = isCbe ? 'cbe' : 'telebirr';
+        if (!next[key] && r?.account_number) {
+          next[key] = { number: String(r.account_number), holder: String(r.account_holder ?? '') };
+        }
+      }
+      setConfigured(next);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const copy = async (text: string, key: string) => {
     try {
@@ -325,13 +355,13 @@ export default function PayOrder() {
                   <div className="flex items-baseline justify-between gap-3 py-2.5">
                     <dt className="shrink-0 text-[12px] text-muted">Account</dt>
                     <dd className="break-all text-right font-mono text-[16px] font-semibold tracking-tight text-fg">
-                      {gatewayOrder.pay_to}
+                      {configured[gatewayOrder.method]?.number || gatewayOrder.pay_to}
                     </dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 py-2.5 last:pb-0">
                     <dt className="shrink-0 text-[12px] text-muted">Account holder</dt>
                     <dd className="text-right text-[12.5px] font-medium text-fg">
-                      {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
+                      {configured[gatewayOrder.method]?.holder || gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
                     </dd>
                   </div>
                 </dl>
@@ -339,7 +369,7 @@ export default function PayOrder() {
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    onClick={() => copy(gatewayOrder.pay_to, 'pay_to')}
+                    onClick={() => copy(configured[gatewayOrder.method]?.number || gatewayOrder.pay_to, 'pay_to')}
                     className="press flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-surface2 text-[12.5px] font-semibold text-fg"
                   >
                     {copied === 'pay_to' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}

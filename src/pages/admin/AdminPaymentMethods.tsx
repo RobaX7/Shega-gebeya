@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Save, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
+import { Plus, Save, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { PaymentMethod } from '@/lib/types';
 import { useToast } from '@/context/ToastContext';
@@ -15,13 +15,9 @@ export default function AdminPaymentMethods() {
   const load = async () => {
     setLoading(true);
     const { data, error } = await supabase
-      .from('payment_methods').select('*').order('position');
+      .from('payment_methods').select('*').order('created_at');
     setLoading(false);
-    if (error) {
-      setLoadError(error.message);
-      setRows([]);
-      return;
-    }
+    if (error) { setLoadError(error.message); setRows([]); return; }
     setLoadError(null);
     setRows((data as PaymentMethod[]) ?? []);
   };
@@ -31,10 +27,7 @@ export default function AdminPaymentMethods() {
     name: '',
     account_number: '',
     account_holder: '',
-    instructions: '',
     is_active: true,
-    kind: 'telebirr',
-    position: rows.reduce((max, r) => Math.max(max, r.position ?? 0), 0) + 1
   });
 
   const save = async () => {
@@ -43,16 +36,11 @@ export default function AdminPaymentMethods() {
       push('Fill name, account number and holder', 'error');
       return;
     }
-    // Only the editable columns: sending id/created_at back could fail on a
-    // deployment whose table differs, which is what broke saving before.
     const payload = {
       name: editing.name.trim(),
       account_number: editing.account_number.trim(),
       account_holder: editing.account_holder.trim(),
-      instructions: editing.instructions?.trim() || null,
       is_active: editing.is_active ?? true,
-      kind: editing.kind ?? 'telebirr',
-      position: Number(editing.position ?? 0)
     };
     setBusyId(editing.id ?? 'new');
     const { error } = editing.id
@@ -73,35 +61,6 @@ export default function AdminPaymentMethods() {
     load();
   };
 
-  const move = async (r: PaymentMethod, dir: -1 | 1) => {
-    // Swap with the neighbour in sorted order, not with "position + 1": stored
-    // positions can have gaps, and then the old lookup did nothing at all.
-    // Two writes to the swapped rows would collide if position is unique, so
-    // the moved row parks on a temporary position in between.
-    const siblings = [...rows].sort((a, b) => a.position - b.position);
-    const idx = siblings.findIndex((x) => x.id === r.id);
-    const target = siblings[idx + dir];
-    if (!target) return;
-    setBusyId(r.id);
-    const park = -Date.now();
-    const { error: e1 } = await supabase.from('payment_methods').update({ position: park }).eq('id', r.id);
-    const { error: e2 } = e1 ? { error: e1 } : await supabase.from('payment_methods').update({ position: r.position }).eq('id', target.id);
-    const { error: e3 } = e2 ? { error: e2 } : await supabase.from('payment_methods').update({ position: target.position }).eq('id', r.id);
-    setBusyId(null);
-    if (e1 || e2 || e3) return push((e1 || e2 || e3)!.message, 'error');
-    load();
-  };
-
-  const del = async (r: PaymentMethod) => {
-    if (!confirm(`Delete ${r.name}?`)) return;
-    setBusyId(r.id);
-    const { error } = await supabase.from('payment_methods').delete().eq('id', r.id);
-    setBusyId(null);
-    if (error) return push(error.message, 'error');
-    push('Deleted', 'success');
-    load();
-  };
-
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -115,9 +74,8 @@ export default function AdminPaymentMethods() {
       </div>
 
       <p className="text-[11px] text-ink-500 mt-2">
-        The account buyers are told to pay into for each channel (Telebirr or CBE).
-        Only active rows are used; the first by position wins. Editing here changes
-        what buyers see at checkout and in wallet top ups.
+        The account buyers are told to pay into. Edit the name or number, then Save.
+        Use the eye button to enable or disable a method.
       </p>
 
       {loadError && (
@@ -133,23 +91,14 @@ export default function AdminPaymentMethods() {
       {editing && (
         <div className="mt-4 bg-white rounded-2xl p-4 shadow-card space-y-3">
           <p className="text-sm font-bold">{editing.id ? 'Edit' : 'New'} method</p>
-          <L label="Name (e.g. Telebirr, CBE Birr)">
+          <L label="Name (e.g. Telebirr, CBE)">
             <input className="inp" value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-          </L>
-          <L label="Channel (which buyer flow this pays for)">
-            <select className="inp" value={editing.kind ?? 'telebirr'} onChange={(e) => setEditing({ ...editing, kind: e.target.value as 'telebirr' | 'cbe' })}>
-              <option value="telebirr">Telebirr</option>
-              <option value="cbe">CBE</option>
-            </select>
           </L>
           <L label="Account number">
             <input className="inp font-mono" value={editing.account_number ?? ''} onChange={(e) => setEditing({ ...editing, account_number: e.target.value })} />
           </L>
           <L label="Account holder name">
             <input className="inp" value={editing.account_holder ?? ''} onChange={(e) => setEditing({ ...editing, account_holder: e.target.value })} />
-          </L>
-          <L label="Instructions (optional)">
-            <textarea rows={2} className="inp" value={editing.instructions ?? ''} onChange={(e) => setEditing({ ...editing, instructions: e.target.value })} />
           </L>
           <div className="flex gap-2">
             <button
@@ -180,7 +129,7 @@ export default function AdminPaymentMethods() {
             <div key={r.id} className="bg-white rounded-2xl p-3 shadow-card">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-sm">{r.name} <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-ink-900/5 text-ink-600 font-bold uppercase">{r.kind}</span></p>
+                  <p className="font-semibold text-sm">{r.name}</p>
                   <p className="text-xs text-ink-500 font-mono truncate">{r.account_number}</p>
                   <p className="text-[11px] text-ink-500 truncate">{r.account_holder}</p>
                   <span className={`inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-bold ${r.is_active ? 'bg-brand-100 text-brand-800' : 'bg-red-100 text-red-700'}`}>
@@ -188,11 +137,10 @@ export default function AdminPaymentMethods() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button disabled={busyId === r.id} onClick={() => move(r, -1)} className="p-1.5 rounded-lg bg-ink-900/5"><ArrowUp size={12} /></button>
-                  <button disabled={busyId === r.id} onClick={() => move(r, 1)} className="p-1.5 rounded-lg bg-ink-900/5"><ArrowDown size={12} /></button>
-                  <button disabled={busyId === r.id} onClick={() => toggle(r)} className="p-1.5 rounded-lg bg-ink-900/5">{r.is_active ? <EyeOff size={12} /> : <Eye size={12} />}</button>
+                  <button disabled={busyId === r.id} onClick={() => toggle(r)} className="p-1.5 rounded-lg bg-ink-900/5">
+                    {r.is_active ? <EyeOff size={12} /> : <Eye size={12} />}
+                  </button>
                   <button onClick={() => setEditing(r)} className="p-1.5 rounded-lg bg-ink-900/5 text-xs font-bold">Edit</button>
-                  <button disabled={busyId === r.id} onClick={() => del(r)} className="p-1.5 rounded-lg bg-red-50 text-red-600"><Trash2 size={12} /></button>
                 </div>
               </div>
             </div>

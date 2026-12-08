@@ -121,7 +121,7 @@ export interface PaymentMethod {
   account_holder: string;
   instructions: string | null;
   is_active: boolean;
-  kind: 'telebirr' | 'cbe';
+  kind?: 'telebirr' | 'cbe';
   position: number;
   created_at: string;
   updated_at: string;

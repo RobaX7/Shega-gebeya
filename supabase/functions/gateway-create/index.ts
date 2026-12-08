@@ -11,6 +11,26 @@ const CBE_NAME = 'BINIYAM TADESE WORKU';
 const TELEBIRR_NUMBER = '251956579250';
 const TELEBIRR_NAME = 'TESHOME LEGESE KIROS';
 
+function isCbeRow(r: any): boolean {
+  const name = String(r?.name ?? '').toLowerCase();
+  const num = String(r?.account_number ?? '').replace(/\D/g, '');
+  if (r?.kind === 'cbe') return true;
+  if (r?.kind === 'telebirr') return false;
+  if (name.includes('cbe') || name.includes('commercial')) return true;
+  if (num.startsWith('1000') && num.length >= 10) return true;
+  return false;
+}
+
+function pickPaymentMethod(rows: any, method: string): any {
+  if (!Array.isArray(rows)) return null;
+  for (const r of rows) {
+    const isCbe = isCbeRow(r);
+    if (method === 'cbe' && isCbe) return r;
+    if (method === 'telebirr' && !isCbe) return r;
+  }
+  return null;
+}
+
 function generateRef(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const buf = new Uint8Array(6);
@@ -59,17 +79,17 @@ Deno.serve(async (req) => {
 
     // Admin-configured payout account for this channel, if any. Falls back to
     // the built-in accounts so checkout keeps working before/without a row.
+    // We don't filter by a `kind` column: it may not exist on older DBs, so
+    // we read every active row and pick the one that belongs to this channel
+    // by name/account shape (or by `kind` when the column is present).
     let payTo = method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT;
     let payToName = method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME;
     try {
-      const { data: pm } = await admin
+      const { data: pms } = await admin
         .from('payment_methods')
-        .select('account_number, account_holder')
-        .eq('kind', method)
-        .eq('is_active', true)
-        .order('position', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+        .select('*')
+        .eq('is_active', true);
+      const pm = pickPaymentMethod(pms, method);
       if (pm?.account_number) payTo = String(pm.account_number);
       if (pm?.account_holder) payToName = String(pm.account_holder);
     } catch (_e) { /* keep fallback */ }

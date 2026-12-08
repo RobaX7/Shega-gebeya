@@ -226,6 +226,27 @@ const corsHeaders = {
 
 const CBE_NAME = 'BINIYAM TADESE WORKU';
 const CBE_ACCOUNT_TAIL = '0746';
+
+function isCbeRow(r: any): boolean {
+  const name = String(r?.name ?? '').toLowerCase();
+  const num = String(r?.account_number ?? '').replace(/\D/g, '');
+  if (r?.kind === 'cbe') return true;
+  if (r?.kind === 'telebirr') return false;
+  if (name.includes('cbe') || name.includes('commercial')) return true;
+  if (num.startsWith('1000') && num.length >= 10) return true;
+  return false;
+}
+
+function pickCbeAccount(rows: any): { name: string; tail: string } | null {
+  if (!Array.isArray(rows)) return null;
+  for (const r of rows) {
+    if (!isCbeRow(r)) continue;
+    const name = String(r.account_holder ?? '').trim();
+    const num = String(r.account_number ?? '').replace(/\D/g, '');
+    if (name && num.length >= 4) return { name, tail: num.slice(-4) };
+  }
+  return null;
+}
 const CBE_APP_ID = 'd1292e42-7400-49de-a2d3-9731caa4c819';
 const CBE_APP_VER = '0a01980b-9859-1369-8198-59f403820000';
 
@@ -299,19 +320,12 @@ Deno.serve(async (req) => {
     let cbeName = CBE_NAME;
     let cbeTail = CBE_ACCOUNT_TAIL;
     try {
-      const { data: pm } = await admin
+      const { data: pms } = await admin
         .from('payment_methods')
-        .select('account_number, account_holder')
-        .eq('kind', 'cbe')
-        .eq('is_active', true)
-        .order('position', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (pm?.account_holder) cbeName = String(pm.account_holder);
-      if (pm?.account_number) {
-        const d = String(pm.account_number).replace(/\D/g, '');
-        if (d.length >= 4) cbeTail = d.slice(-4);
-      }
+        .select('*')
+        .eq('is_active', true);
+      const picked = pickCbeAccount(pms);
+      if (picked) { cbeName = picked.name; cbeTail = picked.tail; }
     } catch (_e) { /* keep fallback */ }
 
     if (method === 'telebirr') {

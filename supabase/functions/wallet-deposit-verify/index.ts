@@ -230,6 +230,26 @@ const CBE_ACCOUNT = '1000236490746';
 const CBE_NAME = 'BINIYAM TADESE WORKU';
 const CBE_ACCOUNT_TAIL = '0746';
 const CBE_APP_ID = 'd1292e42-7400-49de-a2d3-9731caa4c819';
+
+function isCbeRow(r: any): boolean {
+  const name = String(r?.name ?? '').toLowerCase();
+  const num = String(r?.account_number ?? '').replace(/\D/g, '');
+  if (r?.kind === 'cbe') return true;
+  if (r?.kind === 'telebirr') return false;
+  if (name.includes('cbe') || name.includes('commercial')) return true;
+  if (num.startsWith('1000') && num.length >= 10) return true;
+  return false;
+}
+
+function pickByMethod(rows: any, method: string): any {
+  if (!Array.isArray(rows)) return null;
+  for (const r of rows) {
+    const isCbe = isCbeRow(r);
+    if (method === 'cbe' && isCbe) return r;
+    if (method === 'telebirr' && !isCbe) return r;
+  }
+  return null;
+}
 const CBE_APP_VER = '0a01980b-9859-1369-8198-59f403820000';
 const TELEBIRR_NUMBER = '251956579250';
 const TELEBIRR_NAME = 'TESHOME LEGESE KIROS';
@@ -262,14 +282,11 @@ async function publicTopup(row: any, admin: any = null) {
   let payToName = row.method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME;
   if (admin) {
     try {
-      const { data: pm } = await admin
+      const { data: pms } = await admin
         .from('payment_methods')
-        .select('account_number, account_holder')
-        .eq('kind', row.method === 'telebirr' ? 'telebirr' : 'cbe')
-        .eq('is_active', true)
-        .order('position', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+        .select('*')
+        .eq('is_active', true);
+      const pm = pickByMethod(pms, row.method === 'telebirr' ? 'telebirr' : 'cbe');
       if (pm?.account_number) payTo = String(pm.account_number);
       if (pm?.account_holder) payToName = String(pm.account_holder);
     } catch (_e) { /* keep fallback */ }
@@ -426,14 +443,11 @@ async function verifyTopup(admin: any, uid: string, body: any) {
   let cbeName = CBE_NAME;
   let cbeTail = CBE_ACCOUNT_TAIL;
   try {
-    const { data: pm } = await admin
+    const { data: pms } = await admin
       .from('payment_methods')
-      .select('account_number, account_holder')
-      .eq('kind', 'cbe')
-      .eq('is_active', true)
-      .order('position', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+      .select('*')
+      .eq('is_active', true);
+    const pm = pickByMethod(pms, 'cbe');
     if (pm?.account_holder) cbeName = String(pm.account_holder);
     if (pm?.account_number) {
       const d = String(pm.account_number).replace(/\D/g, '');
