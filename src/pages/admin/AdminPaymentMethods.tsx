@@ -36,11 +36,19 @@ export default function AdminPaymentMethods() {
       push('Fill name, account number and holder', 'error');
       return;
     }
+    const name = editing.name.trim();
+    const number = editing.account_number.trim();
+    const num = number.replace(/\D/g, '');
+    const isCbe =
+      name.toLowerCase().includes('cbe') ||
+      name.toLowerCase().includes('commercial') ||
+      (num.startsWith('1000') && num.length >= 10);
     const payload = {
-      name: editing.name.trim(),
-      account_number: editing.account_number.trim(),
+      name,
+      account_number: number,
       account_holder: editing.account_holder.trim(),
       is_active: editing.is_active ?? true,
+      kind: isCbe ? 'cbe' : 'telebirr',
     };
     setBusyId(editing.id ?? 'new');
     const { error } = editing.id

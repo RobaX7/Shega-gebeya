@@ -97,16 +97,18 @@ export default function PayOrder() {
       const { data } = await supabase
         .from('payment_methods')
         .select('*')
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .order('updated_at', { ascending: false });
       if (!Array.isArray(data)) return;
       const next: Record<Method, { number: string; holder: string } | null> = { telebirr: null, cbe: null };
       for (const r of data as any[]) {
         const name = String(r?.name ?? '').toLowerCase();
         const num = String(r?.account_number ?? '').replace(/\D/g, '');
+        // Classify by name/account shape only. The `kind` column has a wrong
+        // default ('telebirr') and was causing CBE rows to be misread as
+        // Telebirr, so admin edits never reached the CBE checkout slot.
         let isCbe = false;
-        if (r?.kind === 'cbe') isCbe = true;
-        else if (r?.kind === 'telebirr') isCbe = false;
-        else if (name.includes('cbe') || name.includes('commercial')) isCbe = true;
+        if (name.includes('cbe') || name.includes('commercial')) isCbe = true;
         else if (num.startsWith('1000') && num.length >= 10) isCbe = true;
         const key: Method = isCbe ? 'cbe' : 'telebirr';
         if (!next[key] && r?.account_number) {

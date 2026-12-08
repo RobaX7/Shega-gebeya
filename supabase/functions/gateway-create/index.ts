@@ -14,8 +14,8 @@ const TELEBIRR_NAME = 'TESHOME LEGESE KIROS';
 function isCbeRow(r: any): boolean {
   const name = String(r?.name ?? '').toLowerCase();
   const num = String(r?.account_number ?? '').replace(/\D/g, '');
-  if (r?.kind === 'cbe') return true;
-  if (r?.kind === 'telebirr') return false;
+  // Classify by name/account shape only; `kind` has a wrong default and is
+  // unreliable, so it is deliberately ignored here.
   if (name.includes('cbe') || name.includes('commercial')) return true;
   if (num.startsWith('1000') && num.length >= 10) return true;
   return false;
@@ -88,7 +88,8 @@ Deno.serve(async (req) => {
       const { data: pms } = await admin
         .from('payment_methods')
         .select('*')
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .order('updated_at', { ascending: false });
       const pm = pickPaymentMethod(pms, method);
       if (pm?.account_number) payTo = String(pm.account_number);
       if (pm?.account_holder) payToName = String(pm.account_holder);

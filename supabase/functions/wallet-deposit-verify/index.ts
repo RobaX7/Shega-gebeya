@@ -234,8 +234,6 @@ const CBE_APP_ID = 'd1292e42-7400-49de-a2d3-9731caa4c819';
 function isCbeRow(r: any): boolean {
   const name = String(r?.name ?? '').toLowerCase();
   const num = String(r?.account_number ?? '').replace(/\D/g, '');
-  if (r?.kind === 'cbe') return true;
-  if (r?.kind === 'telebirr') return false;
   if (name.includes('cbe') || name.includes('commercial')) return true;
   if (num.startsWith('1000') && num.length >= 10) return true;
   return false;
@@ -285,7 +283,8 @@ async function publicTopup(row: any, admin: any = null) {
       const { data: pms } = await admin
         .from('payment_methods')
         .select('*')
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .order('updated_at', { ascending: false });
       const pm = pickByMethod(pms, row.method === 'telebirr' ? 'telebirr' : 'cbe');
       if (pm?.account_number) payTo = String(pm.account_number);
       if (pm?.account_holder) payToName = String(pm.account_holder);
