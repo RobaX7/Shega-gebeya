@@ -57,6 +57,23 @@ Deno.serve(async (req) => {
       .eq('id', order_id)
       .single();
 
+    // Admin-configured payout account for this channel, if any. Falls back to
+    // the built-in accounts so checkout keeps working before/without a row.
+    let payTo = method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT;
+    let payToName = method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME;
+    try {
+      const { data: pm } = await admin
+        .from('payment_methods')
+        .select('account_number, account_holder')
+        .eq('kind', method)
+        .eq('is_active', true)
+        .order('position', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (pm?.account_number) payTo = String(pm.account_number);
+      if (pm?.account_holder) payToName = String(pm.account_holder);
+    } catch (_e) { /* keep fallback */ }
+
     if (ordErr || !order) return json({ error: 'order not found' }, 404);
     if (order.user_id !== uid) return json({ error: 'forbidden' }, 403);
     if (!['pending', 'payment_pending'].includes(order.status)) {
@@ -75,8 +92,8 @@ Deno.serve(async (req) => {
     return json({
       order_ref: orderRef,
       pay_exact_amount: Number(order.total),
-      pay_to: method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT,
-      pay_to_name: method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME,
+      pay_to: payTo,
+      pay_to_name: payToName,
       method,
       expires_at: expiresAt,
     }, 200);

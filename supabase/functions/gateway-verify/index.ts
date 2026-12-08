@@ -295,6 +295,25 @@ Deno.serve(async (req) => {
 
     const method = gOrder?.method ?? 'cbe';
 
+    // Admin-configured CBE account, if any. Falls back to the built-in one.
+    let cbeName = CBE_NAME;
+    let cbeTail = CBE_ACCOUNT_TAIL;
+    try {
+      const { data: pm } = await admin
+        .from('payment_methods')
+        .select('account_number, account_holder')
+        .eq('kind', 'cbe')
+        .eq('is_active', true)
+        .order('position', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (pm?.account_holder) cbeName = String(pm.account_holder);
+      if (pm?.account_number) {
+        const d = String(pm.account_number).replace(/\D/g, '');
+        if (d.length >= 4) cbeTail = d.slice(-4);
+      }
+    } catch (_e) { /* keep fallback */ }
+
     if (method === 'telebirr') {
       const raw = String(reference).trim();
       const sms = looksLikeSms(raw);
@@ -429,7 +448,7 @@ Deno.serve(async (req) => {
       }, 200);
     }
 
-    const wantName = CBE_NAME.toUpperCase();
+    const wantName = cbeName.toUpperCase();
     const gotName = creditHolder.toUpperCase();
     if (wantName !== gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
       return json({ ok: false, reason: 'This payment was sent to a different account. Please send it to the account shown above.' }, 200);
@@ -440,7 +459,7 @@ Deno.serve(async (req) => {
       return json({ ok: false, reason: 'We could not read the receiver account on this receipt.' }, 200);
     }
     const acctTail = acctDigits.slice(-4);
-    if (acctTail !== CBE_ACCOUNT_TAIL) {
+    if (acctTail !== cbeTail) {
       return json({ ok: false, reason: 'This payment was sent to a different account. Please send it to the account shown above.' }, 200);
     }
 

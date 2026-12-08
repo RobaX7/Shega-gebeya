@@ -33,6 +33,7 @@ export default function AdminPaymentMethods() {
     account_holder: '',
     instructions: '',
     is_active: true,
+    kind: 'telebirr',
     position: rows.reduce((max, r) => Math.max(max, r.position ?? 0), 0) + 1
   });
 
@@ -50,6 +51,7 @@ export default function AdminPaymentMethods() {
       account_holder: editing.account_holder.trim(),
       instructions: editing.instructions?.trim() || null,
       is_active: editing.is_active ?? true,
+      kind: editing.kind ?? 'telebirr',
       position: Number(editing.position ?? 0)
     };
     setBusyId(editing.id ?? 'new');
@@ -113,7 +115,9 @@ export default function AdminPaymentMethods() {
       </div>
 
       <p className="text-[11px] text-ink-500 mt-2">
-        Shown to buyers on the payment page. Only active methods appear at checkout.
+        The account buyers are told to pay into for each channel (Telebirr or CBE).
+        Only active rows are used; the first by position wins. Editing here changes
+        what buyers see at checkout and in wallet top ups.
       </p>
 
       {loadError && (
@@ -131,6 +135,12 @@ export default function AdminPaymentMethods() {
           <p className="text-sm font-bold">{editing.id ? 'Edit' : 'New'} method</p>
           <L label="Name (e.g. Telebirr, CBE Birr)">
             <input className="inp" value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+          </L>
+          <L label="Channel (which buyer flow this pays for)">
+            <select className="inp" value={editing.kind ?? 'telebirr'} onChange={(e) => setEditing({ ...editing, kind: e.target.value as 'telebirr' | 'cbe' })}>
+              <option value="telebirr">Telebirr</option>
+              <option value="cbe">CBE</option>
+            </select>
           </L>
           <L label="Account number">
             <input className="inp font-mono" value={editing.account_number ?? ''} onChange={(e) => setEditing({ ...editing, account_number: e.target.value })} />
@@ -170,7 +180,7 @@ export default function AdminPaymentMethods() {
             <div key={r.id} className="bg-white rounded-2xl p-3 shadow-card">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-sm">{r.name}</p>
+                  <p className="font-semibold text-sm">{r.name} <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-ink-900/5 text-ink-600 font-bold uppercase">{r.kind}</span></p>
                   <p className="text-xs text-ink-500 font-mono truncate">{r.account_number}</p>
                   <p className="text-[11px] text-ink-500 truncate">{r.account_holder}</p>
                   <span className={`inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-bold ${r.is_active ? 'bg-brand-100 text-brand-800' : 'bg-red-100 text-red-700'}`}>

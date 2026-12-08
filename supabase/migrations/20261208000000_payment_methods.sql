@@ -10,6 +10,7 @@ create table if not exists public.payment_methods (
   account_holder text not null,
   instructions text,
   is_active boolean not null default true,
+  kind text not null default 'telebirr',
   position integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -20,6 +21,7 @@ alter table public.payment_methods add column if not exists account_number text;
 alter table public.payment_methods add column if not exists account_holder text;
 alter table public.payment_methods add column if not exists instructions text;
 alter table public.payment_methods add column if not exists is_active boolean default true;
+alter table public.payment_methods add column if not exists kind text default 'telebirr';
 alter table public.payment_methods add column if not exists position integer default 0;
 alter table public.payment_methods add column if not exists created_at timestamptz default now();
 alter table public.payment_methods add column if not exists updated_at timestamptz default now();

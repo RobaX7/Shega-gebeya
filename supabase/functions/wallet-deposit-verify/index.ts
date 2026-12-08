@@ -257,14 +257,30 @@ function refusal(reason: string) {
 }
 
 /** Only what the buyer needs to make the transfer — never the whole row. */
-function publicTopup(row: any) {
+async function publicTopup(row: any, admin: any = null) {
+  let payTo = row.method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT;
+  let payToName = row.method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME;
+  if (admin) {
+    try {
+      const { data: pm } = await admin
+        .from('payment_methods')
+        .select('account_number, account_holder')
+        .eq('kind', row.method === 'telebirr' ? 'telebirr' : 'cbe')
+        .eq('is_active', true)
+        .order('position', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (pm?.account_number) payTo = String(pm.account_number);
+      if (pm?.account_holder) payToName = String(pm.account_holder);
+    } catch (_e) { /* keep fallback */ }
+  }
   return {
     id: row.id,
     amount: Number(row.amount),
     method: row.method,
     status: row.status,
-    pay_to: row.method === 'telebirr' ? TELEBIRR_NUMBER : CBE_ACCOUNT,
-    pay_to_name: row.method === 'telebirr' ? TELEBIRR_NAME : CBE_NAME,
+    pay_to: payTo,
+    pay_to_name: payToName,
     created_at: row.created_at,
     expires_at: row.expires_at,
     verified_at: row.verified_at,
@@ -303,7 +319,7 @@ async function createTopup(admin: any, uid: string, body: any) {
     .limit(1)
     .maybeSingle();
 
-  if (reusable) return json({ ok: true, topup: publicTopup(reusable) }, 200);
+  if (reusable) return json({ ok: true, topup: await publicTopup(reusable, admin) }, 200);
 
   const { data: created, error } = await admin
     .from('wallet_topup_orders')
@@ -320,7 +336,7 @@ async function createTopup(admin: any, uid: string, body: any) {
     return json({ error: 'Could not start the top up. Please try again.', detail: error?.message }, 500);
   }
 
-  return json({ ok: true, topup: publicTopup(created) }, 200);
+  return json({ ok: true, topup: await publicTopup(created, admin) }, 200);
 }
 
 /** Credit the wallet and settle the top up, in that order. */
@@ -370,13 +386,14 @@ async function settle(
     .eq('id', topup.id)
     .eq('status', 'pending');
 
+  const paidTopup = { ...(await publicTopup(topup, admin)), status: 'paid', verified_at: new Date().toISOString() };
   return json({
     ok: true,
     transaction_id: txnId,
     amount: p.amount,
     balance: credit.balance,
     paid_at: p.paidAt ?? null,
-    topup: { ...publicTopup(topup), status: 'paid', verified_at: new Date().toISOString() },
+    topup: paidTopup,
   }, 200);
 }
 
@@ -395,7 +412,7 @@ async function verifyTopup(admin: any, uid: string, body: any) {
   if (error || !topup) return refusal('We could not find this top up. Please start a new one.');
   if (topup.user_id !== uid) return refusal('This top up does not belong to your account.');
   if (topup.status === 'paid') {
-    return json({ ok: true, already: true, amount: Number(topup.amount), topup: publicTopup(topup) }, 200);
+    return json({ ok: true, already: true, amount: Number(topup.amount), topup: await publicTopup(topup, admin) }, 200);
   }
   if (topup.status !== 'pending') return refusal('This top up can no longer be paid. Please start a new one.');
   if (new Date(topup.expires_at).getTime() < Date.now()) {
@@ -404,6 +421,25 @@ async function verifyTopup(admin: any, uid: string, body: any) {
 
   const amount = Number(topup.amount);
   const createdMs = new Date(topup.created_at).getTime();
+
+  // Admin-configured CBE payout account, if any.
+  let cbeName = CBE_NAME;
+  let cbeTail = CBE_ACCOUNT_TAIL;
+  try {
+    const { data: pm } = await admin
+      .from('payment_methods')
+      .select('account_number, account_holder')
+      .eq('kind', 'cbe')
+      .eq('is_active', true)
+      .order('position', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (pm?.account_holder) cbeName = String(pm.account_holder);
+    if (pm?.account_number) {
+      const d = String(pm.account_number).replace(/\D/g, '');
+      if (d.length >= 4) cbeTail = d.slice(-4);
+    }
+  } catch (_e) { /* keep fallback */ }
 
   if (topup.method === 'telebirr') {
     const raw = reference;
@@ -488,7 +524,7 @@ async function verifyTopup(admin: any, uid: string, body: any) {
     return refusal(`This transfer is ${paidAmount} ETB but the top up is ${amount} ETB. Please send the exact amount.`);
   }
 
-  const wantName = CBE_NAME.toUpperCase();
+  const wantName = cbeName.toUpperCase();
   const gotName = creditHolder.toUpperCase();
   if (wantName !== gotName && !gotName.includes(wantName) && !wantName.includes(gotName)) {
     return refusal('This payment was sent to a different account.');
@@ -496,7 +532,7 @@ async function verifyTopup(admin: any, uid: string, body: any) {
 
   const acctDigits = creditAcct.replace(/\D/g, '');
   if (acctDigits.length < 4) return refusal('We could not read the receiver account on this receipt.');
-  if (acctDigits.slice(-4) !== CBE_ACCOUNT_TAIL) {
+  if (acctDigits.slice(-4) !== cbeTail) {
     return refusal('This payment was sent to a different account.');
   }
 
