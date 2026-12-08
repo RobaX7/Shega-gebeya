@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Package, Receipt, Heart, LogOut, Info, ChevronRight, Shield, Wallet as WalletIcon,
   Eye, EyeOff, Store, Camera, Copy, Check, Sun, Moon,
+  ArrowDownToLine, ArrowUpFromLine, Send, History,
 } from 'lucide-react';
 import Segmented from '@/components/ui/Segmented';
 import Avatar from '@/components/ui/Avatar';
@@ -15,6 +16,7 @@ import { useToast } from '@/context/ToastContext';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { birr, cn, formatMemberId } from '@/lib/utils';
 import { hapticTap } from '@/lib/haptics';
+import { AutoDepositModal, SendMoneyModal, WithdrawSheet } from '@/components/wallet/WalletSheets';
 
 const HIDE_KEY = 'shega_balance_hidden';
 
@@ -28,6 +30,9 @@ export default function Profile() {
     orders: null, favs: null
   });
   const [hidden, setHidden] = useState(false);
+  // The wallet card handles its own money actions here — only History leaves
+  // the page.
+  const [walletSheet, setWalletSheet] = useState<'none' | 'deposit' | 'send' | 'withdraw'>('none');
   const [copiedId, setCopiedId] = useState(false);
   const [savingOnline, setSavingOnline] = useState(false);
 
@@ -156,7 +161,8 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* Wallet — the brand moment. Green gradient, white type, two pills. */}
+          {/* Wallet — the brand moment. Green gradient, white type, three
+              labelled actions and a history icon. */}
           <div
             className="relative mt-2.5 overflow-hidden rounded-[20px] p-4 text-onbrand shadow-lift"
             style={{ background: 'linear-gradient(135deg, rgb(var(--brand)) 0%, rgb(var(--brand-2)) 100%)' }}
@@ -187,25 +193,39 @@ export default function Profile() {
             </p>
             <p className="relative mt-1 text-[11.5px] font-medium text-onbrand/75">Available · Shega wallet</p>
 
-            <div className="relative mt-4 grid grid-cols-3 gap-2">
-              <Link
-                to="/wallet?action=deposit"
-                className="press inline-flex h-10 items-center justify-center rounded-full bg-onink text-[12.5px] font-semibold"
+            <div className="relative mt-4 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setWalletSheet('deposit')}
+                aria-label="Deposit money"
+                className="press inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-onink text-[11.5px] font-semibold"
                 style={{ color: 'rgb(var(--brand-ink))' }}
               >
-                Deposit
-              </Link>
-              <Link
-                to="/wallet?action=send"
-                className="press inline-flex h-10 items-center justify-center rounded-full bg-onbrand/15 text-[12.5px] font-semibold text-onbrand"
+                <ArrowDownToLine size={13} /> Deposit
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalletSheet('send')}
+                aria-label="Send money"
+                className="press inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-onbrand/15 text-[11.5px] font-semibold text-onbrand"
               >
-                Send
-              </Link>
+                <Send size={13} /> Send
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalletSheet('withdraw')}
+                aria-label="Withdraw money"
+                className="press inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-onbrand/15 text-[11.5px] font-semibold text-onbrand"
+              >
+                <ArrowUpFromLine size={13} /> Withdraw
+              </button>
               <Link
                 to="/wallet"
-                className="press inline-flex h-10 items-center justify-center rounded-full bg-onbrand/15 text-[12.5px] font-semibold text-onbrand"
+                aria-label="Wallet history"
+                title="History"
+                className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-onbrand/15 text-onbrand"
               >
-                History
+                <History size={16} />
               </Link>
             </div>
           </div>
@@ -335,6 +355,15 @@ export default function Profile() {
         </div>
       </div>
 
+      {walletSheet === 'deposit' && (
+        <AutoDepositModal onClose={() => setWalletSheet('none')} onDone={() => { setWalletSheet('none'); refreshProfile(); }} />
+      )}
+      {walletSheet === 'send' && (
+        <SendMoneyModal onClose={() => setWalletSheet('none')} onDone={() => { setWalletSheet('none'); refreshProfile(); }} />
+      )}
+      {walletSheet === 'withdraw' && (
+        <WithdrawSheet onClose={() => setWalletSheet('none')} onDone={() => { setWalletSheet('none'); refreshProfile(); }} />
+      )}
     </Screen>
   );
 }
