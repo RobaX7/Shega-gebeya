@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr, formatMemberId } from '@/lib/utils';
+import { prettyReason } from '@/lib/paymentReason';
 import { isVerifiedUser } from '@/lib/chat';
 import { resolveAvatarSources } from '@/lib/profile';
 import Avatar from '@/components/ui/Avatar';
@@ -86,9 +87,9 @@ export function AutoDepositModal({ onClose, onDone }: SheetProps) {
       body: { action: 'create', amount: n, method },
     });
     setBusy(false);
-    if (invokeErr) return setError(invokeErr.message);
+    if (invokeErr) return setError(prettyReason(invokeErr.message) || invokeErr.message || 'Verification failed');
     const res = data as any;
-    if (!res?.ok || !res?.topup) return setError(res?.reason || res?.error || 'Could not start the top up');
+    if (!res?.ok || !res?.topup) return setError(prettyReason(res?.reason) || res?.error || 'Could not start the top up');
     setTopup(res.topup as Topup);
     setReference('');
     setStep('pay');
@@ -105,9 +106,9 @@ export function AutoDepositModal({ onClose, onDone }: SheetProps) {
       body: { action: 'verify', topup_id: topup.id, reference: ref },
     });
     setBusy(false);
-    if (invokeErr) return setError(invokeErr.message);
+    if (invokeErr) return setError(prettyReason(invokeErr.message) || invokeErr.message || 'Verification failed');
     const res = data as any;
-    if (!res?.ok) return setError(res?.reason || res?.error || 'Verification failed');
+    if (!res?.ok) return setError(prettyReason(res?.reason) || res?.error || 'Verification failed');
     push(`Top up of ${birr(Number(res.amount ?? topup.amount))} added!`, 'success');
     onDone();
   };
