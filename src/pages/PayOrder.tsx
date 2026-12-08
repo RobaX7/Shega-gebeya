@@ -222,7 +222,6 @@ export default function PayOrder() {
     );
   }
 
-  const email = order.contact_email || order.contact_phone || order.contact_telegram || 'your account';
   const payable = gatewayOrder ? gatewayOrder.pay_exact_amount : order.total;
   const canContinue = !!selectedMethod && selectedMethod !== null && !creating;
   const totalItems = items.reduce((n, item) => n + (item.quantity || 1), 0);
@@ -254,11 +253,6 @@ export default function PayOrder() {
           <p className="mt-2 text-[12px] text-muted">
             Order {orderCode(order.id)} · {totalItems} item{totalItems === 1 ? '' : 's'}
           </p>
-        </section>
-
-        <section className="card mt-3 flex items-center justify-between gap-4 p-4">
-          <p className="text-[12.5px] text-muted">Delivered to</p>
-          <p className="max-w-[62%] truncate text-right text-[13px] font-medium text-fg">{email}</p>
         </section>
 
         {step === 'pick' && (
@@ -317,19 +311,30 @@ export default function PayOrder() {
             <section className="card mt-2.5 overflow-hidden">
               <div className="flex items-center gap-2.5 border-b border-hairline/[0.08] px-4 py-3">
                 <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent/10 text-[10.5px] font-bold text-accent">1</span>
-                <p className="text-[12.5px] font-semibold text-fg">
-                  Send exactly <span className="tnum">{birr(gatewayOrder.pay_exact_amount)}</span>
-                </p>
+                <p className="text-[12.5px] font-semibold text-fg">Send the money</p>
               </div>
 
               <div className="p-4">
-                <p className="text-[11.5px] text-muted">To this {METHOD_LABEL[gatewayOrder.method]} account</p>
-                <p className="mt-1 break-all font-mono text-[20px] font-semibold leading-tight tracking-tight text-fg">
-                  {gatewayOrder.pay_to}
-                </p>
-                <p className="mt-1 text-[12px] text-muted">
-                  {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
-                </p>
+                <dl className="divide-y divide-hairline/[0.08]">
+                  <div className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">
+                    <dt className="shrink-0 text-[12px] text-muted">Amount</dt>
+                    <dd className="tnum text-[16px] font-semibold text-fg">
+                      {birr(gatewayOrder.pay_exact_amount)}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-[12px] text-muted">Account</dt>
+                    <dd className="break-all text-right font-mono text-[16px] font-semibold tracking-tight text-fg">
+                      {gatewayOrder.pay_to}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 py-2.5 last:pb-0">
+                    <dt className="shrink-0 text-[12px] text-muted">Account holder</dt>
+                    <dd className="text-right text-[12.5px] font-medium text-fg">
+                      {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
+                    </dd>
+                  </div>
+                </dl>
 
                 <div className="mt-3 flex gap-2">
                   <button
