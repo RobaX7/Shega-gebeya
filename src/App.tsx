@@ -39,8 +39,6 @@ import AdminBroadcast from '@/pages/admin/AdminBroadcast';
 import AdminAppConfig from '@/pages/admin/AdminAppConfig';
 import AdminSmmImport from '@/pages/admin/AdminSmmImport';
 import AdminToolverioImport from '@/pages/admin/AdminToolverioImport';
-import AdminNexusImport from '@/pages/admin/AdminNexusImport';
-import AdminVendoriaImport from '@/pages/admin/AdminVendoriaImport';
 import AdminProducts from '@/pages/admin/AdminProducts';
 import AdminProductEdit from '@/pages/admin/AdminProductEdit';
 import AdminCategories from '@/pages/admin/AdminCategories';
@@ -179,8 +177,6 @@ export default function App() {
               <Route path="lookup" element={<AdminLookup />} />
               <Route path="smm" element={<AdminSmmImport />} />
               <Route path="toolverio" element={<AdminToolverioImport />} />
-              <Route path="nexus" element={<AdminNexusImport />} />
-              <Route path="vendoria" element={<AdminVendoriaImport />} />
               <Route path="broadcast" element={<AdminBroadcast />} />
               <Route path="app-config" element={<AdminAppConfig />} />
               <Route path="products" element={<AdminProducts />} />

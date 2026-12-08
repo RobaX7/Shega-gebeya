@@ -55,25 +55,22 @@ export default function AdminArchive() {
   };
 
   return (
-    <div className="p-4 lg:p-8 max-w-4xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
-            <Archive size={24} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Archived Files (Garbage Collector)</h1>
-            <p className="text-sm text-gray-500">Sellers deleted these, but buyers still have access. Purge them to save R2 storage costs.</p>
-          </div>
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-bold">Archived files</h2>
+          <p className="text-[11px] text-ink-500 mt-1">
+            Sellers deleted these, but buyers still have access. Purge them to save storage.
+          </p>
         </div>
-        <button onClick={runSweeper} disabled={isSweeping} className="h-10 px-4 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center gap-2 hover:bg-blue-700 transition shadow-sm disabled:opacity-50">
+        <button onClick={runSweeper} disabled={isSweeping} className="h-9 px-3 rounded-xl bg-brand-600 text-white font-bold text-xs flex items-center gap-2 shadow-sm disabled:opacity-50">
           {isSweeping ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} 
           Run 30-Day Sweeper
         </button>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 className="animate-spin text-amber-500" size={32} /></div>
+        <div className="flex justify-center py-20"><Loader2 className="animate-spin text-brand-600" size={32} /></div>
       ) : archived.length === 0 ? (
         <div className="bg-white rounded-2xl p-10 text-center border border-gray-100 shadow-sm">
           <Archive size={48} className="mx-auto text-gray-300 mb-4" />
@@ -81,9 +78,9 @@ export default function AdminArchive() {
           <p className="text-sm text-gray-500 mt-1">All seller deletions have been cleaned up.</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="mt-4 space-y-3">
           {archived.map(item => (
-            <div key={item.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+            <div key={item.id} className="bg-white rounded-2xl border border-ink-900/[0.06] shadow-sm p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center">
                   <Package size={20} className="text-gray-400" />
