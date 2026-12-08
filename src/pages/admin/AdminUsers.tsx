@@ -13,6 +13,8 @@ export default function AdminUsers() {
   const [q, setQ] = useState('');
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** null = not checked yet, false = the verified_at column is missing. */
+  const [canVerify, setCanVerify] = useState<boolean | null>(null);
   const { push } = useToast();
   const nav = useNavigate();
 
@@ -23,7 +25,16 @@ export default function AdminUsers() {
     if (error) return push(error.message, 'error');
     setRows((data as AdminProfile[]) ?? []);
   };
-  useEffect(() => { load(); }, []);
+
+  /** Verification needs profiles.verified_at, so check once instead of letting
+   *  the button fail with a raw PostgREST error on every press. */
+  const checkVerifySupport = async () => {
+    const { error } = await supabase
+      .from('profiles').select('id').not('verified_at', 'is', null).limit(1);
+    setCanVerify(!error);
+  };
+
+  useEffect(() => { load(); checkVerifySupport(); }, []);
 
   /** + or − any amount, through the RPC so the wallet ledger stays correct. */
   const adjust = async (p: AdminProfile, sign: 1 | -1) => {
@@ -69,6 +80,9 @@ export default function AdminUsers() {
   };
 
   const toggleVerified = async (p: AdminProfile) => {
+    if (canVerify === false) {
+      return push('Verified badges are off until the verified_at column is added (see supabase/migrations/20261208010000_profiles_verified_at.sql)', 'error');
+    }
     const verifying = !p.verified_at;
     setBusyId(p.id);
     const { error } = await supabase
@@ -76,7 +90,10 @@ export default function AdminUsers() {
       .update({ verified_at: verifying ? new Date().toISOString() : null })
       .eq('id', p.id);
     setBusyId(null);
-    if (error) return push('Verification needs the profiles.verified_at column: ' + error.message, 'error');
+    if (error) {
+      setCanVerify(false);
+      return push('Verification needs the profiles.verified_at column. Run supabase/migrations/20261208010000_profiles_verified_at.sql, then try again.', 'error');
+    }
     push(verifying ? 'Verified badge on' : 'Verified badge off', 'success');
     load();
   };
@@ -127,6 +144,13 @@ export default function AdminUsers() {
         className="mt-3 w-full h-10 px-3 rounded-xl border border-ink-900/10 text-sm"
       />
 
+      {canVerify === false && (
+        <p className="mt-3 text-[11px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+          Verify is off because the database has no <code>profiles.verified_at</code> column yet. Run{' '}
+          <code>supabase/migrations/20261208010000_profiles_verified_at.sql</code> in the Supabase SQL editor, then reload this page.
+        </p>
+      )}
+
       <div className="mt-4 space-y-2">
         {filtered.map((p) => {
           const busy = busyId === p.id;
@@ -176,7 +200,8 @@ export default function AdminUsers() {
 
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <button
-                  disabled={busy}
+                  disabled={busy || canVerify === false}
+                  title={canVerify === false ? 'Needs the profiles.verified_at column (run the 20261208010000 migration)' : undefined}
                   onClick={() => toggleVerified(p)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 disabled:opacity-60 ${p.verified_at ? 'bg-emerald-100 text-emerald-700' : 'bg-ink-900/5'}`}
                 >
