@@ -304,52 +304,78 @@ export default function PayOrder() {
 
         {step === 'pay' && gatewayOrder && (
           <>
-            <section className="mt-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[14px] font-semibold text-fg">Complete the transfer</h2>
-                <button onClick={changeMethod} className="press text-[12px] font-semibold text-accent">Change</button>
+            <div className="mt-5 flex items-center justify-between px-1">
+              <h2 className="text-[14px] font-semibold text-fg">
+                Pay with {METHOD_LABEL[gatewayOrder.method]}
+              </h2>
+              <button onClick={changeMethod} className="press text-[12px] font-semibold text-accent">
+                Change
+              </button>
+            </div>
+
+            {/* Step 1 — the only thing the user has to send. */}
+            <section className="card mt-2.5 overflow-hidden">
+              <div className="flex items-center gap-2.5 border-b border-hairline/[0.08] px-4 py-3">
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent/10 text-[10.5px] font-bold text-accent">1</span>
+                <p className="text-[12.5px] font-semibold text-fg">
+                  Send exactly <span className="tnum">{birr(gatewayOrder.pay_exact_amount)}</span>
+                </p>
               </div>
 
-              <div className="card mt-2.5 p-4">
-                <ol className="space-y-3">
-                  <li className="flex gap-3">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent">1</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12.5px] leading-relaxed text-muted">
-                        Send <CopyValue value={birr(gatewayOrder.pay_exact_amount)} copied={copied === 'amount'} onCopy={() => copy(String(gatewayOrder.pay_exact_amount), 'amount')} /> to
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <span className="truncate font-mono text-[15px] font-semibold text-fg">{gatewayOrder.pay_to}</span>
-                        <button
-                          onClick={() => copy(gatewayOrder.pay_to, 'pay_to')}
-                          aria-label="Copy account number"
-                          className="press grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
-                        >
-                          {copied === 'pay_to' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
-                        </button>
-                      </div>
-                      <p className="mt-1 text-[11.5px] text-muted">{gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}</p>
-                    </div>
-                  </li>
-                  <li className="flex gap-3">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent">2</span>
-                    <p className="text-[12.5px] leading-relaxed text-muted">
-                      After the SMS confirmation, enter the {gatewayOrder.method === 'telebirr' ? 'transaction reference' : 'CBE receipt link'} below.
-                    </p>
-                  </li>
-                </ol>
+              <div className="p-4">
+                <p className="text-[11.5px] text-muted">To this {METHOD_LABEL[gatewayOrder.method]} account</p>
+                <p className="mt-1 break-all font-mono text-[20px] font-semibold leading-tight tracking-tight text-fg">
+                  {gatewayOrder.pay_to}
+                </p>
+                <p className="mt-1 text-[12px] text-muted">
+                  {gatewayOrder.pay_to_name || ACCOUNT_NAMES[gatewayOrder.method]}
+                </p>
+
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => copy(gatewayOrder.pay_to, 'pay_to')}
+                    className="press flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-surface2 text-[12.5px] font-semibold text-fg"
+                  >
+                    {copied === 'pay_to' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
+                    {copied === 'pay_to' ? 'Copied' : 'Copy number'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copy(String(gatewayOrder.pay_exact_amount), 'amount')}
+                    className="press flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-surface2 text-[12.5px] font-semibold text-fg"
+                  >
+                    {copied === 'amount' ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
+                    {copied === 'amount' ? 'Copied' : 'Copy amount'}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Step 2 — prove it, inside the same card as the field. */}
+            <section className="card mt-3 p-4">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent/10 text-[10.5px] font-bold text-accent">2</span>
+                <p className="text-[12.5px] font-semibold text-fg">
+                  {gatewayOrder.method === 'telebirr'
+                    ? 'Enter the reference from your SMS'
+                    : 'Paste the link from your CBE receipt'}
+                </p>
               </div>
 
-              <label className="mt-4 block">
-                <span className="mb-1.5 block px-1 text-[12.5px] font-semibold text-fg">Transaction reference</span>
-                <input
-                  value={reference}
-                  onChange={(e) => { setReference(e.target.value); setLastError(null); setPendingVerification(false); }}
-                  placeholder={gatewayOrder.method === 'telebirr' ? 'e.g. DIO13ITXCV' : 'https://mbreciept.cbe.com.et/v2-…'}
-                  className="inp font-mono"
-                  autoCapitalize={gatewayOrder.method === 'telebirr' ? 'characters' : 'none'}
-                />
-              </label>
+              <input
+                aria-label={gatewayOrder.method === 'telebirr' ? 'Transaction reference' : 'CBE receipt link'}
+                value={reference}
+                onChange={(e) => { setReference(e.target.value); setLastError(null); setPendingVerification(false); }}
+                placeholder={gatewayOrder.method === 'telebirr' ? 'e.g. DIO13ITXCV' : 'https://mbreciept.cbe.com.et/v2-…'}
+                className="inp mt-3 font-mono"
+                autoCapitalize={gatewayOrder.method === 'telebirr' ? 'characters' : 'none'}
+              />
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                {gatewayOrder.method === 'telebirr'
+                  ? 'The reference is in the confirmation SMS you get after sending.'
+                  : 'The link is in the confirmation e-mail or SMS you get after sending.'}
+              </p>
 
               {pendingVerification && (
                 <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-warn/[var(--status-tint)] p-3 text-warn ring-1 ring-warn/[var(--status-ring)]">
@@ -452,25 +478,6 @@ function MethodLogo({ method }: { method: Method }) {
       className="h-full w-full object-contain p-1.5"
       onError={() => setFailed(true)}
     />
-  );
-}
-
-function CopyValue({
-  value, copied, onCopy,
-}: {
-  value: string;
-  copied: boolean;
-  onCopy: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onCopy}
-      className="press inline-flex items-center gap-1 font-semibold text-fg"
-    >
-      {value}
-      {copied ? <Check size={12} className="text-accent" /> : <Copy size={12} className="text-muted" />}
-    </button>
   );
 }
 
