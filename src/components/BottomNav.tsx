@@ -58,10 +58,31 @@ export default function BottomNav() {
     if (!user) return;
 
     const fetchUnread = async () => {
-      const { data } = await supabase.rpc('get_my_conversations');
-      if (data) {
-        const total = data.reduce((sum: number, c: any) => sum + c.unread_count, 0);
+      try {
+        // Direct 1:1 chats: count the counter that belongs to the other party's
+        // unread bucket (buyer_unread for sellers, seller_unread for buyers).
+        const { data: direct } = await supabase
+          .from('conversations')
+          .select('buyer_id, seller_id, buyer_unread, seller_unread')
+          .or(`buyer_id.eq.${user.id},seller_id.eq.${user.id}`);
+        let total = 0;
+        if (direct) {
+          for (const c of direct as any[]) {
+            if (c.buyer_id === user.id) total += Number(c.seller_unread) || 0;
+            else if (c.seller_id === user.id) total += Number(c.buyer_unread) || 0;
+          }
+        }
+        // Group / channel rooms: each membership row carries its own counter.
+        const { data: rooms } = await supabase
+          .from('conversation_members')
+          .select('unread_count')
+          .eq('user_id', user.id);
+        if (rooms) {
+          for (const r of rooms as any[]) total += Number(r.unread_count) || 0;
+        }
         setUnreadCount(total);
+      } catch {
+        // Best effort: leave the badge as-is rather than crashing the nav.
       }
     };
 
