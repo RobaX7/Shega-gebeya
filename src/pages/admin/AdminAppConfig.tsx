@@ -50,14 +50,14 @@ export default function AdminAppConfig() {
     setSaving(true);
     const { error } = await supabase
       .from('app_config')
-      .update({
+      .upsert({
+        id: 'main',
         minimum_version: minimum.trim(),
         latest_version: latest.trim(),
         update_url: updateUrl.trim() || null,
         update_message: message.trim() || null,
         updated_at: new Date().toISOString()
-      })
-      .eq('id', 'main');
+      });
     setSaving(false);
     if (error) return push(error.message, 'error');
     push('App config saved', 'success');

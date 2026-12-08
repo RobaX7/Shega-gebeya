@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, Eye, RotateCcw } from 'lucide-react';
@@ -24,8 +25,16 @@ export default function AdminSellerApps() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
   const [expandedWithdrawal, setExpandedWithdrawal] = useState<string | null>(null);
-  
-  const [activeTab, setActiveTab] = useState<'applications' | 'products' | 'withdrawals' | 'refunds'>('applications');
+
+  // The tab lives in the URL so the admin folders can link straight to it
+  // (/admin/sellers?tab=withdrawals) and a refresh keeps you in place.
+  type Tab = 'applications' | 'products' | 'withdrawals' | 'refunds';
+  const TABS: Tab[] = ['applications', 'products', 'withdrawals', 'refunds'];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab') as Tab | null;
+  const activeTab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'applications';
+  const setActiveTab = (tab: Tab) =>
+    setSearchParams(tab === 'applications' ? {} : { tab }, { replace: true });
   
   const { push } = useToast();
 
@@ -36,7 +45,7 @@ export default function AdminSellerApps() {
       supabase.from('seller_applications').select('*').order('created_at', { ascending: false }),
       supabase.from('products').select('*').eq('is_seller_product', true).eq('approval_status', 'pending').order('created_at', { ascending: false }),
       supabase.from('withdrawals').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
-      supabase.from('refund_requests').select('*, order_items(product_name, unit_price), profiles!refund_requests_user_id_fkey(full_name)').eq('status', 'pending').order('created_at', { ascending: false })
+      supabase.from('refund_requests').select('*, order_items(product_name, unit_price, quantity)').eq('status', 'pending').order('created_at', { ascending: false })
     ]);
     
     if (!appsRes.error && appsRes.data) setApps(appsRes.data);
@@ -71,7 +80,21 @@ export default function AdminSellerApps() {
       setWithdrawals(enriched);
     } else { setWithdrawals([]); }
 
-    if (!refRes.error && refRes.data) setRefunds(refRes.data);
+    // Buyers are fetched separately: the embedded profile join depends on a
+    // foreign-key name that only exists on some deployments.
+    if (!refRes.error && refRes.data) {
+      const list = refRes.data as any[];
+      const buyerIds = Array.from(new Set(list.map((r) => r.user_id).filter(Boolean)));
+      if (buyerIds.length > 0) {
+        const { data: buyers } = await supabase.from('profiles').select('id, full_name, email').in('id', buyerIds);
+        const byId = new Map<string, any>((buyers ?? []).map((p: any) => [p.id, p] as [string, any]));
+        list.forEach((r) => { r._buyer = byId.get(r.user_id) ?? null; });
+      }
+      setRefunds(list);
+    } else if (refRes.error) {
+      push('Refunds: ' + refRes.error.message, 'error');
+      setRefunds([]);
+    }
     
     setLoading(false);
   };
@@ -141,15 +164,28 @@ export default function AdminSellerApps() {
     setBusyId(null);
   };
 
-  const handleRefundAction = async (id: string, orderItemId: string, status: 'approved' | 'rejected') => {
-    setBusyId(id);
-    const { error } = await supabase.from('refund_requests').update({ status }).eq('id', id);
-    if (!error && status === 'approved') {
-      await supabase.from('order_items').update({ item_status: 'refunded' }).eq('id', orderItemId);
+  const handleRefundAction = async (refund: any, status: 'approved' | 'rejected') => {
+    setBusyId(refund.id);
+
+    // Approving pays the buyer back. That has to go through the refund RPC so
+    // the wallet is credited and the item is marked refunded in one step —
+    // flipping the request row alone used to leave the buyer unpaid.
+    if (status === 'approved') {
+      const { error: refundError } = await supabase.rpc('admin_refund_item', {
+        p_item: refund.order_item_id,
+        p_note: refund.reason ?? null
+      });
+      if (refundError) {
+        setBusyId(null);
+        return push('Refund failed: ' + refundError.message, 'error');
+      }
     }
-    if (error) push(error.message, 'error');
-    else { push(`Refund ${status}!`, 'success'); load(); }
+
+    const { error } = await supabase.from('refund_requests').update({ status }).eq('id', refund.id);
     setBusyId(null);
+    if (error) return push(error.message, 'error');
+    push(status === 'approved' ? 'Refund approved — buyer wallet credited' : 'Refund rejected', 'success');
+    load();
   };
 
   return (
@@ -184,8 +220,8 @@ export default function AdminSellerApps() {
                 <div key={app.id} className="bg-white rounded-2xl p-5 border border-ink-900/[0.06] shadow-sm flex flex-col">
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-lg">{app.full_name.charAt(0).toUpperCase()}</div>
-                      <div><p className="font-bold text-ink-900">{app.full_name}</p><p className="text-[11px] text-ink-500">{new Date(app.created_at).toLocaleDateString()}</p></div>
+                      <div className="w-10 h-10 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-lg">{(app.full_name || '?').charAt(0).toUpperCase()}</div>
+                      <div><p className="font-bold text-ink-900">{app.full_name || 'No name'}</p><p className="text-[11px] text-ink-500">{new Date(app.created_at).toLocaleDateString()}</p></div>
                     </div>
                     <span className={`text-[10px] font-bold uppercase px-2 py-1 rounded-full ${app.status === 'pending' ? 'bg-amber-100 text-amber-700' : app.status === 'approved' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{app.status}</span>
                   </div>
@@ -307,14 +343,14 @@ export default function AdminSellerApps() {
               {refunds.map((refund) => (
                 <div key={refund.id} className="bg-white rounded-2xl p-5 border border-ink-900/[0.06] shadow-sm flex flex-col">
                   <div className="flex justify-between items-start mb-3">
-                    <div><p className="font-bold text-ink-900">{refund.profiles?.full_name || 'Buyer'}</p><p className="text-[11px] text-ink-500">{new Date(refund.created_at).toLocaleString()}</p></div>
-                    <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-1 rounded-lg">{birr(refund.order_items?.unit_price || 0)}</span>
+                    <div><p className="font-bold text-ink-900">{refund._buyer?.full_name || refund._buyer?.email || 'Buyer'}</p><p className="text-[11px] text-ink-500">{new Date(refund.created_at).toLocaleString()}</p></div>
+                    <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2 py-1 rounded-lg">{birr((refund.order_items?.unit_price || 0) * (refund.order_items?.quantity || 1))}</span>
                   </div>
                   <div className="bg-gray-50 p-3 rounded-xl mb-3"><p className="text-[11px] font-bold text-gray-500 uppercase mb-1">Product</p><p className="text-sm font-semibold">{refund.order_items?.product_name}</p></div>
                   <div className="bg-rose-50 p-3 rounded-xl mb-3 border border-rose-100"><p className="text-[11px] font-bold text-rose-500 uppercase mb-1">Reason</p><p className="text-[13px] text-rose-900">{refund.reason}</p></div>
                   <div className="flex gap-2 mt-auto">
-                    <button onClick={() => handleRefundAction(refund.id, refund.order_item_id, 'rejected')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-red-50 text-red-600 font-semibold text-xs hover:bg-red-100 transition flex items-center justify-center gap-1"><XCircle size={14} /> Reject</button>
-                    <button onClick={() => handleRefundAction(refund.id, refund.order_item_id, 'approved')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1 shadow-sm">{busyId === refund.id ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={14} />} Approve Refund</button>
+                    <button onClick={() => handleRefundAction(refund, 'rejected')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-red-50 text-red-600 font-semibold text-xs hover:bg-red-100 transition flex items-center justify-center gap-1"><XCircle size={14} /> Reject</button>
+                    <button onClick={() => handleRefundAction(refund, 'approved')} disabled={busyId === refund.id} className="flex-1 h-9 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1 shadow-sm">{busyId === refund.id ? <Loader2 className="animate-spin" size={14} /> : <CheckCircle2 size={14} />} Approve Refund</button>
                   </div>
                 </div>
               ))}

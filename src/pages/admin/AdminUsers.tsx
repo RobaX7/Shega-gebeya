@@ -18,11 +18,19 @@ export default function AdminUsers() {
     if (error) return push(error.message, 'error');
     push('Balance adjusted', 'success'); load();
   };
-  const toggleDisabled = async (p: Profile) => { await supabase.from('profiles').update({ is_disabled: !p.is_disabled }).eq('id', p.id); load(); };
+  const toggleDisabled = async (p: Profile) => {
+    const { error } = await supabase.from('profiles').update({ is_disabled: !p.is_disabled }).eq('id', p.id);
+    if (error) return push(error.message, 'error');
+    push(p.is_disabled ? 'Account enabled' : 'Account disabled', 'success');
+    load();
+  };
   const changeRole = async (p: Profile) => {
     const newRole = p.role === 'admin' ? 'user' : 'admin';
     if (!confirm(`Change ${p.email} to ${newRole}?`)) return;
-    await supabase.from('profiles').update({ role: newRole }).eq('id', p.id); load();
+    const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', p.id);
+    if (error) return push(error.message, 'error');
+    push(`Role: ${newRole}`, 'success');
+    load();
   };
 
   const filtered = rows.filter((r) => !q || r.email.toLowerCase().includes(q.toLowerCase()) || (r.full_name ?? '').toLowerCase().includes(q.toLowerCase()));

@@ -46,11 +46,11 @@ export default function AdminDashboard() {
       // Every table can come back empty or missing; a missing one simply shows 0.
       setTasks([
         { key: 'payments', label: 'Payments to confirm', count: pend.count ?? 0, to: '/admin/orders' },
-        { key: 'apps', label: 'Seller applications', count: apps.count ?? 0, to: '/admin/sellers' },
-        { key: 'approvals', label: 'Products awaiting approval', count: prodApprovals.count ?? 0, to: '/admin/sellers' },
-        { key: 'withdrawals', label: 'Withdrawals to pay out', count: wd.count ?? 0, to: '/admin/sellers' },
-        { key: 'refunds', label: 'Refund requests', count: refunds.count ?? 0, to: '/admin/sellers' },
-        { key: 'wallet', label: 'Wallet requests', count: wallet.count ?? 0, to: '/admin/wallet' },
+        { key: 'apps', label: 'Seller applications', count: apps.count ?? 0, to: '/admin/sellers?tab=applications' },
+        { key: 'approvals', label: 'Products awaiting approval', count: prodApprovals.count ?? 0, to: '/admin/sellers?tab=products' },
+        { key: 'withdrawals', label: 'Payouts to send', count: wd.count ?? 0, to: '/admin/wallet' },
+        { key: 'refunds', label: 'Refund requests', count: refunds.count ?? 0, to: '/admin/sellers?tab=refunds' },
+        { key: 'wallet', label: 'Old top-up requests', count: wallet.count ?? 0, to: '/admin/wallet' },
         { key: 'disputes', label: 'Open disputes', count: disputes.count ?? 0, to: '/admin/disputes' }
       ]);
     })();

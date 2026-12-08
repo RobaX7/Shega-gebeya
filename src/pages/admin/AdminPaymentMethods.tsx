@@ -46,9 +46,13 @@ export default function AdminPaymentMethods() {
   };
 
   const move = async (r: PaymentMethod, dir: -1 | 1) => {
-    const target = rows.find((x) => x.position === r.position + dir);
+    // Swap with the neighbour in sorted order, not with "position + 1": stored
+    // positions can have gaps, and then the old lookup did nothing at all.
+    const siblings = [...rows].sort((a, b) => a.position - b.position);
+    const idx = siblings.findIndex((x) => x.id === r.id);
+    const target = siblings[idx + dir];
     if (!target) return;
-    await supabase.from('payment_methods').update({ position: r.position + dir }).eq('id', r.id);
+    await supabase.from('payment_methods').update({ position: target.position }).eq('id', r.id);
     await supabase.from('payment_methods').update({ position: r.position }).eq('id', target.id);
     load();
   };

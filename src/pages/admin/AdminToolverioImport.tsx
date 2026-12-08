@@ -43,11 +43,15 @@ export default function AdminToolverioImport() {
   };
 
   const saveConfig = async () => {
-    await supabase.from('toolverio_config').update({
+    // Upsert: the first save also has to work when no 'main' row exists yet.
+    const { error } = await supabase.from('toolverio_config').upsert({
+      id: 'main',
       markup_pct: markup,
       etb_per_usdt: rate,
       updated_at: new Date().toISOString()
-    }).eq('id', 'main');
+    });
+    if (error) { push('Config not saved: ' + error.message, 'error'); return false; }
+    return true;
   };
 
   const fetchProducts = async () => {
@@ -102,7 +106,7 @@ export default function AdminToolverioImport() {
     if (!confirm(`Import or Sync ${selected.size} products?`)) return;
 
     setImporting(true);
-    await saveConfig();
+    if (!(await saveConfig())) { setImporting(false); return; }
 
     const picked = services.filter((s) => selected.has(s.id));
     const toInsert: any[] = [];

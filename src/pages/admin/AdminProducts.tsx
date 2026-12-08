@@ -26,7 +26,8 @@ export default function AdminProducts() {
   useEffect(() => { load(); }, []);
 
   const toggleActive = async (p: Product) => {
-    await supabase.from('products').update({ is_active: !p.is_active }).eq('id', p.id);
+    const { error } = await supabase.from('products').update({ is_active: !p.is_active }).eq('id', p.id);
+    if (error) return push(error.message, 'error');
     load();
   };
 
