@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Package, Loader2, Copy, ExternalLink, TrendingUp,
-  ShoppingBag, Wallet, Clock, CheckCircle2, XCircle,
+  ArrowLeft, Package, Loader2, Copy, Pencil, TrendingUp, ShoppingBag,
+  Wallet, Clock, CheckCircle2, XCircle, X, ImagePlus,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { birr } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
+import { uploadBlobToR2 } from '@/lib/imageUpload';
+import ImageCropper from '@/components/ui/ImageCropper';
 import { useToast } from '@/context/ToastContext';
 import type { Product } from '@/lib/types';
 
@@ -40,6 +42,21 @@ export default function SellerProductDetail() {
   const [stats, setStats] = useState<ProductStats | null>(null);
   const [statsReady, setStatsReady] = useState(true);
 
+  // Edit: the name and the cover image only. The product file stays as it is.
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [pickFile, setPickFile] = useState<File | null>(null);
+  const [newCover, setNewCover] = useState<{ full: Blob; thumb: Blob; preview: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const loadCover = async (thumb: string | null) => {
+    const thumbKey = normalizeFileKey(thumb);
+    if (!thumbKey) return setCover(null);
+    if (thumbKey.startsWith('http')) return setCover(thumbKey);
+    const { data: r2 } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbKey } });
+    setCover(r2?.downloadUrl ?? null);
+  };
+
   useEffect(() => {
     if (!user || !id) return;
     let alive = true;
@@ -56,15 +73,8 @@ export default function SellerProductDetail() {
 
       if (!alive) return;
       setProduct((row as Product) ?? null);
-
-      const thumbKey = normalizeFileKey((row as Product | null)?.thumbnail);
-      if (thumbKey) {
-        if (thumbKey.startsWith('http')) setCover(thumbKey);
-        else {
-          const { data: r2 } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbKey } });
-          if (alive && r2?.downloadUrl) setCover(r2.downloadUrl);
-        }
-      }
+      await loadCover((row as Product | null)?.thumbnail ?? null);
+      if (!alive) return;
 
       // The database function scopes the numbers to this seller. A database
       // without the latest update has no `products` list, so the page falls
@@ -104,6 +114,48 @@ export default function SellerProductDetail() {
   const copyLink = () => {
     navigator.clipboard.writeText(`${window.location.origin}/product/${id}`);
     push('Checkout link copied!', 'success');
+  };
+
+  const openEdit = () => {
+    if (!product) return;
+    setEditName(product.name);
+    setPickFile(null);
+    setNewCover(null);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (!product) return;
+    const name = editName.trim();
+    if (name.length < 3) return push('The name needs at least 3 letters.', 'error');
+
+    setSaving(true);
+    try {
+      const patch: Record<string, unknown> = { name };
+
+      if (newCover) {
+        const base = `${user?.id}/${Date.now()}-cover`;
+        const [thumbKey, fullKey] = await Promise.all([
+          uploadBlobToR2(newCover.thumb, `${base}-512.webp`, 'image/webp'),
+          uploadBlobToR2(newCover.full, `${base}-1024.webp`, 'image/webp'),
+        ]);
+        patch.thumbnail = thumbKey.fileKey;
+        patch.image_url = fullKey.fileKey;
+        patch.images = [fullKey.fileKey];
+      }
+
+      const { error } = await supabase.from('products').update(patch).eq('id', product.id);
+      if (error) throw error;
+
+      setProduct({ ...product, ...(patch as Partial<Product>) });
+      if (newCover) await loadCover((patch.thumbnail as string) ?? null);
+      setEditing(false);
+      push('Product updated.', 'success');
+    } catch (err: any) {
+      push(err?.message || 'Could not save the changes.', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -156,6 +208,14 @@ export default function SellerProductDetail() {
               )}
             </div>
           </div>
+          <div className="flex flex-col gap-2 shrink-0">
+            <button onClick={copyLink} aria-label="Copy checkout link" className="w-9 h-9 rounded-full bg-surface2 text-muted flex items-center justify-center active:scale-95 transition">
+              <Copy size={15} />
+            </button>
+            <button onClick={openEdit} aria-label="Edit product" className="w-9 h-9 rounded-full bg-accent/12 text-accent flex items-center justify-center active:scale-95 transition">
+              <Pencil size={15} />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 mt-4">
@@ -187,15 +247,6 @@ export default function SellerProductDetail() {
           <p className="text-[11px] text-warn mt-3">Sales detail is not available yet. The database needs the latest update.</p>
         )}
 
-        <div className="flex gap-2 mt-4">
-          <button onClick={copyLink} className="flex-1 h-11 rounded-xl bg-surface border border-hairline/[0.07] text-fg text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition">
-            <Copy size={15} /> Copy link
-          </button>
-          <button onClick={() => nav(`/product/${product.id}`)} className="flex-1 h-11 rounded-xl bg-surface border border-hairline/[0.07] text-fg text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition">
-            <ExternalLink size={15} /> Buyer page
-          </button>
-        </div>
-
         <h3 className="text-[14px] font-bold text-fg mt-6 mb-2">Recent sales</h3>
         {!stats?.recent?.length ? (
           <div className="bg-surface rounded-tile p-6 text-center border border-hairline/[0.07]">
@@ -222,6 +273,67 @@ export default function SellerProductDetail() {
           </>
         )}
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
+          <div className="bg-surface rounded-[20px] w-full max-w-sm p-6 shadow-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-[18px] font-extrabold text-fg">Edit product</h3>
+              <button onClick={() => setEditing(false)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button>
+            </div>
+
+            <label className="block text-[13px] font-bold text-fg mb-2">Name</label>
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4"
+            />
+
+            <label className="block text-[13px] font-bold text-fg mb-2">Cover image</label>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="img-bed w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
+                {newCover?.preview || cover ? (
+                  <img src={newCover?.preview || cover || ''} alt="" className="w-full h-full object-cover object-center" />
+                ) : (
+                  <Package size={20} className="text-faint" />
+                )}
+              </div>
+              <label className="flex-1 h-11 rounded-xl bg-surface2 border border-hairline/10 text-fg text-[13px] font-bold flex items-center justify-center gap-2 cursor-pointer">
+                <ImagePlus size={15} /> Change image
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) setPickFile(f); e.target.value = ''; }}
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-faint mb-5">The product file stays the same. Only the name and the cover change.</p>
+
+            <button
+              onClick={saveEdit}
+              disabled={saving}
+              className="w-full bg-solid text-onbrand py-3.5 rounded-xl font-bold text-[15px] shadow-sm active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {saving ? <Loader2 className="animate-spin" size={18} /> : 'Save changes'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pickFile && (
+        <ImageCropper
+          file={pickFile}
+          title="Crop cover"
+          outputSize={1024}
+          onCancel={() => setPickFile(null)}
+          onSave={({ full, thumb }) => {
+            setNewCover({ full, thumb, preview: URL.createObjectURL(full) });
+            setPickFile(null);
+          }}
+        />
+      )}
     </div>
   );
 }
