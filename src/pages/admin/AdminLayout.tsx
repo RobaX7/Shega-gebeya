@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Outlet, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, Navigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Search, Users, Receipt, CreditCard, Wallet, Scale,
   Store, ClipboardList, Package, RotateCcw, Tag, Archive, ShoppingCart,
-  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Lock
+  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent
 } from 'lucide-react';
-import { isUnlocked, lockAdmin } from '@/lib/adminLock';
 
 type Item = { to: string; label: string; icon: typeof Package; end?: boolean };
 type Folder = { key: string; title: string; icon: typeof Package; items: Item[] };
@@ -56,6 +55,7 @@ const folders: Folder[] = [
     icon: Package,
     items: [
       { to: '/admin/products', label: 'Products', icon: Package },
+      { to: '/admin/discounts', label: 'Discounts', icon: Percent },
       { to: '/admin/categories', label: 'Categories', icon: Tag },
       { to: '/admin/archive', label: 'Archived files', icon: Archive }
     ]
@@ -98,32 +98,15 @@ function isItemActive(item: Item, pathname: string, search: string): boolean {
 }
 
 export default function AdminLayout() {
-  const { isAdmin, user } = useAuth();
-  const nav = useNavigate();
+  const { isAdmin } = useAuth();
   const location = useLocation();
-  const [unlocked, setUnlocked] = useState<boolean | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(() => folderForPath(location.pathname));
-
-  useEffect(() => {
-    if (!user) return;
-    setUnlocked(isUnlocked(user.id));
-  }, [user]);
 
   useEffect(() => {
     setOpenKey(folderForPath(location.pathname));
   }, [location.pathname]);
 
   if (!isAdmin) return <Navigate to="/" replace />;
-  if (unlocked === null) return null;
-  // The lock screen returns to this exact page afterwards, query included.
-  if (!unlocked)
-    return <Navigate to="/admin/lock" replace state={{ from: location.pathname + location.search }} />;
-
-  const handleLock = () => {
-    if (!user) return;
-    lockAdmin(user.id);
-    nav('/admin/lock', { replace: true, state: { from: location.pathname + location.search } });
-  };
 
   return (
     // Admin is a deliberately light desktop tool: it pins the light token set
@@ -140,13 +123,12 @@ export default function AdminLayout() {
             </Link>
             <h1 className="font-bold text-[17px] tracking-tight text-ink-900">Admin Panel</h1>
           </div>
-          <button
-            onClick={handleLock}
+          <Link
+            to="/"
             className="h-9 px-3 rounded-full bg-white text-ink-700 shadow-sm text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition"
           >
-            <Lock size={13} />
-            Lock
-          </button>
+            Store
+          </Link>
         </div>
       </header>
 

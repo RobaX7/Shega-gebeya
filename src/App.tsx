@@ -3,7 +3,6 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { useState, type ReactElement } from 'react';
 import { LOGIN_EVENT, peekNext, clearNext } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
-import { lockAdmin } from '@/lib/adminLock';
 import VersionGate from '@/components/VersionGate';
 import NotificationBridge from '@/components/NotificationBridge';
 import BackButtonHandler from '@/components/BackButtonHandler';
@@ -31,7 +30,6 @@ import SellerProductDetail from '@/pages/seller/SellerProductDetail';
 import BottomNav from '@/components/BottomNav';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
-import AdminLock from '@/pages/admin/AdminLock';
 import AdminLayout from '@/pages/admin/AdminLayout';
 import AdminDashboard from '@/pages/admin/AdminDashboard';
 import AdminSellerApps from '@/pages/admin/AdminSellerApps';
@@ -43,6 +41,7 @@ import AdminAppConfig from '@/pages/admin/AdminAppConfig';
 import AdminSmmImport from '@/pages/admin/AdminSmmImport';
 import AdminToolverioImport from '@/pages/admin/AdminToolverioImport';
 import AdminProducts from '@/pages/admin/AdminProducts';
+import AdminDiscounts from '@/pages/admin/AdminDiscounts';
 import AdminProductEdit from '@/pages/admin/AdminProductEdit';
 import AdminCategories from '@/pages/admin/AdminCategories';
 import AdminOrders from '@/pages/admin/AdminOrders';
@@ -119,13 +118,6 @@ export default function App() {
   const { user, loading } = useAuth();
   const location = useLocation();
 
-  useEffect(() => {
-    if (!user) return;
-    if (!location.pathname.startsWith('/admin')) {
-      lockAdmin(user.id);
-    }
-  }, [location.pathname, user]);
-
   if (loading) return <FullScreenLoader />;
 
   const isAdminRoute = location.pathname.startsWith('/admin');
@@ -174,7 +166,6 @@ export default function App() {
             <Route path="/profile/edit" element={<Gate user={!!user}><EditProfile /></Gate>} />
             <Route path="/u/:id" element={<Gate user={!!user}><UserProfile /></Gate>} />
 
-            <Route path="/admin/lock" element={<Gate user={!!user}><AdminLock /></Gate>} />
             <Route path="/admin" element={<Gate user={!!user}><AdminLayout /></Gate>}>
               <Route index element={<AdminDashboard />} />
               <Route path="sellers" element={<AdminSellerApps />} />
@@ -188,6 +179,7 @@ export default function App() {
               <Route path="products" element={<AdminProducts />} />
               <Route path="products/new" element={<AdminProductEdit />} />
               <Route path="products/:id" element={<AdminProductEdit />} />
+              <Route path="discounts" element={<AdminDiscounts />} />
               <Route path="categories" element={<AdminCategories />} />
               <Route path="orders" element={<AdminOrders />} />
               <Route path="users" element={<AdminUsers />} />
