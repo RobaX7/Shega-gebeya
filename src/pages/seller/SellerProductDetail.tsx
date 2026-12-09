@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft, Package, Loader2, Copy, ExternalLink, TrendingUp,
+  ShoppingBag, Wallet, Clock, CheckCircle2, XCircle,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/context/AuthContext';
+import { birr } from '@/lib/utils';
+import { normalizeFileKey } from '@/lib/media';
+import { useToast } from '@/context/ToastContext';
+import type { Product } from '@/lib/types';
+
+const PLATFORM_FEE = 0.10;
+
+type Sale = { id: string; unit_price: number; quantity: number; created_at: string };
+type ProductStats = {
+  id: string;
+  sales: number;
+  units: number;
+  orders: number;
+  last_sale: string | null;
+  recent: Sale[];
+};
+
+/**
+ * The seller's own view of one product: sales, earnings and the last buyers.
+ * The buyer page shows a price and a buy button; this page shows the numbers
+ * behind it.
+ */
+export default function SellerProductDetail() {
+  const { id } = useParams<{ id: string }>();
+  const nav = useNavigate();
+  const { user } = useAuth();
+  const { push } = useToast();
+
+  const [loading, setLoading] = useState(true);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [cover, setCover] = useState<string | null>(null);
+  const [stats, setStats] = useState<ProductStats | null>(null);
+  const [statsReady, setStatsReady] = useState(true);
+
+  useEffect(() => {
+    if (!user || !id) return;
+    let alive = true;
+
+    (async () => {
+      setLoading(true);
+
+      const { data: row } = await supabase
+        .from('products')
+        .select('*')
+        .eq('id', id)
+        .eq('seller_id', user.id)
+        .maybeSingle();
+
+      if (!alive) return;
+      setProduct((row as Product) ?? null);
+
+      const thumbKey = normalizeFileKey((row as Product | null)?.thumbnail);
+      if (thumbKey) {
+        if (thumbKey.startsWith('http')) setCover(thumbKey);
+        else {
+          const { data: r2 } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbKey } });
+          if (alive && r2?.downloadUrl) setCover(r2.downloadUrl);
+        }
+      }
+
+      // The database function scopes the numbers to this seller. A database
+      // without the latest update has no `products` list, so the page falls
+      // back to a direct read and says so if that returns nothing.
+      const { data: rpc, error } = await supabase.rpc('seller_dashboard');
+      if (!alive) return;
+
+      const list = (rpc as any)?.products;
+      if (!error && Array.isArray(list)) {
+        setStats((list.find((p: any) => p.id === id) as ProductStats) ?? null);
+        setStatsReady(true);
+      } else {
+        const { data: items } = await supabase
+          .from('order_items')
+          .select('id, unit_price, quantity, created_at')
+          .eq('product_id', id)
+          .order('created_at', { ascending: false });
+        if (!alive) return;
+        const rows = (items ?? []) as Sale[];
+        setStats({
+          id,
+          sales: rows.reduce((s, r) => s + Number(r.unit_price) * Number(r.quantity), 0),
+          units: rows.reduce((s, r) => s + Number(r.quantity), 0),
+          orders: rows.length,
+          last_sale: rows[0]?.created_at ?? null,
+          recent: rows.slice(0, 5),
+        });
+        setStatsReady(rows.length > 0);
+      }
+
+      setLoading(false);
+    })();
+
+    return () => { alive = false; };
+  }, [user, id]);
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(`${window.location.origin}/product/${id}`);
+    push('Checkout link copied!', 'success');
+  };
+
+  if (loading) {
+    return <div className="min-h-screen bg-canvas flex items-center justify-center"><Loader2 className="animate-spin text-accent" size={32} /></div>;
+  }
+
+  if (!product) {
+    return (
+      <div className="min-h-screen bg-canvas nav-space">
+        <div className="px-5 pt-6 max-w-lg mx-auto text-center">
+          <Package size={32} className="mx-auto text-faint mb-3" />
+          <p className="text-[15px] font-bold text-fg">Product not found</p>
+          <p className="text-[12px] text-muted mt-1">It may belong to another seller, or it was deleted.</p>
+          <button onClick={() => nav('/seller/dashboard')} className="mt-5 h-11 px-5 rounded-xl bg-solid text-onbrand text-[13px] font-bold">Back to dashboard</button>
+        </div>
+      </div>
+    );
+  }
+
+  const gross = Number(stats?.sales ?? 0);
+  const net = gross * (1 - PLATFORM_FEE);
+  const isApproved = product.approval_status === 'approved';
+  const isArchived = (product as any).approval_status === 'archived' || !product.is_active;
+
+  return (
+    <div className="min-h-screen bg-canvas nav-space">
+      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
+        <button onClick={() => nav('/seller/dashboard')} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition"><ArrowLeft size={20} /></button>
+        <div className="min-w-0">
+          <h1 className="text-[16px] font-bold text-fg truncate">{product.name}</h1>
+          <p className="text-[11px] text-muted font-medium">Your product</p>
+        </div>
+      </div>
+
+      <div className="px-5 pt-5 max-w-lg mx-auto pb-8">
+        <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07] flex items-center gap-3">
+          <div className="img-bed w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
+            {cover ? <img src={cover} alt="" className="w-full h-full object-cover object-center" /> : <Package size={22} className="text-faint" />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[15px] font-bold text-fg truncate">{product.name}</p>
+            <p className="text-[14px] font-extrabold text-accent mt-0.5">{birr(product.price)}</p>
+            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+              {isArchived ? (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/[var(--status-tint)] px-2 py-0.5 rounded-full"><XCircle size={10} /> Archived</span>
+              ) : isApproved ? (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-ok bg-ok/[var(--status-tint)] px-2 py-0.5 rounded-full"><CheckCircle2 size={10} /> Approved</span>
+              ) : (
+                <span className="flex items-center gap-1 text-[10px] font-bold text-warn bg-warn/[var(--status-tint)] px-2 py-0.5 rounded-full"><Clock size={10} /> Pending review</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mt-4">
+          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
+            <div className="w-8 h-8 rounded-lg bg-accent/12 text-accent flex items-center justify-center mb-3"><TrendingUp size={16} /></div>
+            <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Gross sales</p>
+            <p className="text-[20px] font-extrabold text-fg">{birr(gross)}</p>
+          </div>
+          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
+            <div className="w-8 h-8 rounded-lg bg-ok/[var(--status-tint)] text-ok flex items-center justify-center mb-3"><Wallet size={16} /></div>
+            <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Your earnings</p>
+            <p className="text-[20px] font-extrabold text-fg">{birr(net)}</p>
+          </div>
+          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
+            <div className="w-8 h-8 rounded-lg bg-info/[var(--status-tint)] text-info flex items-center justify-center mb-3"><ShoppingBag size={16} /></div>
+            <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Units sold</p>
+            <p className="text-[20px] font-extrabold text-fg">{stats?.units ?? 0}</p>
+          </div>
+          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
+            <div className="w-8 h-8 rounded-lg bg-surface2 text-muted flex items-center justify-center mb-3"><Clock size={16} /></div>
+            <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Last sale</p>
+            <p className="text-[13px] font-extrabold text-fg mt-1">{stats?.last_sale ? new Date(stats.last_sale).toLocaleDateString() : 'No sales yet'}</p>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-faint mt-2">Shega Gebeya keeps 10% of each sale. The rest is your earnings.</p>
+
+        {!statsReady && (
+          <p className="text-[11px] text-warn mt-3">Sales detail is not available yet. The database needs the latest update.</p>
+        )}
+
+        <div className="flex gap-2 mt-4">
+          <button onClick={copyLink} className="flex-1 h-11 rounded-xl bg-surface border border-hairline/[0.07] text-fg text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition">
+            <Copy size={15} /> Copy link
+          </button>
+          <button onClick={() => nav(`/product/${product.id}`)} className="flex-1 h-11 rounded-xl bg-surface border border-hairline/[0.07] text-fg text-[13px] font-bold flex items-center justify-center gap-2 active:scale-95 transition">
+            <ExternalLink size={15} /> Buyer page
+          </button>
+        </div>
+
+        <h3 className="text-[14px] font-bold text-fg mt-6 mb-2">Recent sales</h3>
+        {!stats?.recent?.length ? (
+          <div className="bg-surface rounded-tile p-6 text-center border border-hairline/[0.07]">
+            <p className="text-[13px] text-muted">No sales for this product yet.</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {stats.recent.map((s) => (
+              <div key={s.id} className="flex items-center justify-between bg-surface rounded-xl p-3 border border-hairline/[0.07]">
+                <div>
+                  <p className="text-[13px] font-bold text-fg">{birr(Number(s.unit_price) * Number(s.quantity))}</p>
+                  <p className="text-[10px] text-faint mt-0.5">{new Date(s.created_at).toLocaleDateString()} · Qty {s.quantity}</p>
+                </div>
+                <span className="text-[10px] font-bold text-ok bg-ok/[var(--status-tint)] px-2 py-0.5 rounded-full">Paid</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {product.description && (
+          <>
+            <h3 className="text-[14px] font-bold text-fg mt-6 mb-2">Description</h3>
+            <p className="text-[12px] text-muted leading-relaxed whitespace-pre-line">{product.description}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

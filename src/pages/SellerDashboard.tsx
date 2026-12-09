@@ -24,6 +24,14 @@ const PAID_ORDER_STATUS = ['paid', 'completed'];
  *  payout never left the account, so it must not cut the balance. */
 const HELD_PAYOUT_STATUS = ['pending', 'approved'];
 const PLATFORM_FEE = 0.10;
+/** The payout methods a seller can pick. Shown as buttons, so the choice is
+ *  visible without opening a dropdown. */
+const PAYOUT_METHODS = [
+  { value: 'telebirr', label: 'Telebirr' },
+  { value: 'cbe', label: 'CBE' },
+  { value: 'awash', label: 'Awash Bank' },
+  { value: 'dashen', label: 'Dashen Bank' },
+];
 
 export default function SellerDashboard() {
   const nav = useNavigate();
@@ -271,7 +279,7 @@ export default function SellerDashboard() {
                 if (isArchived) return null; // Hide archived products from this list (but they still exist in DB for buyers)
 
                 return (
-                  <Link key={p.id} to={`/product/${p.id}`} className="flex items-center gap-3 bg-surface rounded-tile p-3 shadow-sm border border-hairline/[0.07] active:scale-[0.98] transition-transform">
+                  <Link key={p.id} to={`/seller/product/${p.id}`} className="flex items-center gap-3 bg-surface rounded-tile p-3 shadow-sm border border-hairline/[0.07] active:scale-[0.98] transition-transform">
                     <div className="img-bed w-14 h-14 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
                       {imageSrc ? <img src={imageSrc} alt="" className="w-full h-full object-cover object-center" /> : <Package size={20} className="text-faint" />}
                     </div>
@@ -315,7 +323,18 @@ export default function SellerDashboard() {
             <label className="block text-[13px] font-bold text-fg mb-2">Amount (ETB)</label>
             <input type="number" placeholder="Min 50" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4" />
             <label className="block text-[13px] font-bold text-fg mb-2">Payment Method</label>
-            <select value={accountType} onChange={e => setAccountType(e.target.value)} className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4 appearance-none"><option value="telebirr">Telebirr</option><option value="cbe">CBE</option><option value="awash">Awash Bank</option><option value="dashen">Dashen Bank</option></select>
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {PAYOUT_METHODS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => setAccountType(m.value)}
+                  className={`h-11 rounded-xl text-[13px] font-bold border transition ${accountType === m.value ? 'bg-accent/12 border-accent text-accent' : 'bg-surface2 border-hairline/10 text-muted'}`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <label className="block text-[13px] font-bold text-fg mb-2">Account Number / Phone</label>
             <input type="text" placeholder="e.g. 0912345678" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} className="w-full bg-surface2 border border-hairline/10 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-accent mb-4" />
             <label className="flex items-start gap-2 mb-6 cursor-pointer"><input type="checkbox" checked={agreeTerms} onChange={e => setAgreeTerms(e.target.checked)} className="mt-1" /><p className="text-[11px] text-muted leading-tight">I agree to the <button onClick={(e) => { e.preventDefault(); setModal('terms'); }} className="text-accent font-bold underline">Terms & Conditions</button>.</p></label>

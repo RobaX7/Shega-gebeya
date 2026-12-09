@@ -26,6 +26,7 @@ import About from '@/pages/About';
 import BecomeSeller from '@/pages/BecomeSeller';
 import SellerDashboard from '@/pages/SellerDashboard';
 import UploadProduct from '@/pages/seller/UploadProduct';
+import SellerProductDetail from '@/pages/seller/SellerProductDetail';
 import BottomNav from '@/components/BottomNav';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
@@ -151,6 +152,7 @@ export default function App() {
             <Route path="/become-seller" element={<Gate user={!!user}><BecomeSeller /></Gate>} />
             <Route path="/seller/dashboard" element={<Gate user={!!user}><SellerDashboard /></Gate>} />
             <Route path="/seller/upload" element={<Gate user={!!user}><UploadProduct /></Gate>} />
+            <Route path="/seller/product/:id" element={<Gate user={!!user}><SellerProductDetail /></Gate>} />
             
             {/* DEALS ROUTES */}
             <Route path="/deals" element={<Gate user={!!user}><DealsInbox /></Gate>} />
