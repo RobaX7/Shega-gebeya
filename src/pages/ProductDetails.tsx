@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Heart, Share2, Star, Loader2, MessageCircle, Link2, Zap,
-  Check, Copy, PackageCheck, ImageOff
+  Check, Copy, PackageCheck, ImageOff, Clock
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
@@ -187,8 +187,16 @@ export default function ProductDetails() {
     if (res?.conversation_id) nav(`/chat/${res.conversation_id}`);
   };
 
+  // A product that is still waiting for review, rejected, banned or switched
+  // off must not be sold, even when someone opens its link.
+  const isNotForSale = (p: Product) => {
+    const status = (p as any).approval_status as string | null | undefined;
+    return (!!status && status !== 'approved') || p.is_active === false || p.is_banned === true;
+  };
+
   const buyNow = () => {
     if (!product || buyBusy) return;
+    if (isNotForSale(product)) { push('This product is not for sale yet.', 'error'); return; }
     if (!user) { requireLogin(); return; }
     if (isSmm) {
       const err = validateLink();
@@ -266,6 +274,8 @@ export default function ProductDetails() {
     );
   }
 
+  const notForSale = isNotForSale(product);
+  const reviewPending = (product as any).approval_status === 'pending';
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const total = Number(product.price) * qty;
   const avgRating = reviews.length > 0 ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length : 0;
@@ -376,6 +386,19 @@ export default function ProductDetails() {
           </p>
 
           {/* Price + quantity */}
+          {notForSale && (
+            <div className="mt-3 rounded-[16px] bg-warn/[var(--status-tint)] p-3 ring-1 ring-warn/[var(--status-ring)]">
+              <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-warn">
+                <Clock size={13} /> {reviewPending ? 'Waiting for review' : 'Not available'}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-warn">
+                {reviewPending
+                  ? 'This product is not for sale yet. It can be bought after an admin approves it.'
+                  : 'This product is not for sale right now.'}
+              </p>
+            </div>
+          )}
+
           <div className="mt-2.5 rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
             {/* The discount pill lives in the price card now — nothing overlaps
                 the photo edge. */}
@@ -430,11 +453,11 @@ export default function ProductDetails() {
 
             <button
               onClick={buyNow}
-              disabled={product.stock <= 0 || buyBusy}
+              disabled={notForSale || product.stock <= 0 || buyBusy}
               className="press mt-3 hidden h-12 w-full items-center justify-center gap-2 rounded-full bg-solid text-[15px] font-semibold text-onbrand disabled:opacity-40 lg:inline-flex"
             >
               {buyBusy ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
-              Buy now
+              {notForSale ? 'Not for sale yet' : 'Buy now'}
             </button>
           </div>
 
@@ -565,11 +588,11 @@ export default function ProductDetails() {
             </button>
             <button
               onClick={buyNow}
-              disabled={product.stock <= 0 || buyBusy}
+              disabled={notForSale || product.stock <= 0 || buyBusy}
               className="press flex h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-solid px-4 text-[15px] font-semibold text-onbrand disabled:opacity-40"
             >
               {buyBusy ? <Loader2 size={17} className="animate-spin" /> : null}
-              {product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
+              {notForSale ? 'Not for sale yet' : product.stock > 0 ? <>Buy now · {birr(total)}</> : 'Out of stock'}
             </button>
           </div>
         </div>

@@ -41,6 +41,9 @@ export default function SellerProductDetail() {
   const [cover, setCover] = useState<string | null>(null);
   const [stats, setStats] = useState<ProductStats | null>(null);
   const [statsReady, setStatsReady] = useState(true);
+  // True when the numbers come from the last-ten list of an older database
+  // function, so they can be short of the full total.
+  const [partial, setPartial] = useState(false);
 
   // Edit: the name and the cover image only. The product file stays as it is.
   const [editing, setEditing] = useState(false);
@@ -87,22 +90,29 @@ export default function SellerProductDetail() {
         setStats((list.find((p: any) => p.id === id) as ProductStats) ?? null);
         setStatsReady(true);
       } else {
-        const { data: items } = await supabase
-          .from('order_items')
-          .select('id, unit_price, quantity, created_at')
-          .eq('product_id', id)
-          .order('created_at', { ascending: false });
-        if (!alive) return;
-        const rows = (items ?? []) as Sale[];
+        // Older database: the function has no `products` list. Its `recent` rows
+        // still carry the product name, so use the matches for this product.
+        // That list holds ten rows at most, so the numbers can be short.
+        const all = Array.isArray((rpc as any)?.recent) ? ((rpc as any).recent as any[]) : [];
+        const want = ((row as Product | null)?.name ?? '').trim().toLowerCase();
+        const rows: Sale[] = all
+          .filter((r) => want && String(r?.product_name ?? '').trim().toLowerCase() === want)
+          .map((r) => ({
+            id: String(r.id),
+            unit_price: Number(r.unit_price),
+            quantity: Number(r.quantity),
+            created_at: String(r.created_at),
+          }));
         setStats({
           id,
-          sales: rows.reduce((s, r) => s + Number(r.unit_price) * Number(r.quantity), 0),
-          units: rows.reduce((s, r) => s + Number(r.quantity), 0),
+          sales: rows.reduce((s, r) => s + r.unit_price * r.quantity, 0),
+          units: rows.reduce((s, r) => s + r.quantity, 0),
           orders: rows.length,
           last_sale: rows[0]?.created_at ?? null,
           recent: rows.slice(0, 5),
         });
-        setStatsReady(rows.length > 0);
+        setPartial(rows.length > 0 && all.length >= 10);
+        setStatsReady(!error);
       }
 
       setLoading(false);
@@ -245,6 +255,9 @@ export default function SellerProductDetail() {
 
         {!statsReady && (
           <p className="text-[11px] text-warn mt-3">Sales detail is not available yet. The database needs the latest update.</p>
+        )}
+        {partial && (
+          <p className="text-[11px] text-faint mt-2">These numbers cover your last 10 sales.</p>
         )}
 
         <h3 className="text-[14px] font-bold text-fg mt-6 mb-2">Recent sales</h3>

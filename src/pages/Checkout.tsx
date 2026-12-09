@@ -56,6 +56,13 @@ export default function Checkout() {
 
   const quantity = Number.isFinite(qtyParam) && qtyParam > 0 ? Math.floor(qtyParam) : 1;
 
+  // A product that is waiting for review (or is rejected, banned or off) must
+  // never be paid for, even if the buyer opens the checkout URL by hand.
+  const notForSale = !!product && (() => {
+    const status = (product as any).approval_status as string | null | undefined;
+    return (!!status && status !== 'approved') || product.is_active === false || product.is_banned === true;
+  })();
+
   const items: Line[] = useMemo(
     () => (product ? [{ product_id: product.id, quantity, product, target_link: targetLink }] : []),
     [product, quantity, targetLink]
@@ -65,7 +72,12 @@ export default function Checkout() {
 
   useEffect(() => {
     if (!loading && !product) nav('/', { replace: true });
-  }, [loading, product, nav]);
+    if (!loading && notForSale) {
+      push('This product is not for sale yet.', 'error');
+      nav('/', { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, product, notForSale, nav]);
 
   useEffect(() => {
     const bal = Number(profile?.balance ?? 0);
@@ -131,6 +143,7 @@ export default function Checkout() {
 
   const placeOrder = async () => {
     if (!user || !product) return;
+    if (notForSale) return push('This product is not for sale yet.', 'error');
     const v = validate();
     if (v) return push(v, 'error');
 
