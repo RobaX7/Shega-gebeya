@@ -197,7 +197,6 @@ export default function UploadProduct() {
               <label className="block text-[13px] font-bold text-fg mb-1.5 ml-1">Thumbnail Image</label>
               <div className={`relative border-2 border-dashed border-hairline/20 bg-surface rounded-[14px] p-6 flex flex-col items-center justify-center transition ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-surface2 cursor-pointer'}`}>
                 <input
-                  required
                   disabled={loading}
                   type="file"
                   accept="image/*"
