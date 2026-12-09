@@ -13,6 +13,7 @@ import Sheet from '@/components/ui/Sheet';
 import OfflineBanner from '@/components/OfflineBanner';
 import { Screen } from '@/components/ui/Screen';
 import { cn, discountPct } from '@/lib/utils';
+import { normalizeFileKey } from '@/lib/media';
 
 type SortKey = 'new' | 'price-asc' | 'price-desc' | 'discount';
 type View = 'grid' | 'list';
@@ -49,9 +50,10 @@ export default function Search() {
   const enrichThumbnails = async (prods: Product[]) => {
     const result: Product[] = [];
     for (const p of prods) {
-      if (p.thumbnail && !p.thumbnail.startsWith('http')) {
+      const thumbKey = normalizeFileKey(p.thumbnail);
+      if (thumbKey && !thumbKey.startsWith('http')) {
         try {
-          const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: p.thumbnail } });
+          const { data } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbKey } });
           if (data?.downloadUrl) {
             result.push({ ...p, thumbnail: data.downloadUrl });
             continue;

@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr, cn } from '@/lib/utils';
+import { normalizeFileKey, isHttpUrl } from '@/lib/media';
 import { openSupportChat } from '@/lib/support';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { REVIEWS_ENABLED } from '@/lib/features';
@@ -48,8 +49,8 @@ export default function MyProducts() {
     if (!error && data) {
       // 1. Fix broken R2 thumbnails
       const enrichedRows = await Promise.all(data.map(async (r: any) => {
-        let thumbUrl = r.product_thumbnail;
-        if (thumbUrl && !thumbUrl.startsWith('http')) {
+        let thumbUrl = normalizeFileKey(r.product_thumbnail);
+        if (thumbUrl && !isHttpUrl(thumbUrl)) {
           const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbUrl } });
           if (r2Data?.downloadUrl) thumbUrl = r2Data.downloadUrl;
         }
@@ -82,14 +83,20 @@ export default function MyProducts() {
   }, [user, load]);
 
   const handleDownload = async (productId: string, fileKey: string, disableSharing: boolean) => {
-    const isPdf = fileKey.toLowerCase().endsWith('.pdf');
+    const key = normalizeFileKey(fileKey);
+    if (!key) return push('Failed to get file.', 'error');
+    const isPdf = key.toLowerCase().endsWith('.pdf');
     if (disableSharing && isPdf) {
       nav(`/read/${productId}`);
       return;
     }
     setDownloading(productId);
     try {
-      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey } });
+      if (isHttpUrl(key)) {
+        window.location.href = key;
+        return;
+      }
+      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
       if (error) throw error;
       if (data?.downloadUrl) window.location.href = data.downloadUrl;
     } catch (err) {

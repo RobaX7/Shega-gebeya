@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { normalizeFileKey } from '@/lib/media';
 import { ArrowLeft, Loader2, ShieldAlert } from 'lucide-react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -51,15 +52,21 @@ export default function SecureReader() {
         window.plugins.privacyScreen.enable();
       }
 
-      // 2. Get R2 Signed URL
-      const { data: r2Data, error: r2Error } = await supabase.functions.invoke('r2-download', {
-        body: { fileKey: product.file_url }
-      });
-
-      if (r2Error || !r2Data?.downloadUrl) {
-        setError('Could not load file');
+      // 2. Get the file URL: a key is signed by the server, an old row may
+      // already hold a direct URL.
+      const target = normalizeFileKey(product.file_url);
+      if (target && /^https?:\/\//i.test(target)) {
+        setFileUrl(target);
       } else {
-        setFileUrl(r2Data.downloadUrl);
+        const { data: r2Data, error: r2Error } = await supabase.functions.invoke('r2-download', {
+          body: { fileKey: target }
+        });
+
+        if (r2Error || !r2Data?.downloadUrl) {
+          setError('Could not load file');
+        } else {
+          setFileUrl(r2Data.downloadUrl);
+        }
       }
       
       setLoading(false);

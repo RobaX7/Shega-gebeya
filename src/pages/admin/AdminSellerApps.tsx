@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { Store, CheckCircle2, XCircle, Loader2, Phone, Send, FileText, Package, Wallet, Ban, ChevronDown, ChevronUp, Eye, RotateCcw } from 'lucide-react';
 import { birr } from '@/lib/utils';
+import { normalizeFileKey } from '@/lib/media';
 
 interface Application {
   id: string;
@@ -101,10 +102,16 @@ export default function AdminSellerApps() {
 
   useEffect(() => { load(); }, []);
 
-  const handleViewFile = async (fileKey: string) => {
+  const handleViewFile = async (fileUrl: string) => {
+    const fileKey = normalizeFileKey(fileUrl);
     if (!fileKey) return push('No file attached to this product', 'error');
-    setPreviewBusyId(fileKey);
+    setPreviewBusyId(fileUrl);
     try {
+      if (/^https?:\/\//i.test(fileKey)) {
+        window.open(fileKey, '_blank');
+        setPreviewBusyId(null);
+        return;
+      }
       const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey } });
       if (error) throw error;
       if (data?.downloadUrl) {

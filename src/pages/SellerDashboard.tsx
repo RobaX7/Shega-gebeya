@@ -4,6 +4,7 @@ import { ArrowLeft, Wallet, Package, TrendingUp, Plus, ArrowUpRight, Loader2, St
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { birr } from '@/lib/utils';
+import { normalizeFileKey } from '@/lib/media';
 import { useToast } from '@/context/ToastContext';
 import type { Product } from '@/lib/types';
 
@@ -57,11 +58,12 @@ export default function SellerDashboard() {
 
     const newThumbUrls: Record<string, string> = {};
     for (const p of productList) {
-      if (p.thumbnail && !p.thumbnail.startsWith('http')) {
-        const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: p.thumbnail } });
+      const thumbKey = normalizeFileKey(p.thumbnail);
+      if (thumbKey && !thumbKey.startsWith('http')) {
+        const { data: r2Data } = await supabase.functions.invoke('r2-download', { body: { fileKey: thumbKey } });
         if (r2Data?.downloadUrl) newThumbUrls[p.id] = r2Data.downloadUrl;
-      } else if (p.thumbnail) {
-        newThumbUrls[p.id] = p.thumbnail;
+      } else if (thumbKey) {
+        newThumbUrls[p.id] = thumbKey;
       }
     }
     setThumbUrls(newThumbUrls);

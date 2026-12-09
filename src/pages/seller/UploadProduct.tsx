@@ -64,9 +64,12 @@ export default function UploadProduct() {
     })();
   }, [user]);
 
+  // Returns the R2 object key. The database columns (file_url, thumbnail,
+  // image_url) must hold a key, not the whole upload result.
   const uploadToR2 = async (blob: Blob, name: string, contentType: string) => {
     const safe = (name.split('/').pop() || 'file').replace(/[^A-Za-z0-9._-]/g, '') || 'file';
-    return uploadBlobToR2(blob, `${user?.id}/${Date.now()}-${safe}`, contentType);
+    const uploaded = await uploadBlobToR2(blob, `${user?.id}/${Date.now()}-${safe}`, contentType);
+    return uploaded.fileKey;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

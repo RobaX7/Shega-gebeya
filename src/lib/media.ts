@@ -18,7 +18,33 @@ const pending = new Map<string, Promise<string | null>>();
 
 export const isHttpUrl = (value?: string | null): boolean => !!value && /^https?:\/\//i.test(value);
 
-export async function resolveMediaUrl(key?: string | null): Promise<string | null> {
+/**
+ * Unwrap a stored reference.
+ *
+ * An older upload path saved the whole upload result as JSON text
+ * (`{"fileKey":"…","publicUrl":"…"}`) into `file_url`, `thumbnail` and
+ * `image_url`, instead of just the key. Those rows still exist, so read them
+ * back as a key instead of showing a broken image or a failed download.
+ */
+export function normalizeFileKey(value?: string | null): string | null {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return null;
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { fileKey?: unknown; publicUrl?: unknown; downloadUrl?: unknown };
+      for (const url of [parsed?.publicUrl, parsed?.downloadUrl]) {
+        if (typeof url === 'string' && isHttpUrl(url)) return url;
+      }
+      if (typeof parsed?.fileKey === 'string' && parsed.fileKey) return parsed.fileKey;
+    } catch {
+      // Not JSON. Treat it as a plain key.
+    }
+  }
+  return raw;
+}
+
+export async function resolveMediaUrl(input?: string | null): Promise<string | null> {
+  const key = normalizeFileKey(input);
   if (!key) return null;
   if (isHttpUrl(key)) return key;
 
