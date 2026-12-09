@@ -18,7 +18,7 @@ type Payout = {
 
 /** Orders in these states are paid. Anything else (pending, payment_pending,
  *  cancelled, failed) has no money behind it and must not count as a sale. */
-const PAID_ORDER_STATUS = ['paid', 'completed', 'activated'];
+const PAID_ORDER_STATUS = ['paid', 'completed'];
 /** A payout still holds money while it is pending or already sent. A rejected
  *  payout never left the account, so it must not cut the balance. */
 const HELD_PAYOUT_STATUS = ['pending', 'approved'];

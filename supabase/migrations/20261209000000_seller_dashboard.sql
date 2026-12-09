@@ -9,8 +9,8 @@
 --
 -- This function runs as the owner, is limited to the caller's own products,
 -- returns aggregates plus a short recent list, and uses one money rule:
---   * a sale counts when its order is paid/completed/activated and the item
---     was not refunded;
+--   * a sale counts when its order is paid or completed and the item was
+--     not refunded;
 --   * a payout holds money when it is pending or approved (a rejected payout
 --     gives the money back to the seller).
 
@@ -33,7 +33,7 @@ paid as (
     from public.order_items oi
     join public.orders o on o.id = oi.order_id
    where oi.product_id in (select id from mine)
-     and o.status in ('paid', 'completed', 'activated')
+     and o.status in ('paid', 'completed')
      and coalesce(oi.status, '') <> 'refunded'
 ),
 chart as (
