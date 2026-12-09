@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { birr } from '@/lib/utils';
-import { Plus, Pencil, Trash2, ChevronDown, FolderOpen, Gamepad2, Power, Package, AlertCircle, Flame } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, FolderOpen, Gamepad2, Power, Package, AlertCircle, Flame, Star } from 'lucide-react';
 import type { Product, Category } from '@/lib/types';
 import { useToast } from '@/context/ToastContext';
 
@@ -40,6 +40,22 @@ export default function AdminProducts() {
     setBusyId(null);
     if (error) return push(error.message, 'error');
     push(!p.is_featured ? 'Added to Hot deals 🔥' : 'Removed from Hot deals', 'success');
+    load();
+  };
+
+  // Deal of the day: one product only. Pinning a new one unpins the old one.
+  const toggleDealOfDay = async (p: Product) => {
+    setBusyId(p.id);
+    const pinned = (p as any).deal_of_day === true;
+
+    if (!pinned) {
+      await supabase.from('products').update({ deal_of_day: false }).eq('deal_of_day', true);
+    }
+
+    const { error } = await supabase.from('products').update({ deal_of_day: !pinned }).eq('id', p.id);
+    setBusyId(null);
+    if (error) return push(error.message, 'error');
+    push(!pinned ? 'Deal of the day set' : 'Deal of the day cleared', 'success');
     load();
   };
 
@@ -92,6 +108,7 @@ export default function AdminProducts() {
   const parentCategories = categories.filter(c => !c.parent_id);
   const uncategorized = items.filter(p => !p.category_id);
   const featured = items.filter(p => p.is_featured);
+  const dealOfDay = items.find(p => (p as any).deal_of_day);
 
   return (
     <div>
@@ -104,6 +121,29 @@ export default function AdminProducts() {
 
       <div className="space-y-3">
 
+        {/* DEAL OF THE DAY — the one promo card on Home */}
+        <div className="bg-white rounded-2xl shadow-sm border border-yellow-200 overflow-hidden">
+          <div className="flex items-center gap-3 p-4 bg-yellow-50">
+            <div className="w-10 h-10 rounded-xl bg-yellow-100 text-yellow-700 flex items-center justify-center">
+              <Star size={20} />
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <p className="text-sm font-bold text-yellow-900">Deal of the day</p>
+              <p className="text-[11px] text-yellow-700 truncate">
+                {dealOfDay ? dealOfDay.name : 'Nothing pinned yet · tap the star on any product'}
+              </p>
+            </div>
+            {dealOfDay && (
+              <button
+                onClick={() => toggleDealOfDay(dealOfDay)}
+                className="h-7 px-3 rounded-lg text-[10px] font-bold bg-white text-yellow-800 shrink-0"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* HOT DEALS — the products shown in the Home rail */}
         <div className="bg-white rounded-2xl shadow-sm border border-orange-200 overflow-hidden">
           <button
@@ -115,7 +155,7 @@ export default function AdminProducts() {
                 <Flame size={20} />
               </div>
               <div className="text-left">
-                <p className="text-sm font-bold text-orange-900">Hot deals 🔥</p>
+                <p className="text-sm font-bold text-orange-900">Hot deals 💥</p>
                 <p className="text-[11px] text-orange-700">
                   {featured.length} products on the Home rail · tap the flame on any product to add or remove
                 </p>
@@ -129,7 +169,7 @@ export default function AdminProducts() {
               {featured.length === 0 ? (
                 <p className="px-2 py-4 text-xs text-ink-500">Nothing here yet. Open a category below and tap the flame.</p>
               ) : featured.map((p) => (
-                <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
+                <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} onDeal={toggleDealOfDay} />
               ))}
             </div>
           )}
@@ -166,7 +206,7 @@ export default function AdminProducts() {
                   </button>
                 </div>
                 {uncategorized.map((p) => (
-                  <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
+                  <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} onDeal={toggleDealOfDay} />
                 ))}
               </div>
             )}
@@ -203,7 +243,7 @@ export default function AdminProducts() {
               {isParentExpanded && (
                 <div className="border-t border-ink-900/[0.06] p-2 space-y-2 bg-ink-900/[0.01]">
                   {isFlatCategory && directProducts.map((p) => (
-                    <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
+                    <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} onDeal={toggleDealOfDay} />
                   ))}
 
                   {!isFlatCategory && children.map((child) => {
@@ -240,7 +280,7 @@ export default function AdminProducts() {
                         {isChildExpanded && (
                           <div className="border-t border-ink-900/[0.04] divide-y divide-ink-900/[0.04]">
                             {childProducts.map((p) => (
-                              <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
+                              <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} onDeal={toggleDealOfDay} />
                             ))}
                           </div>
                         )}
@@ -257,7 +297,7 @@ export default function AdminProducts() {
   );
 }
 
-function ProductRow({ p, onToggle, onDelete, onFeature }: { p: Product, onToggle: (p: Product) => void, onDelete: (p: Product) => void, onFeature: (p: Product) => void }) {
+function ProductRow({ p, onToggle, onDelete, onFeature, onDeal }: { p: Product, onToggle: (p: Product) => void, onDelete: (p: Product) => void, onFeature: (p: Product) => void, onDeal: (p: Product) => void }) {
   return (
     <div className="p-3 flex items-center gap-3">
       <div className="w-10 h-10 rounded-lg bg-ink-900/5 overflow-hidden shrink-0 flex items-center justify-center">
@@ -275,6 +315,9 @@ function ProductRow({ p, onToggle, onDelete, onFeature }: { p: Product, onToggle
           <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded-full ${p.is_active ? 'bg-brand-100 text-brand-800' : 'bg-red-100 text-red-700'}`}>
             {p.is_active ? 'active' : 'disabled'}
           </span>
+          {(p as any).deal_of_day && (
+            <span className="text-[10px] bg-yellow-50 text-yellow-700 px-1.5 py-0.5 rounded-full font-medium">deal</span>
+          )}
           {p.is_featured && (
             <span className="text-[10px] bg-orange-50 text-orange-700 px-1.5 py-0.5 rounded-full font-medium">hot</span>
           )}
@@ -293,6 +336,13 @@ function ProductRow({ p, onToggle, onDelete, onFeature }: { p: Product, onToggle
           className={`p-2 rounded-lg ${p.is_featured ? 'bg-orange-100 text-orange-600' : 'bg-ink-900/5 text-ink-400'}`}
         >
           <Flame size={13} />
+        </button>
+        <button
+          onClick={() => onDeal(p)}
+          title={(p as any).deal_of_day ? 'Clear deal of the day' : 'Make deal of the day'}
+          className={`p-2 rounded-lg ${(p as any).deal_of_day ? 'bg-yellow-100 text-yellow-600' : 'bg-ink-900/5 text-ink-400'}`}
+        >
+          <Star size={13} />
         </button>
         <button onClick={() => onToggle(p)} className="p-2 rounded-lg bg-ink-900/5 text-xs">{p.is_active ? 'off' : 'on'}</button>
         <Link to={`/admin/products/${p.id}`} className="p-2 rounded-lg bg-ink-900/5"><Pencil size={13} /></Link>

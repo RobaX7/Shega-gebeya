@@ -34,7 +34,7 @@ export default function HotDeals() {
     <Screen>
       <PageTitle
         eyebrow="Picked for you"
-        title="Hot deals 🔥"
+        title="Hot deals 💥"
         muted={`${items.length || 0} products`}
         className="lg:pt-6"
       />

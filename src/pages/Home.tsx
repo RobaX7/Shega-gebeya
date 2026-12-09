@@ -125,10 +125,22 @@ export default function Home() {
   const allProducts = [...officialGroups, ...sellerGroups].flatMap((g) => g.products);
   // Hot deals: the admin picks these in Admin → Products. No list, no rail.
   const hotDeals = allProducts.filter((p) => p.is_featured).slice(0, 12);
-  const deal = allProducts
+  // Deal of the day: the product an admin pinned. Until one is pinned, the
+  // biggest discount wins, so the card is never empty.
+  const pinnedDeal = allProducts.find((p) => (p as any).deal_of_day);
+  const autoDeal = allProducts
     .map((p) => ({ p, off: discountPct(Number(p.price), p.compare_at_price ? Number(p.compare_at_price) : null) }))
     .filter((x) => x.off >= 15)
     .sort((a, b) => b.off - a.off)[0];
+  const deal = pinnedDeal
+    ? {
+        p: pinnedDeal,
+        off: discountPct(
+          Number(pinnedDeal.price),
+          pinnedDeal.compare_at_price ? Number(pinnedDeal.compare_at_price) : null
+        ),
+      }
+    : autoDeal;
 
   const firstName = (profile?.full_name || '').trim().split(' ')[0];
   const empty = officialGroups.length === 0 && sellerGroups.length === 0;
@@ -214,7 +226,7 @@ export default function Home() {
                   to="/hot-deals"
                   className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
                 >
-                  Hot deals 🔥
+                  Hot deals 💥
                 </Link>
                 {stripCats.map((c) => (
                   <Link
@@ -239,7 +251,7 @@ export default function Home() {
           {!loading && hotDeals.length > 0 && (
             <section className="anchor-header mt-6">
               <SectionHead
-                title="Hot deals 🔥"
+                title="Hot deals 💥"
                 action={
                   <Link
                     to="/hot-deals"
