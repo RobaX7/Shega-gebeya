@@ -473,6 +473,7 @@ export function WithdrawSheet({ onClose, onDone }: SheetProps) {
       amount: n,
       account_type: method,
       account_number: account.trim(),
+      status: 'pending',
     });
     setBusy(false);
     if (insertError) return setError(insertError.message);

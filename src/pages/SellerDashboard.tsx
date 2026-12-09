@@ -7,6 +7,23 @@ import { birr } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import type { Product } from '@/lib/types';
 
+type Payout = {
+  id: string;
+  amount: number;
+  account_type: string | null;
+  account_number: string | null;
+  status: string | null;
+  created_at: string;
+};
+
+/** Orders in these states are paid. Anything else (pending, payment_pending,
+ *  cancelled, failed) has no money behind it and must not count as a sale. */
+const PAID_ORDER_STATUS = ['paid', 'completed', 'activated'];
+/** A payout still holds money while it is pending or already sent. A rejected
+ *  payout never left the account, so it must not cut the balance. */
+const HELD_PAYOUT_STATUS = ['pending', 'approved'];
+const PLATFORM_FEE = 0.10;
+
 export default function SellerDashboard() {
   const nav = useNavigate();
   const { user, profile } = useAuth();
@@ -19,6 +36,8 @@ export default function SellerDashboard() {
   
   const [chartData, setChartData] = useState<{ day: string; amount: number }[]>([]);
   const [recentSales, setRecentSales] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [heldPayouts, setHeldPayouts] = useState(0);
 
   const [modal, setModal] = useState<'withdraw' | 'history' | 'terms' | null>(null);
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -47,34 +66,65 @@ export default function SellerDashboard() {
     }
     setThumbUrls(newThumbUrls);
 
-    let totalSales = 0;
-    const productIds = productList.map(p => p.id);
-    
-    if (productIds.length > 0) {
-      const { data: items } = await supabase.from('order_items').select('*, created_at, product_name').in('product_id', productIds).order('created_at', { ascending: false });
-      if (items) {
-        totalSales = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-        setRecentSales(items.slice(0, 10));
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - (6 - i));
+      return { date: d.toISOString().split('T')[0], day: d.toLocaleDateString('en-US', { weekday: 'short' }), amount: 0 };
+    });
 
-        const last7Days = Array.from({ length: 7 }, (_, i) => {
-          const d = new Date(); d.setDate(d.getDate() - (6 - i));
-          return { date: d.toISOString().split('T')[0], day: d.toLocaleDateString('en-US', { weekday: 'short' }), amount: 0 };
-        });
-        items.forEach(item => {
-          const itemDate = new Date(item.created_at).toISOString().split('T')[0];
-          const dayObj = last7Days.find(d => d.date === itemDate);
-          if (dayObj) dayObj.amount += (Number(item.quantity) * Number(item.unit_price));
-        });
-        setChartData(last7Days);
+    let totalSales = 0;
+    let held = 0;
+    let recent: any[] = [];
+
+    // A seller cannot read `order_items` directly: row level security only lets
+    // the buyer and admins through. The database function scopes the numbers to
+    // this seller's own products, so it is the real source. The plain queries
+    // below stay as a fallback for a database without that migration.
+    const { data: rpc, error: rpcError } = await supabase.rpc('seller_dashboard');
+    if (!rpcError && rpc) {
+      const r = rpc as any;
+      totalSales = Number(r.total_sales ?? 0);
+      held = Number(r.withdrawn ?? 0);
+      recent = Array.isArray(r.recent) ? r.recent : [];
+      for (const row of (Array.isArray(r.chart) ? r.chart : [])) {
+        const dayObj = last7Days.find(d => d.date === String(row.date).slice(0, 10));
+        if (dayObj) dayObj.amount += Number(row.amount ?? 0);
       }
+      setPayouts(Array.isArray(r.payouts) ? r.payouts : []);
+    } else {
+      // Only paid sales count, and only pending/approved payouts hold money.
+      const productIds = productList.map(p => p.id);
+      if (productIds.length > 0) {
+        const { data: items } = await supabase.from('order_items').select('id, order_id, product_id, product_name, unit_price, quantity, status, created_at').in('product_id', productIds).order('created_at', { ascending: false });
+        const rows = items ?? [];
+        const orderIds = Array.from(new Set(rows.map((i: any) => i.order_id).filter(Boolean))) as string[];
+        let paidOrderIds = new Set<string>();
+        if (orderIds.length > 0) {
+          const { data: orders } = await supabase.from('orders').select('id, status').in('id', orderIds);
+          paidOrderIds = new Set((orders ?? []).filter((o: any) => PAID_ORDER_STATUS.includes(o.status)).map((o: any) => o.id));
+        }
+        const paidRows = rows.filter((i: any) => i.order_id && paidOrderIds.has(i.order_id) && i.status !== 'refunded');
+        totalSales = paidRows.reduce((sum: number, i: any) => sum + Number(i.quantity) * Number(i.unit_price), 0);
+        recent = paidRows.slice(0, 10);
+        paidRows.forEach((i: any) => {
+          const dayObj = last7Days.find(d => d.date === String(i.created_at).slice(0, 10));
+          if (dayObj) dayObj.amount += Number(i.quantity) * Number(i.unit_price);
+        });
+      }
+
+      const { data: withdrawals } = await supabase.from('withdrawals').select('id, amount, account_type, account_number, status, created_at').eq('seller_id', user.id).order('created_at', { ascending: false });
+      const list = (withdrawals ?? []) as Payout[];
+      setPayouts(list);
+      held = list
+        .filter(w => HELD_PAYOUT_STATUS.includes(w.status ?? 'pending'))
+        .reduce((sum, w) => sum + Number(w.amount), 0);
     }
 
-    const { data: withdrawals } = await supabase.from('withdrawals').select('amount').eq('seller_id', user.id);
-    const totalWithdrawn = withdrawals?.reduce((sum, w) => sum + Number(w.amount), 0) || 0;
+    setRecentSales(recent);
+    setChartData(last7Days);
+    setHeldPayouts(held);
 
-    const platformFee = totalSales * 0.10;
-    const rawBalance = totalSales - platformFee;
-    setStats({ balance: Math.max(rawBalance - totalWithdrawn, 0), totalSales: totalSales, products: productList.filter(p => p.is_active).length });
+    const netEarned = totalSales * (1 - PLATFORM_FEE);
+    setStats({ balance: Math.max(netEarned - held, 0), totalSales: totalSales, products: productList.filter(p => p.is_active).length });
     setLoading(false);
   };
 
@@ -84,6 +134,12 @@ export default function SellerDashboard() {
     if (status === 'approved') return <span className="flex items-center gap-1 text-[10px] font-bold text-ok bg-ok/[var(--status-tint)] px-2 py-0.5 rounded-full"><CheckCircle2 size={10}/> Approved</span>;
     if (status === 'rejected') return <span className="flex items-center gap-1 text-[10px] font-bold text-danger bg-danger/[var(--status-tint)] px-2 py-0.5 rounded-full"><XCircle size={10}/> Rejected</span>;
     return <span className="flex items-center gap-1 text-[10px] font-bold text-warn bg-warn/[var(--status-tint)] px-2 py-0.5 rounded-full"><Clock size={10}/> Pending</span>;
+  };
+
+  const payoutBadge = (status: string | null) => {
+    if (status === 'approved') return <span className="text-[10px] font-bold text-ok bg-ok/[var(--status-tint)] px-2 py-0.5 rounded-full">Sent</span>;
+    if (status === 'rejected') return <span className="text-[10px] font-bold text-danger bg-danger/[var(--status-tint)] px-2 py-0.5 rounded-full">Rejected</span>;
+    return <span className="text-[10px] font-bold text-warn bg-warn/[var(--status-tint)] px-2 py-0.5 rounded-full">Pending</span>;
   };
 
   const handleCopyLink = (e: React.MouseEvent, id: string) => {
@@ -125,7 +181,7 @@ export default function SellerDashboard() {
     if (!accountNumber || accountNumber.length < 5) return push('Please enter a valid account number', 'error');
     
     setIsSubmitting(true);
-    const { error } = await supabase.from('withdrawals').insert({ seller_id: user?.id, amount: amt, account_type: accountType, account_number: accountNumber });
+    const { error } = await supabase.from('withdrawals').insert({ seller_id: user?.id, amount: amt, account_type: accountType, account_number: accountNumber, status: 'pending' });
     if (error) push(error.message, 'error');
     else {
       push('Withdrawal request submitted successfully!', 'success');
@@ -268,7 +324,7 @@ export default function SellerDashboard() {
       {modal === 'history' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/55 backdrop-blur-sm">
           <div className="bg-surface rounded-[20px] w-full max-w-sm p-6 shadow-2xl flex flex-col max-h-[80vh]">
-            <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">Sales History</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
+            <div className="flex justify-between items-center mb-4"><h3 className="text-[18px] font-extrabold text-fg">History</h3><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-1 space-y-3">
               {recentSales.length === 0 ? <p className="text-center text-muted text-[13px] py-10">No sales yet.</p> : recentSales.map((sale) => (
                 <div key={sale.id} className="flex items-center justify-between bg-surface2 p-3 rounded-xl border border-hairline/[0.07]">
@@ -276,6 +332,26 @@ export default function SellerDashboard() {
                   <div className="text-right"><p className="text-[13px] font-extrabold text-accent flex items-center gap-1"><ArrowDownRight size={12}/> +{birr(sale.unit_price * sale.quantity)}</p><p className="text-[10px] text-faint">Qty: {sale.quantity}</p></div>
                 </div>
               ))}
+            </div>
+
+            <div className="mt-4 border-t border-hairline/[0.07] pt-4">
+              <h4 className="text-[12px] font-bold text-fg uppercase tracking-wider mb-2">Payout requests</h4>
+              {heldPayouts > 0 && <p className="text-[11px] text-muted mb-2">{birr(heldPayouts)} is held in pending or sent payouts.</p>}
+              {payouts.length === 0 ? (
+                <p className="text-center text-muted text-[12px] py-4">No payout requests yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+                  {payouts.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between bg-surface2 p-3 rounded-xl border border-hairline/[0.07]">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-fg">{birr(p.amount)}</p>
+                        <p className="text-[10px] font-semibold text-faint mt-0.5 truncate">{p.account_type || 'Payout'} · {p.account_number || '—'} · {new Date(p.created_at).toLocaleDateString()}</p>
+                      </div>
+                      {payoutBadge(p.status)}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
