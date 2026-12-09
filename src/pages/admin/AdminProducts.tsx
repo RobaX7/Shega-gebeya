@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { birr } from '@/lib/utils';
-import { Plus, Pencil, Trash2, ChevronDown, FolderOpen, Gamepad2, Power, Package, AlertCircle } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, FolderOpen, Gamepad2, Power, Package, AlertCircle, Flame } from 'lucide-react';
 import type { Product, Category } from '@/lib/types';
 import { useToast } from '@/context/ToastContext';
 
@@ -30,6 +30,16 @@ export default function AdminProducts() {
   const toggleActive = async (p: Product) => {
     const { error } = await supabase.from('products').update({ is_active: !p.is_active }).eq('id', p.id);
     if (error) return push(error.message, 'error');
+    load();
+  };
+
+  // Hot deals = the rail on Home. One flag, one tap to add or remove.
+  const toggleFeatured = async (p: Product) => {
+    setBusyId(p.id);
+    const { error } = await supabase.from('products').update({ is_featured: !p.is_featured }).eq('id', p.id);
+    setBusyId(null);
+    if (error) return push(error.message, 'error');
+    push(!p.is_featured ? 'Added to Hot deals 🔥' : 'Removed from Hot deals', 'success');
     load();
   };
 
@@ -81,6 +91,7 @@ export default function AdminProducts() {
 
   const parentCategories = categories.filter(c => !c.parent_id);
   const uncategorized = items.filter(p => !p.category_id);
+  const featured = items.filter(p => p.is_featured);
 
   return (
     <div>
@@ -92,7 +103,38 @@ export default function AdminProducts() {
       </div>
 
       <div className="space-y-3">
-        
+
+        {/* HOT DEALS — the products shown in the Home rail */}
+        <div className="bg-white rounded-2xl shadow-sm border border-orange-200 overflow-hidden">
+          <button
+            onClick={() => setExpandedParent(expandedParent === 'hot' ? null : 'hot')}
+            className="w-full flex items-center justify-between p-4 bg-orange-50 active:bg-orange-100 transition"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center">
+                <Flame size={20} />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-bold text-orange-900">Hot deals 🔥</p>
+                <p className="text-[11px] text-orange-700">
+                  {featured.length} products on the Home rail · tap the flame on any product to add or remove
+                </p>
+              </div>
+            </div>
+            <ChevronDown size={18} className={`text-orange-600 transition-transform ${expandedParent === 'hot' ? 'rotate-180' : ''}`} />
+          </button>
+
+          {expandedParent === 'hot' && (
+            <div className="border-t border-orange-200 p-2 space-y-2 bg-white">
+              {featured.length === 0 ? (
+                <p className="px-2 py-4 text-xs text-ink-500">Nothing here yet. Open a category below and tap the flame.</p>
+              ) : featured.map((p) => (
+                <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* UNCATEGORIZED / API IMPORTS SECTION */}
         {uncategorized.length > 0 && (
           <div className="bg-amber-50/50 rounded-2xl shadow-sm border border-amber-200 overflow-hidden">
@@ -124,7 +166,7 @@ export default function AdminProducts() {
                   </button>
                 </div>
                 {uncategorized.map((p) => (
-                  <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} />
+                  <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
                 ))}
               </div>
             )}
@@ -161,7 +203,7 @@ export default function AdminProducts() {
               {isParentExpanded && (
                 <div className="border-t border-ink-900/[0.06] p-2 space-y-2 bg-ink-900/[0.01]">
                   {isFlatCategory && directProducts.map((p) => (
-                    <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} />
+                    <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
                   ))}
 
                   {!isFlatCategory && children.map((child) => {
@@ -198,7 +240,7 @@ export default function AdminProducts() {
                         {isChildExpanded && (
                           <div className="border-t border-ink-900/[0.04] divide-y divide-ink-900/[0.04]">
                             {childProducts.map((p) => (
-                              <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} />
+                              <ProductRow key={p.id} p={p} onToggle={toggleActive} onDelete={del} onFeature={toggleFeatured} />
                             ))}
                           </div>
                         )}
@@ -215,7 +257,7 @@ export default function AdminProducts() {
   );
 }
 
-function ProductRow({ p, onToggle, onDelete }: { p: Product, onToggle: (p: Product) => void, onDelete: (p: Product) => void }) {
+function ProductRow({ p, onToggle, onDelete, onFeature }: { p: Product, onToggle: (p: Product) => void, onDelete: (p: Product) => void, onFeature: (p: Product) => void }) {
   return (
     <div className="p-3 flex items-center gap-3">
       <div className="w-10 h-10 rounded-lg bg-ink-900/5 overflow-hidden shrink-0 flex items-center justify-center">
@@ -233,6 +275,9 @@ function ProductRow({ p, onToggle, onDelete }: { p: Product, onToggle: (p: Produ
           <span className={`inline-block text-[10px] px-1.5 py-0.5 rounded-full ${p.is_active ? 'bg-brand-100 text-brand-800' : 'bg-red-100 text-red-700'}`}>
             {p.is_active ? 'active' : 'disabled'}
           </span>
+          {p.is_featured && (
+            <span className="text-[10px] bg-orange-50 text-orange-700 px-1.5 py-0.5 rounded-full font-medium">hot</span>
+          )}
           {p.smm_provider && (
             <span className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full font-medium">
               SMM: {p.smm_provider}
@@ -242,6 +287,13 @@ function ProductRow({ p, onToggle, onDelete }: { p: Product, onToggle: (p: Produ
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        <button
+          onClick={() => onFeature(p)}
+          title={p.is_featured ? 'Remove from Hot deals' : 'Add to Hot deals'}
+          className={`p-2 rounded-lg ${p.is_featured ? 'bg-orange-100 text-orange-600' : 'bg-ink-900/5 text-ink-400'}`}
+        >
+          <Flame size={13} />
+        </button>
         <button onClick={() => onToggle(p)} className="p-2 rounded-lg bg-ink-900/5 text-xs">{p.is_active ? 'off' : 'on'}</button>
         <Link to={`/admin/products/${p.id}`} className="p-2 rounded-lg bg-ink-900/5"><Pencil size={13} /></Link>
         <button onClick={() => onDelete(p)} className="p-2 rounded-lg bg-red-50 text-red-600"><Trash2 size={13} /></button>

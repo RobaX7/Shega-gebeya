@@ -21,6 +21,7 @@ import Orders from '@/pages/Orders';
 import OrderDetails from '@/pages/OrderDetails';
 import SecureReader from '@/pages/SecureReader';
 import Favorites from '@/pages/Favorites';
+import HotDeals from '@/pages/HotDeals';
 import Notifications from '@/pages/Notifications';
 import About from '@/pages/About';
 import BecomeSeller from '@/pages/BecomeSeller';
@@ -112,7 +113,7 @@ function PostLogin() {
 const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/', '/product/'];
 
 /** Routes whose header is rendered once by App and stays mounted across tabs. */
-const HEADER_ROUTES = new Set(['/', '/categories', '/profile', '/deals', '/orders', '/my-products', '/favorites']);
+const HEADER_ROUTES = new Set(['/', '/categories', '/profile', '/deals', '/orders', '/my-products', '/favorites', '/hot-deals']);
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -167,6 +168,7 @@ export default function App() {
             <Route path="/orders/:id" element={<Gate user={!!user}><OrderDetails /></Gate>} />
             <Route path="/read/:id" element={<Gate user={!!user}><SecureReader /></Gate>} />
             <Route path="/favorites" element={<Gate user={!!user}><Favorites /></Gate>} />
+            <Route path="/hot-deals" element={<HotDeals />} />
             <Route path="/notifications" element={<Gate user={!!user}><Notifications /></Gate>} />
             <Route path="/profile" element={<Gate user={!!user}><Profile /></Gate>} />
             <Route path="/profile/edit" element={<Gate user={!!user}><EditProfile /></Gate>} />

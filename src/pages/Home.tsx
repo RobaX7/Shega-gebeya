@@ -123,7 +123,8 @@ export default function Home() {
   useEffect(() => { load(); }, [load]);
 
   const allProducts = [...officialGroups, ...sellerGroups].flatMap((g) => g.products);
-  const newest = allProducts.slice(0, 10);
+  // Hot deals: the admin picks these in Admin → Products. No list, no rail.
+  const hotDeals = allProducts.filter((p) => p.is_featured).slice(0, 12);
   const deal = allProducts
     .map((p) => ({ p, off: discountPct(Number(p.price), p.compare_at_price ? Number(p.compare_at_price) : null) }))
     .filter((x) => x.off >= 15)
@@ -209,6 +210,12 @@ export default function Home() {
                 >
                   All
                 </Link>
+                <Link
+                  to="/hot-deals"
+                  className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
+                >
+                  Hot deals 🔥
+                </Link>
                 {stripCats.map((c) => (
                   <Link
                     key={c.key}
@@ -228,22 +235,22 @@ export default function Home() {
           {/* Browse categories icon row */}
           <CategoryStrip cats={stripCats} />
 
-          {/* First product rail — high up, so products are on screen early. */}
-          {!loading && newest.length > 0 && (
+          {/* Hot deals rail — the products an admin marked as hot. */}
+          {!loading && hotDeals.length > 0 && (
             <section className="anchor-header mt-6">
               <SectionHead
-                title="New arrivals"
+                title="Hot deals 🔥"
                 action={
                   <Link
-                    to="/categories"
+                    to="/hot-deals"
                     className="press inline-flex h-8 items-center gap-1 text-[12.5px] font-semibold text-accent"
                   >
-                    Browse <ArrowUpRight size={13} />
+                    See all <ArrowUpRight size={13} />
                   </Link>
                 }
               />
               <HScroll>
-                {newest.map((p) => (
+                {hotDeals.map((p) => (
                   <div key={p.id} className="rail-item snap-start">
                     <ProductCard product={p} eager />
                   </div>
