@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Upload, Image as ImageIcon, Loader2, ShieldAlert, Store, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Upload, Image as ImageIcon, Loader2, ShieldAlert, Store, AlertCircle, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -16,6 +16,9 @@ export default function UploadProduct() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
+  // 0-100 for the upload overlay. It creeps forward while a request runs, then
+  // jumps to each step ceiling, so the bar never sits still or finishes early.
+  const [progress, setProgress] = useState(0);
   const [checkingLimits, setCheckingLimits] = useState(true);
   const [limitReached, setLimitReached] = useState(false);
   const [maxLimit, setMaxLimit] = useState(3);
@@ -32,6 +35,19 @@ export default function UploadProduct() {
   // thumbnail for cards. `coverName` is only for the file-picker label.
   const [cover, setCover] = useState<{ full: Blob; thumb: Blob; name: string } | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (!loading) return;
+    const id = setInterval(() => {
+      setProgress(p => {
+        // Ceiling per step: file 0-58, cover 58-86, save 86-96.
+        const cap = p < 58 ? 58 : p < 86 ? 86 : 96;
+        if (p >= cap) return p;
+        return Math.min(cap, p + 0.5 + Math.random() * 1.6);
+      });
+    }, 160);
+    return () => clearInterval(id);
+  }, [loading]);
 
   useEffect(() => {
     (async () => {
@@ -97,6 +113,7 @@ export default function UploadProduct() {
     }
 
     setLoading(true);
+    setProgress(2);
 
     try {
       // Step 1: Upload File
@@ -132,18 +149,28 @@ export default function UploadProduct() {
 
       if (dbError) throw dbError;
 
+      setUploadStatus('All done!');
+      setProgress(100);
+      await new Promise(r => setTimeout(r, 650));
       push('Product submitted for admin approval!', 'success');
       nav('/seller/dashboard');
 
     } catch (err: any) {
       push(err.message || 'Upload failed', 'error');
       setUploadStatus('');
+      setProgress(0);
     } finally {
       setLoading(false);
     }
   };
 
   if (checkingLimits) return <div className="min-h-screen flex items-center justify-center bg-canvas text-fg"><Loader2 className="animate-spin text-accent" size={32} /></div>;
+
+  const steps = [
+    { label: 'Product file', at: 58 },
+    { label: 'Cover image', at: 86 },
+    { label: 'Save details', at: 100 },
+  ];
 
   return (
     <div className="min-h-screen bg-canvas text-fg nav-space">
@@ -281,6 +308,56 @@ export default function UploadProduct() {
           </form>
         )}
       </div>
+
+      {/* Upload animation: a progress ring, the live step, and the file name. */}
+      {loading && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-canvas/80 px-6 fade-in">
+          <div
+            className="w-full max-w-[320px] rounded-[28px] border border-hairline/10 bg-surface p-7 text-center shadow-float pop-in"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="relative mx-auto mb-6 h-28 w-28">
+              <div className="upload-glow absolute -inset-3 rounded-full bg-accent/25 blur-xl" />
+              <div
+                className="absolute inset-0 rounded-full transition-[background] duration-300 ease-linear"
+                style={{
+                  background: `conic-gradient(rgb(var(--brand)) ${progress * 3.6}deg, rgb(var(--surface-3)) ${progress * 3.6}deg)`,
+                }}
+              />
+              <div className="absolute inset-[9px] rounded-full bg-surface" />
+              <div className="upload-orbit absolute inset-0 rounded-full">
+                <span className="absolute left-1/2 top-0 -ml-[4px] h-2 w-2 rounded-full bg-accent shadow-[0_0_10px_3px_rgb(var(--brand)/0.55)]" />
+              </div>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="tnum text-[26px] font-extrabold tracking-tight text-fg">{Math.round(progress)}<span className="text-[15px] font-bold text-faint">%</span></span>
+              </div>
+            </div>
+
+            <p className="text-[15px] font-bold text-fg">{uploadStatus || 'Starting upload…'}</p>
+            <p className="mt-1 truncate text-[12px] text-muted">{file?.name}</p>
+
+            <div className="mt-5 space-y-2 text-left">
+              {steps.map((s, i) => {
+                const done = progress >= s.at;
+                const active = !done && (i === 0 || progress >= steps[i - 1].at);
+                return (
+                  <div key={s.label} className="flex items-center gap-2.5">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                        done ? 'bg-solid text-onbrand' : active ? 'bg-accent/15 text-accent' : 'bg-surface2 text-faint'
+                      }`}
+                    >
+                      {done ? <Check size={12} strokeWidth={3} /> : active ? <Loader2 size={11} className="animate-spin" /> : <span className="h-1 w-1 rounded-full bg-current" />}
+                    </span>
+                    <span className={`text-[12px] font-semibold ${done ? 'text-fg' : active ? 'text-fg' : 'text-faint'}`}>{s.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
