@@ -56,7 +56,7 @@ export function useScrolled(offset = 12) {
 export function PageTitle({
   title, muted, right, className
 }: {
-  title: string;
+  title: ReactNode;
   muted?: string;
   /** Kept for compatibility with existing callers; never rendered. */
   eyebrow?: string;

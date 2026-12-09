@@ -15,6 +15,7 @@ import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
 import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { SectionHead } from '@/components/ui/Screen';
+import { HotDealsTitle, HotFlame } from '@/components/ui/HotFlame';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Price } from '@/components/ui/Price';
@@ -226,7 +227,7 @@ export default function Home() {
                   to="/hot-deals"
                   className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
                 >
-                  Hot deals 💥
+                  <HotFlame size={14} /> Hot deals
                 </Link>
                 {stripCats.map((c) => (
                   <Link
@@ -250,17 +251,17 @@ export default function Home() {
           {/* Hot deals rail — the products an admin marked as hot. */}
           {!loading && hotDeals.length > 0 && (
             <section className="anchor-header mt-6">
-              <SectionHead
-                title="Hot deals 💥"
-                action={
-                  <Link
-                    to="/hot-deals"
-                    className="press inline-flex h-8 items-center gap-1 text-[12.5px] font-semibold text-accent"
-                  >
-                    See all <ArrowUpRight size={13} />
-                  </Link>
-                }
-              />
+              <div className="mb-3 flex items-end justify-between gap-3 px-5">
+                <h2 className="min-w-0 truncate text-[26px] font-extrabold leading-none">
+                  <HotDealsTitle />
+                </h2>
+                <Link
+                  to="/hot-deals"
+                  className="press inline-flex h-8 shrink-0 items-center gap-1 text-[12.5px] font-semibold text-accent"
+                >
+                  See all <ArrowUpRight size={13} />
+                </Link>
+              </div>
               <HScroll>
                 {hotDeals.map((p) => (
                   <div key={p.id} className="rail-item snap-start">

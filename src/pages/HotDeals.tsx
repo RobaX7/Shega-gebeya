@@ -7,6 +7,7 @@ import type { Product } from '@/lib/types';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonCard } from '@/components/ui/Skeleton';
+import { HotDealsTitle } from '@/components/ui/HotFlame';
 
 /** Every product an admin marked as a hot deal, in one place. */
 export default function HotDeals() {
@@ -34,7 +35,7 @@ export default function HotDeals() {
     <Screen>
       <PageTitle
         eyebrow="Picked for you"
-        title="Hot deals 💥"
+        title={<HotDealsTitle size="lg" />}
         muted={`${items.length || 0} products`}
         className="lg:pt-6"
       />

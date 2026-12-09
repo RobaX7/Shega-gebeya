@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { birr } from '@/lib/utils';
 import { Plus, Pencil, Trash2, ChevronDown, FolderOpen, Gamepad2, Power, Package, AlertCircle, Flame, Star } from 'lucide-react';
+import { HotFlame } from '@/components/ui/HotFlame';
 import type { Product, Category } from '@/lib/types';
 import { useToast } from '@/context/ToastContext';
 
@@ -39,7 +40,7 @@ export default function AdminProducts() {
     const { error } = await supabase.from('products').update({ is_featured: !p.is_featured }).eq('id', p.id);
     setBusyId(null);
     if (error) return push(error.message, 'error');
-    push(!p.is_featured ? 'Added to Hot deals 🔥' : 'Removed from Hot deals', 'success');
+    push(!p.is_featured ? 'Added to Hot deals' : 'Removed from Hot deals', 'success');
     load();
   };
 
@@ -155,7 +156,9 @@ export default function AdminProducts() {
                 <Flame size={20} />
               </div>
               <div className="text-left">
-                <p className="text-sm font-bold text-orange-900">Hot deals 💥</p>
+                <p className="flex items-center gap-1 text-sm font-bold text-orange-900">
+                  <HotFlame size={14} /> Hot deals
+                </p>
                 <p className="text-[11px] text-orange-700">
                   {featured.length} products on the Home rail · tap the flame on any product to add or remove
                 </p>

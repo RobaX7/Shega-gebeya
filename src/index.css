@@ -404,6 +404,22 @@ html.lenis, html.lenis body { height: auto; }
 }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
+/* ---------- Hot deals flame ---------- */
+/* Small flicker and a warm glow so the flame reads as "hot" next to the text. */
+.hot-flame {
+  filter: drop-shadow(0 1px 5px rgb(255 122 0 / 0.45));
+  transform-origin: 50% 90%;
+  animation: hot-flicker 2.6s ease-in-out infinite;
+}
+@keyframes hot-flicker {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(-3deg) scale(1.06); }
+  70% { transform: rotate(2deg) scale(1.02); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hot-flame { animation: none !important; }
+}
+
 /* ---------- Upload progress ---------- */
 /* The ring fills with a conic gradient; a dot orbits the rim so the overlay
    still moves while a large file is in flight. */
