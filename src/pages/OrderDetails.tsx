@@ -5,7 +5,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, AtSign, Phone, Send, KeyRound, Loader2, Mail, Download, RotateCcw, Package, Wallet, ShieldCheck, Receipt, LifeBuoy, CalendarDays } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { birr, orderCode } from '@/lib/utils';
-import { normalizeFileKey } from '@/lib/media';
+import { fileKeyFrom } from '@/lib/media';
+import { downloadProductFile } from '@/lib/download';
 import { openSupportChat } from '@/lib/support';
 import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
@@ -102,25 +103,16 @@ export default function OrderDetails() {
     })();
   }, [id]);
 
-  const handleDownload = async (productId: string, fileKey: string, disableSharing: boolean) => {
-    const key = normalizeFileKey(fileKey);
-    if (!key) return push('Failed to get file.', 'error');
-    const isPdf = key.toLowerCase().endsWith('.pdf');
+  const handleDownload = async (productId: string, fileUrl: string, disableSharing: boolean, productName: string) => {
+    const isPdf = (fileKeyFrom(fileUrl) ?? '').toLowerCase().endsWith('.pdf');
     if (disableSharing && isPdf) {
       nav(`/read/${productId}`);
       return;
     }
     setDownloading(productId);
     try {
-      // An old row already holds a direct file URL. Use it as it is.
-      if (/^https?:\/\//i.test(key)) {
-        window.location.href = key;
-        return;
-      }
-      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
-      if (error) throw error;
-      if (data?.downloadUrl) window.location.href = data.downloadUrl;
-    } catch (err) {
+      await downloadProductFile(fileUrl, productName);
+    } catch {
       push('Failed to get file.', 'error');
     } finally {
       setDownloading(null);
@@ -253,7 +245,7 @@ export default function OrderDetails() {
 
                       {isPaid && hasFile && (
                         <button
-                          onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing)}
+                          onClick={() => handleDownload(it.product_id, product.file_url, product.disable_sharing, it.product_name)}
                           disabled={downloading === it.product_id}
                           className="press w-full h-11 rounded-xl bg-solid text-onbrand text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-60"
                         >

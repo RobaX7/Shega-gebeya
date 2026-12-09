@@ -5,7 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr, cn } from '@/lib/utils';
-import { normalizeFileKey, isHttpUrl } from '@/lib/media';
+import { fileKeyFrom, normalizeFileKey, isHttpUrl } from '@/lib/media';
+import { downloadProductFile } from '@/lib/download';
 import { openSupportChat } from '@/lib/support';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { REVIEWS_ENABLED } from '@/lib/features';
@@ -82,24 +83,16 @@ export default function MyProducts() {
     return () => { supabase.removeChannel(channel); };
   }, [user, load]);
 
-  const handleDownload = async (productId: string, fileKey: string, disableSharing: boolean) => {
-    const key = normalizeFileKey(fileKey);
-    if (!key) return push('Failed to get file.', 'error');
-    const isPdf = key.toLowerCase().endsWith('.pdf');
+  const handleDownload = async (productId: string, fileUrl: string, disableSharing: boolean, productName: string) => {
+    const isPdf = (fileKeyFrom(fileUrl) ?? '').toLowerCase().endsWith('.pdf');
     if (disableSharing && isPdf) {
       nav(`/read/${productId}`);
       return;
     }
     setDownloading(productId);
     try {
-      if (isHttpUrl(key)) {
-        window.location.href = key;
-        return;
-      }
-      const { data, error } = await supabase.functions.invoke('r2-download', { body: { fileKey: key } });
-      if (error) throw error;
-      if (data?.downloadUrl) window.location.href = data.downloadUrl;
-    } catch (err) {
+      await downloadProductFile(fileUrl, productName);
+    } catch {
       push('Failed to get file.', 'error');
     } finally {
       setDownloading(null);
@@ -207,7 +200,7 @@ export default function MyProducts() {
                         : { label: 'Awaiting delivery', cls: 'text-muted' };
 
                 const primary = hasFile
-                  ? { label: 'Get file', onClick: () => handleDownload(r.product_id, product.file_url, product.disable_sharing), busy: downloading === r.product_id }
+                  ? { label: 'Get file', onClick: () => handleDownload(r.product_id, product.file_url, product.disable_sharing, r.product_name), busy: downloading === r.product_id }
                   : (hasNexusKeys || tvrReady)
                     ? { label: 'See details', onClick: () => handleSeeDetails(r), busy: false }
                     : null;

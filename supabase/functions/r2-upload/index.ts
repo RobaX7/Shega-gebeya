@@ -112,7 +112,9 @@ Deno.serve(async (req) => {
         return json({ error: `storage ${put.status}${detail ? `: ${detail.slice(0, 200)}` : ''}` }, 502);
       }
 
-      const publicUrl = publicUrlFor(fileKey);
+      // Only images get a public address. A paid product file must never get
+      // one: the bucket's public domain serves every key to anyone who knows it.
+      const publicUrl = kind === 'image' ? publicUrlFor(fileKey) : null;
 
       // Prefer the permanent public URL. A signed storage-endpoint GET is only
       // for projects that have not configured R2_PUBLIC_BASE_URL yet; it must

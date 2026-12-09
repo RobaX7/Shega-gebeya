@@ -43,6 +43,22 @@ export function normalizeFileKey(value?: string | null): string | null {
   return raw;
 }
 
+/**
+ * A bare R2 key, whatever the stored shape: a key, an old JSON blob or a URL.
+ * Use this before calling `r2-download`, which only accepts a key.
+ */
+export function fileKeyFrom(value?: string | null): string | null {
+  const ref = normalizeFileKey(value);
+  if (!ref) return null;
+  if (!isHttpUrl(ref)) return ref;
+  try {
+    const path = decodeURIComponent(new URL(ref).pathname).replace(/^\/+/, '');
+    return path || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveMediaUrl(input?: string | null): Promise<string | null> {
   const key = normalizeFileKey(input);
   if (!key) return null;

@@ -39,7 +39,8 @@ Deno.serve(async (req) => {
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
-    // Public catalogue imagery: any visitor may see product thumbnails.
+    // Public catalogue imagery: any visitor may see product covers. These are
+    // the only keys that may get a permanent public address.
     const { data: publicThumb } = await admin
       .from('products')
       .select('id')
@@ -47,7 +48,18 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    let allowed = !!publicThumb;
+    let isPublicImage = !!publicThumb;
+    if (!isPublicImage) {
+      const { data: publicImage } = await admin
+        .from('products')
+        .select('id')
+        .eq('image_url', key)
+        .limit(1)
+        .maybeSingle();
+      isPublicImage = !!publicImage;
+    }
+
+    let allowed = isPublicImage;
 
     // Identify the caller (optional for public assets).
     let uid: string | null = null;
@@ -117,10 +129,6 @@ Deno.serve(async (req) => {
     const publicBase = (Deno.env.get('R2_PUBLIC_BASE_URL') ?? Deno.env.get('R2_PUBLIC_URL') ?? '')
       .trim()
       .replace(/\/+$/, '');
-    if (publicBase) {
-      const publicUrl = `${publicBase}/${key.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
-      return json({ downloadUrl: publicUrl }, 200);
-    }
 
     const r2 = new AwsClient({
       accessKeyId,
@@ -129,18 +137,42 @@ Deno.serve(async (req) => {
       region: "auto",
     });
 
-    // R2 Endpoint for DOWNLOADING (GET request)
     const endpoint = `https://${accountId}.r2.cloudflarestorage.com/${bucketName}/${key}`;
-    const url = new URL(endpoint);
 
-    // Link expires in 15 minutes
-    url.searchParams.set('X-Amz-Expires', '900');
+    /** A short-lived signed address. It is the only way to a paid file. */
+    const signGet = async (seconds: number) => {
+      const url = new URL(endpoint);
+      url.searchParams.set('X-Amz-Expires', String(seconds));
+      const signed = await r2.sign(new Request(url, { method: 'GET' }), {
+        aws: { signQuery: true },
+      });
+      return signed.url;
+    };
 
-    const signed = await r2.sign(new Request(url, { method: 'GET' }), {
-      aws: { signQuery: true },
-    });
+    // A download request gets the bytes themselves with a save-me filename, so
+    // the browser saves the file and no storage address ever reaches the page.
+    if (body?.download === true) {
+      const file = await fetch(await signGet(300));
+      if (!file.ok) return json({ error: `storage ${file.status}` }, 502);
+      const fileName = (key.split('/').pop() || 'file').replace(/["\\]/g, '');
+      return new Response(file.body, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': file.headers.get('Content-Type') ?? 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
 
-    return json({ downloadUrl: signed.url }, 200);
+    // Covers keep the permanent public address, so cards can cache them.
+    if (isPublicImage && publicBase) {
+      const publicUrl = `${publicBase}/${key.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
+      return json({ downloadUrl: publicUrl }, 200);
+    }
+
+    return json({ downloadUrl: await signGet(600) }, 200);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'internal' }, 400);
   }
