@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 import { offerView } from '@/lib/offerActions';
+import { publicProducts } from '@/lib/productVisibility';
 
 export interface DealRow {
   id: string;
@@ -157,7 +158,7 @@ export default function DealPanel({
       .eq('is_active', true)
       .limit(40)
       .then(({ data }) =>
-        setProducts((data as Array<{ id: string; name: string; seller_id: string }>) ?? [])
+        setProducts(publicProducts(data as Array<{ id: string; name: string; seller_id: string; approval_status?: string | null }>))
       );
     const channel = supabase
       .channel(`deals-${conversationId}`)

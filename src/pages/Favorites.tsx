@@ -8,6 +8,7 @@ import type { Product } from '@/lib/types';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonCard } from '@/components/ui/Skeleton';
+import { publicProducts } from '@/lib/productVisibility';
 
 export default function Favorites() {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function Favorites() {
       .from('favorites')
       .select('product:products(*)')
       .eq('user_id', user.id);
-    setItems(((data ?? []) as any).map((r: any) => r.product).filter(Boolean));
+    setItems(publicProducts(((data ?? []) as any).map((r: any) => r.product).filter(Boolean)));
     setLoading(false);
   };
 

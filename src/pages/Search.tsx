@@ -14,6 +14,7 @@ import OfflineBanner from '@/components/OfflineBanner';
 import { Screen } from '@/components/ui/Screen';
 import { cn, discountPct } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
+import { publicProducts } from '@/lib/productVisibility';
 
 type SortKey = 'new' | 'price-asc' | 'price-desc' | 'discount';
 type View = 'grid' | 'list';
@@ -97,7 +98,7 @@ export default function Search() {
         } else {
           setSubCats([]);
           const { data: prods } = await supabase.from('products').select('*').eq('category_id', catId).eq('is_active', true).order('created_at', { ascending: false });
-          setCatResults(await enrichThumbnails(prods || []));
+          setCatResults(await enrichThumbnails(publicProducts(prods)));
         }
 
         const ids = new Set<string>([catId]);
@@ -130,7 +131,7 @@ export default function Search() {
       const { data, error: err } = await query.limit(60);
       if (err) setError(true);
 
-      setFound(await enrichThumbnails(data || []));
+      setFound(await enrichThumbnails(publicProducts(data)));
       setSearchBusy(false);
     }, 280);
     return () => clearTimeout(t);

@@ -20,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { Price } from '@/components/ui/Price';
 import { discountPct } from '@/lib/utils';
 import type { Product } from '@/lib/types';
+import { publicProducts } from '@/lib/productVisibility';
 
 interface CategoryInfo {
   id: string;
@@ -86,7 +87,7 @@ export default function Home() {
     // References (https URL or R2 key) are resolved once, inside the shared
     // ProductImage. Resolving them here, one product at a time, was what made
     // a cold Home paint grey boxes for seconds.
-    const enrichedProds: Product[] = (prods as Product[]) ?? [];
+    const enrichedProds: Product[] = publicProducts(prods as Product[]);
 
     const offBuckets = new Map<string, Group>();
     const sellBuckets = new Map<string, Group>();
