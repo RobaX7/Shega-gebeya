@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Copy, Check, ShieldCheck, Clock,
-  CheckCircle2, Loader2, AlertCircle,
+  CheckCircle2, Loader2, AlertCircle, AlertTriangle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -153,6 +153,34 @@ export default function PayOrder() {
     setReference('');
   };
 
+  // An automatic check that fails must reach the admin panel, even when the
+  // buyer closes the page right after. A failure is never a reason to block the
+  // buyer from trying again, so errors here stay silent.
+  const logFailure = async (reason: string, gateway: GatewayOrder) => {
+    if (!order || !user) return;
+    try {
+      await supabase.from('payment_failures').upsert({
+        order_id: order.id,
+        user_id: user.id,
+        method: gateway.method,
+        reference: reference.trim(),
+        reason,
+        amount: Number(gateway.pay_exact_amount),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'order_id,reference' });
+    } catch { /* the buyer's page must not break on a log write */ }
+  };
+
+  const closeOpenFailures = async (orderId: string) => {
+    try {
+      await supabase
+        .from('payment_failures')
+        .update({ status: 'closed', resolved_at: new Date().toISOString() })
+        .eq('order_id', orderId)
+        .eq('status', 'open');
+    } catch { /* ignore */ }
+  };
+
   const verifyPayment = async () => {
     if (!order || !gatewayOrder) return;
     if (reference.trim().length < 6) {
@@ -174,9 +202,11 @@ export default function PayOrder() {
       const reason = prettyReason(res?.reason) || 'Verification failed';
       setLastError(reason);
       setPendingVerification(/not find this transaction|reference_not_found|not found yet|pending/i.test(reason));
+      void logFailure(reason, gatewayOrder);
       return;
     }
     push('Payment verified', 'success');
+    void closeOpenFailures(order.id);
     await reload();
   };
 
@@ -285,6 +315,15 @@ export default function PayOrder() {
           </p>
           <p className="mt-2 text-[12px] text-muted">
             Order {orderCode(order.id)} · {totalItems} item{totalItems === 1 ? '' : 's'}
+          </p>
+        </section>
+
+        <section className="mt-3 flex items-start gap-2 rounded-[16px] bg-warn/[var(--status-tint)] p-3 text-warn ring-1 ring-warn/[var(--status-ring)]">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+          <p className="text-[12px] leading-relaxed">
+            Send from the same service. Telebirr to our Telebirr account, or CBE to our CBE account.
+            A transfer from another bank or wallet cannot be checked automatically. It goes to our
+            team and we verify it by hand, so it takes longer.
           </p>
         </section>
 

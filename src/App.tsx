@@ -42,6 +42,7 @@ import AdminSmmImport from '@/pages/admin/AdminSmmImport';
 import AdminToolverioImport from '@/pages/admin/AdminToolverioImport';
 import AdminProducts from '@/pages/admin/AdminProducts';
 import AdminDiscounts from '@/pages/admin/AdminDiscounts';
+import AdminPaymentIssues from '@/pages/admin/AdminPaymentIssues';
 import AdminProductEdit from '@/pages/admin/AdminProductEdit';
 import AdminCategories from '@/pages/admin/AdminCategories';
 import AdminOrders from '@/pages/admin/AdminOrders';
@@ -184,6 +185,7 @@ export default function App() {
               <Route path="orders" element={<AdminOrders />} />
               <Route path="users" element={<AdminUsers />} />
               <Route path="payments" element={<AdminPaymentMethods />} />
+              <Route path="payment-checks" element={<AdminPaymentIssues />} />
               <Route path="wallet" element={<AdminWallet />} />
               <Route path="disputes" element={<AdminDisputes />} />
             </Route>
