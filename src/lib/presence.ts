@@ -9,21 +9,21 @@ import { supabase } from '@/lib/supabase';
  *
  * 1. Realtime Presence — who is actually connected right now. While the app is
  *    foreground and the user is signed in, we track a key on one shared channel
- *    and send a heartbeat every 30 seconds.
+ *    and send a heartbeat every 60 seconds.
  * 2. `user_presence.last_seen_at` — the server-stamped fallback, written by the
  *    same heartbeat, so a person who closed the app still reads as "last seen
  *    5 minutes ago" instead of vanishing.
  *
  * A user counts as online only if their presence is active OR their last-seen
- * stamp is under 70 seconds old. Nothing here shows "online" by default.
+ * stamp is under 130 seconds old. Nothing here shows "online" by default.
  *
  * The sharing toggle is enforced in the database (see the presence migration):
  * when someone hides their status their row is unreadable, so this file simply
  * receives no timestamp and shows "last seen recently".
  */
 const CHANNEL = 'sg-presence';
-const HEARTBEAT_MS = 30_000;
-const ONLINE_WINDOW_MS = 70_000;
+const HEARTBEAT_MS = 60_000;
+const ONLINE_WINDOW_MS = 130_000;
 
 const SUPABASE_URL = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_KEY = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY as string | undefined;
