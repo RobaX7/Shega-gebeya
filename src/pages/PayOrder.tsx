@@ -318,6 +318,17 @@ export default function PayOrder() {
           </p>
         </section>
 
+        {step === 'pay' && gatewayOrder && (
+          <section className="mt-3 flex items-start gap-2 rounded-[16px] bg-warn/[var(--status-tint)] p-3 text-warn ring-1 ring-warn/[var(--status-ring)]">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+            <p className="text-[12px] leading-relaxed">
+              Send the money from your {METHOD_LABEL[gatewayOrder.method]} account only. A transfer
+              from another bank or wallet cannot be checked automatically. It goes to our team and we
+              check it by hand, so it takes longer.
+            </p>
+          </section>
+        )}
+
         {step === 'pick' && (
           <>
             <section className="mt-5">
@@ -460,15 +471,6 @@ export default function PayOrder() {
                   <p className="text-[12px] leading-relaxed">{lastError}</p>
                 </div>
               )}
-            </section>
-
-            <section className="mt-3 flex items-start gap-2 rounded-[16px] bg-warn/[var(--status-tint)] p-3 text-warn ring-1 ring-warn/[var(--status-ring)]">
-              <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-              <p className="text-[12px] leading-relaxed">
-                Send the money from your {METHOD_LABEL[gatewayOrder.method]} account only. A transfer
-                from another bank or wallet cannot be checked automatically. It goes to our team and
-                we check it by hand, so it takes longer.
-              </p>
             </section>
 
             <p className="mt-4 flex items-start gap-2 px-1 text-[11.5px] leading-relaxed text-muted">
