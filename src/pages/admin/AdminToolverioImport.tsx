@@ -114,12 +114,11 @@ export default function AdminToolverioImport() {
 
     picked.forEach((s) => {
       const etbPrice = s.unit_price * rate * (1 + markup / 100);
-      const compareAt = etbPrice * 1.2;
       const payload = {
         name: `${s.emoji || ''} ${s.name}`.trim(),
         description: s.description || s.category,
         price: Number(etbPrice.toFixed(2)),
-        compare_at_price: Number(compareAt.toFixed(2)),
+        // compare_at_price is left alone: a discount comes from the admin panel only.
         stock: s.stock ?? (s.in_stock ? 9999 : 0),
         is_active: s.in_stock, // Auto-enable if in stock
         toolverio_cost: s.unit_price,
