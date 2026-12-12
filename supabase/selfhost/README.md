@@ -1,6 +1,7 @@
 # Self-host Supabase on the VPS
 
-Server: Ubuntu 24.04, 3 cores, 8.7 GB RAM, 38 GB disk.
+Server: Ubuntu 24.04, 4 cores, 4 GB RAM, 60 GB disk. This is the server you own.
+Do not use the free 12 GB server for real orders: the host can stop it at any time.
 
 ## What you do (3 steps)
 
@@ -24,6 +25,6 @@ bash setup-vps.sh supabase.shegagebeya.com https://shegagebeya.com
 ## Notes
 
 - Disk is 38 GB. Images stay on R2, so the database has plenty of room.
-- RAM is 8.7 GB. The full stack idles around 1.5 GB, which leaves room for the Postgres cache.
+- RAM is 4 GB, plus 2 GB swap from the script. The full stack idles around 1.5 GB. That is enough for a database of a few hundred MB.
 - The server is in Los Angeles. Users in Ethiopia will see about 250 ms per request. A closer region is better if your host allows it.
 - Backups are not automatic. After the stack runs, add a nightly `pg_dump`.
