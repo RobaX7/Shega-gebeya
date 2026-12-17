@@ -101,7 +101,7 @@ export default function Wallet() {
     <div className="min-h-screen bg-canvas text-fg">
       <Header desktopOnly />
       <header className="sticky lg:static top-0 bg-canvas/85 backdrop-blur-xl z-20 safe-top border-b border-hairline/[0.07]">
-        <div className="px-5 py-3 flex items-center gap-3 lg:max-w-5xl lg:mx-auto">
+        <div className="px-5 py-3 flex items-center gap-3 lg:max-w-none lg:mx-0 lg:px-0">
           <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface shadow-sm flex items-center justify-center active:scale-95 transition">
             <ArrowLeft size={16} className="text-fg" />
           </button>
@@ -109,7 +109,7 @@ export default function Wallet() {
         </div>
       </header>
 
-      <div className="nav-space px-5 pt-4 lg:max-w-5xl lg:mx-auto min-[1000px]:grid min-[1000px]:grid-cols-[400px_1fr] lg:gap-6 lg:items-start">
+      <div className="nav-space px-5 pt-4 lg:max-w-none lg:mx-0 lg:px-0 lg:pt-8 min-[1000px]:grid min-[1000px]:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[420px_minmax(0,1fr)] lg:gap-8 lg:items-start">
         <div className="lg:sticky lg:top-28">
           {/* Main Balance Card */}
           <div className="rounded-[32px] p-6 bg-solid text-onbrand shadow-apple-lg relative overflow-hidden">

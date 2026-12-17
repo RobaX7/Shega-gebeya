@@ -226,7 +226,7 @@ export default function Home() {
       <OfflineBanner />
 
       {/* ================= DESKTOP VIEW ================= */}
-      <div className="hidden lg:block pt-3 pb-24">
+      <div className="hidden lg:block pt-4 pb-28">
         <DesktopHero />
         <Marquee />
         <HomeHighlightsDesktop />

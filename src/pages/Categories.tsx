@@ -40,11 +40,11 @@ export default function Categories() {
   return (
     <Screen navSpace>
       <div className="page-glow" aria-hidden />
-      <PageTitle title="Browse" className="relative pt-4 lg:pt-6" />
+      <PageTitle title="Browse" className="relative pt-4 lg:px-0 lg:pt-6" />
 
-      <div className="relative px-5 pt-5">
+      <div className="relative px-5 pt-5 lg:px-0 lg:pt-6">
         {loading ? (
-          <div className="grid grid-cols-4 gap-x-3 gap-y-6 sm:grid-cols-5 lg:grid-cols-6">
+          <div className="grid grid-cols-4 gap-x-3 gap-y-6 sm:grid-cols-5 lg:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] lg:gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="flex flex-col items-center gap-2">
                 <Skeleton className="h-16 w-16 rounded-full" />
@@ -71,15 +71,19 @@ export default function Categories() {
             body="The shop is being set up. Check back soon."
           />
         ) : (
-          <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-5 lg:grid-cols-6">
+          <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-5 lg:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] lg:gap-4">
             {cats.map((c) => {
               const Icon = icons[c.id] ?? LayoutGrid;
               return (
-                <Link key={c.id} to={`/search?cat=${c.id}`} className="press flex flex-col items-center gap-2 text-center">
-                  <span className="grid h-16 w-16 place-items-center rounded-full bg-accent/10 text-accent">
+                <Link
+                  key={c.id}
+                  to={`/search?cat=${c.id}`}
+                  className="press flex flex-col items-center gap-2 text-center lg:gap-3 lg:rounded-[20px] lg:border lg:border-hairline/[0.06] lg:bg-surface lg:px-3 lg:py-5"
+                >
+                  <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
                     <Icon size={24} strokeWidth={1.8} />
                   </span>
-                  <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg">{c.name}</span>
+                  <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg lg:text-[13px]">{c.name}</span>
                 </Link>
               );
             })}

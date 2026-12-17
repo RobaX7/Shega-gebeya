@@ -107,9 +107,9 @@ export default function Profile() {
   return (
     <Screen>
       <div className="page-glow" aria-hidden />
-      <PageTitle title="You" className="relative pt-4 lg:pt-6" />
+      <PageTitle title="You" className="relative pt-4 lg:px-0 lg:pt-6" />
 
-      <div className="relative px-5 pt-4 lg:mx-auto lg:grid lg:max-w-4xl lg:grid-cols-[1fr_1.1fr] lg:gap-5">
+      <div className="relative px-5 pt-4 lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[1.1fr_1fr] lg:items-start lg:gap-6 lg:px-0 lg:pt-6 xl:grid-cols-[1.3fr_1fr]">
         <div>
           {/* Identity — tapping the row or the camera badge opens Edit profile. */}
           <div className="card p-4">

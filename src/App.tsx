@@ -133,7 +133,7 @@ export default function App() {
       <LoginRequiredBridge />
       <BackButtonHandler />
       <div className="relative min-h-screen w-full bg-canvas text-fg">
-        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1320px] lg:px-6'}>
+        <div className={isAdminRoute ? '' : 'lg:px-8'}>
           <Header showSearch={location.pathname === '/'} hide={!showHeader} />
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}

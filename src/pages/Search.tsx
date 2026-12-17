@@ -188,7 +188,7 @@ export default function Search() {
   );
 
   const List = ({ official, sellers }: { official: Product[]; sellers: Product[] }) => (
-    <div className="space-y-2">
+    <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3">
       {[...official, ...sellers].map((p) => (
         <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
           <ProductImage
@@ -213,7 +213,7 @@ export default function Search() {
     <Screen>
       {/* Sticky search chrome */}
       <div className="pt-safe glass-strong sticky top-0 z-30 shadow-[0_1px_0_rgb(var(--line)/0.06)]">
-        <div className="flex items-center gap-2 px-5 py-2">
+        <div className="flex items-center gap-2 px-5 py-2 lg:px-0">
           <button
             onClick={() => (catId ? exitCategory() : nav(-1))}
             aria-label="Back"
@@ -249,7 +249,7 @@ export default function Search() {
 
         {/* Category shortcut chips */}
         {!catId && topCats.length > 0 && (
-          <div className="overflow-x-auto px-5 pb-2.5 no-scrollbar">
+          <div className="overflow-x-auto px-5 pb-2.5 no-scrollbar lg:px-0">
             <div className="flex items-center gap-2">
               {topCats.slice(0, 14).map((c) => (
                 <button
@@ -267,7 +267,7 @@ export default function Search() {
 
       <OfflineBanner />
 
-      <div className="px-5 pt-3">
+      <div className="px-5 pt-3 lg:px-0 lg:pt-5">
         {catId && !q && (
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -351,7 +351,7 @@ export default function Search() {
                   <List official={offFound} sellers={sellFound} />
                 )
               ) : subCats.length > 0 ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                   {subCats.map((c) => (
                     <button
                       key={c.id}
@@ -397,7 +397,7 @@ export default function Search() {
               ) : (
                 <div className="pt-6">
                   <p className="text-[13px] text-muted">Popular right now</p>
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {topCats.slice(0, 8).map((c, i) => (
                       <button
                         key={c.id}

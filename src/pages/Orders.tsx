@@ -76,11 +76,12 @@ export default function Orders() {
         eyebrow="Account"
         title="Your orders"
         muted="Track and manage"
-        className="lg:pt-6"
+        className="lg:px-0 lg:pt-6"
       />
 
       <div className="mt-4">
         <Segmented<Filter>
+          className="lg:mx-0 lg:px-0"
           items={[
             { key: 'all', label: 'All', count: orders.length },
             { key: 'pending', label: 'Pending' },
@@ -92,9 +93,9 @@ export default function Orders() {
         />
       </div>
 
-      <div className="mt-4 px-5 lg:mx-auto lg:max-w-3xl">
+      <div className="mt-4 px-5 lg:mx-0 lg:max-w-none lg:px-0">
         {loading ? (
-          <div className="space-y-3">
+          <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3">
             <SkeletonRow />
             <SkeletonRow />
             <SkeletonRow />
@@ -111,7 +112,7 @@ export default function Orders() {
             }
           />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3">
             {filteredOrders.map((o) => {
               const firstItem = o.order_items?.[0];
               const productImage = firstItem?.products?.thumbnail || firstItem?.products?.images?.[0];

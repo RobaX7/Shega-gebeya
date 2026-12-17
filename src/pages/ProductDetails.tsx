@@ -229,7 +229,7 @@ export default function ProductDetails() {
   if (loading) {
     return (
       <div className="min-h-screen bg-canvas">
-        <div className="px-5 pt-safe">
+        <div className="px-5 pt-safe lg:px-0 lg:pt-4">
           <div className="mt-4 flex items-center justify-between">
             <Skeleton className="h-10 w-10 rounded-full" />
             <div className="flex gap-2">
@@ -285,11 +285,11 @@ export default function ProductDetails() {
 
   return (
     <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
-      <div className="lg:mx-auto lg:max-w-[1120px] lg:px-6 lg:pt-4">
+      <div className="lg:pt-2">
 
         {/* ---------------- Top bar ---------------- */}
         <div
-          className="flex items-center justify-between px-5"
+          className="flex items-center justify-between px-5 lg:px-0"
           style={{ paddingTop: 'calc(env(safe-area-inset-top) + 10px)' }}
         >
           <button
@@ -317,10 +317,12 @@ export default function ProductDetails() {
           </div>
         </div>
 
+        <div className="lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start lg:gap-10 xl:gap-14">
+        <div className="lg:sticky lg:top-6">
         {/* ---------------- Square product image ---------------- */}
-        <div className="mt-4 flex justify-center px-5">
+        <div className="mt-4 flex justify-center px-5 lg:mt-0 lg:px-0">
           <div
-            className="relative w-[calc(100vw-40px)] max-w-[360px] overflow-hidden rounded-[24px] border border-hairline/[0.1] bg-surface2"
+            className="relative w-[calc(100vw-40px)] max-w-[360px] overflow-hidden rounded-[24px] border border-hairline/[0.1] bg-surface2 lg:w-full lg:max-w-[640px]"
             style={{ aspectRatio: '1 / 1' }}
           >
             {images.length > 0 ? (
@@ -363,8 +365,9 @@ export default function ProductDetails() {
             ))}
           </div>
         )}
+        </div>
 
-        <div className="mt-4 px-5">
+        <div className="mt-4 px-5 lg:mt-0 lg:px-0">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
             {REVIEWS_ENABLED && (reviews.length > 0 ? (
@@ -479,7 +482,7 @@ export default function ProductDetails() {
           </div>
 
           {/* Segmented detail tabs */}
-          <div className="sticky top-0 z-20 -mx-5 mt-5 bg-canvas/85 px-5 py-2 backdrop-blur-md">
+          <div className="sticky top-0 z-20 -mx-5 mt-5 bg-canvas/85 px-5 py-2 backdrop-blur-md lg:static lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
             <div ref={tabsRef}>
               <Segmented
                 items={[
@@ -567,6 +570,7 @@ export default function ProductDetails() {
               Message seller
             </button>
           )}
+        </div>
         </div>
       </div>
 
