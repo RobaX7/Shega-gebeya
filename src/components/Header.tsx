@@ -4,7 +4,7 @@ import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as Us
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { cn, initials } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { useScrolled } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
 
@@ -80,96 +80,101 @@ export default function Header({
 
   return (
     <>
-      {/* ================= DESKTOP VIEW (old backup design) ================= */}
-      <div className={cn(
-        'sticky top-0 z-30 bg-[#eef5f0] safe-top rounded-b-[32px] shadow-[0_4px_24px_rgba(0,0,0,0.02)]',
-        hide ? 'hidden' : 'hidden lg:block'
-      )}>
-        <div className="px-3 pt-3 pb-2">
-          <div className="bg-[radial-gradient(circle_at_88%_22%,rgba(255,255,255,0.16),transparent_42%),linear-gradient(135deg,#3f9b63_0%,#1c854a_48%,#2e8f56_100%)] lg:bg-none lg:bg-brand-500 rounded-[28px] shadow-apple-lg overflow-hidden">
-            <div className="px-4 py-3 flex items-center justify-between gap-2 lg:gap-5 lg:px-6">
-              <Link to="/" className="flex items-center gap-2.5 active:scale-[0.98] transition min-w-0">
-                <img src="/logo-v2.png" alt="Shega" className="w-11 h-11 rounded-[14px] bg-white p-1 object-contain shadow-sm lg:w-9 lg:h-9 lg:rounded-xl lg:bg-transparent lg:p-0 lg:object-cover lg:shadow-none lg:ring-2 lg:ring-white/20 shrink-0" />
-                <span className="font-semibold text-[20px] lg:font-bold lg:text-[16px] tracking-tight text-white truncate lg:hidden xl:inline">Shega Gebeya</span>
-              </Link>
+      {/* ================= DESKTOP VIEW ================= */}
+      <div
+        className={cn(
+          'sticky top-0 z-30 hidden safe-top transition-colors duration-300 lg:block',
+          hide && 'lg:hidden',
+          scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.06)]' : 'bg-transparent'
+        )}
+      >
+        <div className="flex h-[68px] items-center gap-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Shega Gebeya home">
+            <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
+              <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
+            </span>
+            <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
+              Shega Gebeya
+            </span>
+          </Link>
 
-              {/* Desktop: search */}
-              <button onClick={() => nav('/search')} className="hidden lg:flex flex-1 min-w-0 max-w-sm h-10 items-center gap-2.5 px-4 rounded-full bg-white text-ink-400 text-[13px] hover:bg-ink-50 transition shadow-sm">
-                <Search size={16} className="shrink-0" />
-                <span className="truncate">Search products…</span>
+          {/* Search pill */}
+          <button
+            type="button"
+            onClick={() => nav('/search')}
+            className="ml-2 flex h-11 min-w-0 max-w-[360px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
+          >
+            <Search size={16} className="shrink-0 text-faint" />
+            <span className="truncate">Search products, brands…</span>
+          </button>
+
+          {/* Segmented nav with sliding indicator */}
+          <nav ref={navRef} className="relative ml-auto flex items-center rounded-full bg-surface2 p-1">
+            {ind && (
+              <span
+                aria-hidden
+                className="absolute bottom-1 top-1 rounded-full bg-raised shadow-soft transition-[left,width] duration-300 ease-ios"
+                style={{ left: ind.left, width: ind.width }}
+              />
+            )}
+            {DESKTOP_LINKS.map((l) => {
+              const active = l.to === activeTo;
+              return (
+                <NavLink
+                  key={l.to}
+                  to={l.to}
+                  data-to={l.to}
+                  className={cn(
+                    'relative z-10 flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-200',
+                    active ? 'text-fg' : 'text-muted hover:text-fg'
+                  )}
+                >
+                  <l.icon size={15} strokeWidth={2} className="hidden xl:block" />
+                  {l.label}
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          {!user ? (
+            <button
+              onClick={() => requireLogin()}
+              className="press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand transition hover:opacity-90"
+            >
+              <UserIcon size={16} />
+              Sign in
+            </button>
+          ) : (
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={() => nav('/wallet')}
+                className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent/10 pl-2.5 pr-3.5 text-[13px] font-semibold text-fg transition hover:bg-accent/15"
+                aria-label="Wallet"
+              >
+                <Wallet size={15} className="text-accent" strokeWidth={2.2} />
+                <span className="tnum whitespace-nowrap">
+                  {hidden ? '••••' : `ETB ${(profile?.balance ?? 0).toFixed(0)}`}
+                </span>
               </button>
 
-              {/* Desktop: navigation (segmented control, sliding indicator) */}
-              <nav
-                ref={navRef}
-                className="hidden lg:flex relative items-center ml-auto p-1 rounded-full bg-black/15 ring-1 ring-inset ring-white/10 backdrop-blur"
+              <button
+                onClick={() => nav('/notifications')}
+                aria-label="Notifications"
+                className="press relative grid h-10 w-10 place-items-center rounded-full text-fg transition hover:bg-surface2"
               >
-                {ind && (
-                  <span
-                    aria-hidden
-                    className="absolute top-1 bottom-1 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-                    style={{ left: ind.left, width: ind.width }}
-                  />
+                <Bell size={18} strokeWidth={2} />
+                {unread > 0 && (
+                  <span className="tnum absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
                 )}
-                {DESKTOP_LINKS.map((l) => {
-                  const active = l.to === activeTo;
-                  return (
-                    <NavLink
-                      key={l.to}
-                      to={l.to}
-                      data-to={l.to}
-                      className={`relative z-10 px-3 min-[1000px]:px-3.5 h-9 flex items-center gap-1.5 rounded-full text-[14px] font-semibold whitespace-nowrap transition-colors duration-200 ${active ? 'text-ink-900' : 'text-white/90 hover:text-white'}`}
-                    >
-                      <l.icon size={16} strokeWidth={2.3} className="hidden xl:block" />
-                      {l.label}
-                    </NavLink>
-                  );
-                })}
-              </nav>
+              </button>
 
-              {!user ? (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => requireLogin()}
-                    className="h-10 px-4 lg:h-9 lg:px-5 rounded-full bg-white text-brand-700 text-[15px] lg:text-[13px] font-semibold lg:font-bold inline-flex items-center gap-2 active:scale-95 hover:shadow-md transition shadow-sm"
-                  >
-                    <UserIcon size={20} strokeWidth={2} className="lg:hidden" />
-                    Sign in
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button onClick={() => nav('/wallet')} className="h-8 pl-1 pr-3 rounded-full bg-white text-brand-700 text-[12px] font-bold flex items-center gap-1.5 active:scale-95 transition shadow-sm">
-                    <span className="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center">
-                      <Wallet size={12} strokeWidth={2.5} />
-                    </span>
-                    <span className="tabular-nums">
-                      {hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)} birr`}
-                    </span>
-                  </button>
-
-                  <button onClick={() => nav('/notifications')} className="hidden lg:flex relative w-9 h-9 rounded-full bg-white/20 items-center justify-center hover:bg-white/30 transition" aria-label="Notifications">
-                    <Bell size={16} className="text-white" strokeWidth={2.4} />
-                    {unread > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-brand-500">
-                        {unread > 99 ? '99+' : unread}
-                      </span>
-                    )}
-                  </button>
-
-                  <button onClick={() => nav('/profile')} className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-white/40 bg-white active:scale-95 transition shadow-sm">
-                    {avatarUrl ? (
-                      <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full bg-white text-brand-600 flex items-center justify-center font-bold text-[12px]">
-                        {initials(profile?.full_name, profile?.email)}
-                      </div>
-                    )}
-                  </button>
-                </div>
-              )}
+              <button onClick={() => nav('/profile')} aria-label="Profile" className="press shrink-0 rounded-full">
+                <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={38} ring />
+              </button>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

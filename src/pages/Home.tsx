@@ -151,39 +151,34 @@ export default function Home() {
   const firstName = (profile?.full_name || '').trim().split(' ')[0];
   const empty = officialGroups.length === 0 && sellerGroups.length === 0;
 
-  // Desktop (>=1024px): the old backup design, untouched by the mobile redesign.
+  // Desktop (>=1024px): wide layout on the same calm tokens as the mobile app.
   const renderDesktopGroup = (g: Group, gi: number) => (
-    <Reveal key={g.key} className="mt-6" y={22}>
-      <section className="rounded-[28px] border border-ink-900/[0.05] bg-white p-6">
-        <div className="mb-4 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/60">
-              {String(gi + 1).padStart(2, '0')} · Collection
-            </p>
-            <h2 className="mt-0.5 truncate text-[24px] font-extrabold tracking-tight text-ink-900">{g.name}</h2>
-          </div>
+    <Reveal key={g.key} className="mt-9" y={22}>
+      <section aria-label={g.name}>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 className="min-w-0 truncate text-[22px] font-semibold tracking-tight text-fg">{g.name}</h2>
           {g.key !== '__uncat__' && (
             <Link
               to={`/search?cat=${g.key}`}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink-900/[0.04] px-3.5 text-[12px] font-semibold text-ink-600 transition hover:bg-ink-900/[0.08] hover:text-ink-900"
+              className="press inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-accent transition hover:opacity-80"
             >
-              See all <ArrowUpRight size={13} />
+              See all <ArrowUpRight size={14} />
             </Link>
           )}
         </div>
 
         {g.displayMode === 'carousel' ? (
-          <HScroll>
-            {g.products.map((p) => (
-              <div key={p.id} className="shrink-0 w-[192px]">
-                <ProductCardDesktop product={p} />
+          <div className="flex gap-[18px] overflow-x-auto pb-2 no-scrollbar">
+            {g.products.map((p, i) => (
+              <div key={p.id} className="w-[196px] shrink-0">
+                <ProductCardDesktop product={p} eager={gi === 0 && i < 8} />
               </div>
             ))}
-          </HScroll>
+          </div>
         ) : (
-          <div className="grid grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-            {g.products.map((p) => (
-              <ProductCardDesktop key={p.id} product={p} />
+          <div className="product-grid grid">
+            {g.products.map((p, i) => (
+              <ProductCardDesktop key={p.id} product={p} eager={gi === 0 && i < 8} />
             ))}
           </div>
         )}
@@ -230,32 +225,29 @@ export default function Home() {
       <PopupNotification />
       <OfflineBanner />
 
-      {/* ================= DESKTOP VIEW (old backup design) ================= */}
-      <div className="hidden lg:block px-6 pt-4 pb-28">
+      {/* ================= DESKTOP VIEW ================= */}
+      <div className="hidden lg:block pt-3 pb-24">
         <Hero />
         <Marquee />
         <HomeHighlightsDesktop />
         <CategoryStripDesktop cats={stripCats} />
 
         {loading ? (
-          <div className="mt-8 space-y-8">
+          <div className="mt-9 space-y-10">
             {Array.from({ length: 2 }).map((_, s) => (
               <section key={s}>
-                <div className="mb-3 flex items-end justify-between">
-                  <div>
-                    <div className="skeleton h-2.5 w-20 rounded" />
-                    <div className="skeleton mt-2 h-5 w-40 rounded" />
-                  </div>
-                  <div className="skeleton h-9 w-24 rounded-full" />
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="skeleton h-6 w-44 rounded-lg" />
+                  <div className="skeleton h-4 w-14 rounded-lg" />
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="overflow-hidden rounded-3xl bg-white shadow-apple lg:rounded-2xl">
+                <div className="product-grid grid">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface">
                       <div className="skeleton aspect-square w-full" />
-                      <div className="p-3.5">
-                        <div className="skeleton h-3 w-3/4 rounded" />
-                        <div className="skeleton h-3 w-1/2 rounded mt-2" />
-                        <div className="skeleton h-4 w-1/3 rounded mt-2" />
+                      <div className="space-y-2 p-3.5">
+                        <div className="skeleton h-3 w-4/5 rounded" />
+                        <div className="skeleton h-3 w-1/2 rounded" />
+                        <div className="skeleton mt-3 h-5 w-1/3 rounded" />
                       </div>
                     </div>
                   ))}
@@ -264,32 +256,30 @@ export default function Home() {
             ))}
           </div>
         ) : empty ? (
-          <div className="mt-14 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-ink-900/[0.06] bg-white">
-              <Search size={22} className="text-ink-400" />
-            </div>
-            <p className="mt-4 text-sm font-semibold">No products yet</p>
-            <p className="mt-1 text-xs text-ink-500">New drops land soon.</p>
-            <button
-              onClick={load}
-              className="mt-4 h-10 rounded-full bg-ink-900 px-5 text-xs font-semibold text-white transition hover:bg-ink-600"
-            >
-              Refresh
-            </button>
-          </div>
+          <EmptyState
+            icon={<Search size={24} />}
+            title="The shelves are being stocked"
+            body="New products land here every week. Check back in a moment."
+            action={
+              <button
+                onClick={load}
+                className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+              >
+                Refresh
+              </button>
+            }
+          />
         ) : (
           <>
             {officialGroups.map((g, gi) => renderDesktopGroup(g, gi))}
 
             {sellerGroups.length > 0 && (
-              <Reveal className="mt-11 mb-6" y={16}>
+              <Reveal className="mt-12" y={16}>
                 <div className="flex items-center gap-3">
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-ink-900/10" />
-                  <div className="flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-4 py-2 shadow-sm">
-                    <Store size={15} className="text-brand-600" />
-                    <span className="text-[12.5px] font-extrabold tracking-tight text-brand-700">Seller Marketplace</span>
-                  </div>
-                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-ink-900/10" />
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-accent/10 text-accent">
+                    <Store size={17} strokeWidth={1.8} />
+                  </span>
+                  <h2 className="text-[22px] font-semibold tracking-tight text-fg">Seller marketplace</h2>
                 </div>
               </Reveal>
             )}
@@ -298,27 +288,31 @@ export default function Home() {
           </>
         )}
 
-        <Reveal className="mt-10" y={22}>
-          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#06251a] px-10 py-10 text-white">
+        <Reveal className="mt-12" y={22}>
+          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#04140e] px-12 py-12 text-white">
             <div aria-hidden className="pointer-events-none absolute inset-0">
-              <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-[#f5b400]/20 blur-[90px]" />
-              <div className="absolute -bottom-20 left-0 h-56 w-56 rounded-full bg-brand-500/25 blur-[90px]" />
-              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_70%_at_30%_30%,#000,transparent)]" />
+              <div className="absolute inset-0 bg-[radial-gradient(115%_90%_at_0%_0%,#0c3f27_0%,#072a1b_46%,#04140e_100%)]" />
+              <div className="absolute -right-10 -top-20 h-64 w-64 rounded-full bg-[#f5b400]/20 blur-[110px]" />
+              <div className="absolute -bottom-24 left-10 h-64 w-64 rounded-full bg-brand-500/25 blur-[110px]" />
+              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(70%_70%_at_25%_30%,#000,transparent)]" />
             </div>
-            <div className="relative z-10 max-w-[54ch]">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f5b400]">Open a storefront</p>
-              <h2 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight">
-                Have something to sell?
-              </h2>
-              <p className="mt-2 text-[15px] leading-relaxed text-white/65">
-                Reach buyers across Ethiopia with a Shega Gebeya storefront — manage products,
-                orders and payouts from one dashboard.
-              </p>
+            <div className="relative z-10 flex items-center justify-between gap-10">
+              <div className="max-w-[54ch]">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-medium text-white/75 backdrop-blur">
+                  <Store size={14} className="text-[#f5b400]" strokeWidth={2} /> Seller storefront
+                </span>
+                <h2 className="mt-4 text-[32px] font-semibold leading-tight tracking-tight">
+                  Have something to sell?
+                </h2>
+                <p className="mt-2 text-[15px] leading-relaxed text-white/65">
+                  Reach buyers across Ethiopia. Manage products, orders and payouts from one dashboard.
+                </p>
+              </div>
               <Link
                 to="/become-seller"
-                className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#f5b400] px-5 text-[13px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
+                className="press inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[#f5b400] px-6 text-[14px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
               >
-                Start selling <ArrowRight size={15} />
+                Start selling <ArrowRight size={16} />
               </Link>
             </div>
           </section>

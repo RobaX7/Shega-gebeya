@@ -1,49 +1,40 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Product } from '@/lib/types';
-import { birr, discountPct } from '@/lib/utils';
+import { discountPct, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
-import { useEffect, useState } from 'react';
-import { resolveMediaUrl } from '@/lib/media';
+import { Price } from '@/components/ui/Price';
+import ProductImage from '@/components/ui/ProductImage';
+import { categoryIcon } from '@/lib/categoryIcons';
 
-export default function ProductCard({
+/**
+ * Desktop product tile. Same calm card as the mobile ProductCard: flush square
+ * artwork, title, seller line, price pinned to the bottom, whole card opens the
+ * product page. Favourite logic is unchanged.
+ */
+export default function ProductCardDesktop({
   product,
   onFavChange,
-  initialFav
+  initialFav,
+  eager = false
 }: {
   product: Product;
   onFavChange?: () => void;
   initialFav?: boolean;
+  eager?: boolean;
 }) {
   const { user } = useAuth();
-  const nav = useNavigate();
   const [fav, setFav] = useState(!!initialFav);
-  const [thumb, setThumb] = useState<string | null>(null);
-
-  // Thumbnails can be https URLs or R2 keys; resolve keys before painting.
-  useEffect(() => {
-    let alive = true;
-    setThumb(null);
-    resolveMediaUrl(product.thumbnail || product.images?.[0] || null).then((url) => {
-      if (alive) setThumb(url);
-    });
-    return () => { alive = false; };
-  }, [product.thumbnail, product.images]);
+  const [popping, setPopping] = useState(false);
+  const CategoryIcon = categoryIcon(product.name || '');
 
   const isSmm = !!product.smm_service_id;
-  // Desktop only: titles without emoji (they render as empty boxes on Windows)
-  const cleanName = product.name.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
-  const tags: { t: string; c: string }[] = [];
-  if (product.validity_days) tags.push({ t: `${product.validity_days} days`, c: 'bg-blue-50 text-blue-700' });
-  if (product.brand) tags.push({ t: product.brand, c: 'bg-purple-50 text-purple-700' });
-  if (isSmm) tags.push({ t: 'Boost', c: 'bg-amber-50 text-amber-700' });
-  if (product.stock > 0 && product.stock <= 5) tags.push({ t: `${product.stock} left`, c: 'bg-rose-50 text-rose-700' });
-  const off = discountPct(
-    Number(product.price),
-    product.compare_at_price ? Number(product.compare_at_price) : null
-  );
+  const cleanName = (product.name || '').replace(/\s+/g, ' ').trim();
+  const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
+  const seller = product.brand || (isSmm ? 'Service provider' : 'Shega Gebeya');
 
   useEffect(() => {
     if (initialFav !== undefined) return;
@@ -61,6 +52,8 @@ export default function ProductCard({
     e.preventDefault();
     e.stopPropagation();
     if (!user) { requireLogin(); return; }
+    setPopping(true);
+    setTimeout(() => setPopping(false), 340);
     if (fav) {
       await supabase.from('favorites').delete().eq('user_id', user.id).eq('product_id', product.id);
       setFav(false);
@@ -71,101 +64,62 @@ export default function ProductCard({
     onFavChange?.();
   };
 
-  const handleAction = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (product.stock <= 0) return;
-    // SMM needs a target link first, so those open the product page.
-    if (isSmm) {
-      nav(`/product/${product.id}`);
-      return;
-    }
-    if (!user) { requireLogin(); return; }
-    nav(`/checkout?product=${product.id}`);
-  };
-
   return (
-    // Added h-full and flex flex-col for uniform heights
-    <div className="h-full flex flex-col bg-white rounded-3xl overflow-hidden shadow-apple transition-all duration-300 lg:rounded-2xl lg:border lg:border-ink-900/[0.06] lg:hover:-translate-y-1 lg:hover:shadow-apple-lg">
-      <Link to={`/product/${product.id}`} className="block active:opacity-90 shrink-0">
-        <div className="relative aspect-square lg:aspect-[5/4] bg-ink-50">
-          {thumb ? (
-            <img
-              src={thumb}
-              alt={product.name}
-              loading="lazy"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-ink-300 text-xs">
-              No image
-            </div>
-          )}
+    <Link
+      to={`/product/${product.id}`}
+      aria-label={cleanName}
+      className="press group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface transition-transform duration-300 hover:-translate-y-1"
+    >
+      <div className="relative">
+        <ProductImage
+          src={product.thumbnail || product.images?.[0] || null}
+          fallbackSrc={product.images?.[0] || null}
+          alt={cleanName}
+          icon={CategoryIcon}
+          rounded="rounded-none"
+          eager={eager}
+          imageClassName="transition-transform duration-500 group-hover:scale-[1.04]"
+        />
 
-          {off > 0 && (
-            <span className="absolute top-3 left-3 bg-ink-900 lg:bg-red-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-sm">
-              {off}% OFF
-            </span>
-          )}
+        {product.stock <= 0 && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 bg-scrim/[0.12]" />
+        )}
 
-          <button
-            onClick={toggleFav}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/80 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-90 transition"
-            aria-label="Favorite"
-          >
-            <Heart
-              size={15}
-              className={fav ? 'fill-red-500 text-red-500' : 'text-ink-400'}
-            />
-          </button>
-
-          {product.stock <= 0 && (
-            <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center">
-              <span className="text-ink-900 bg-white px-3 py-1.5 rounded-full text-[11px] font-bold shadow-sm">
-                Sold Out
-              </span>
-            </div>
-          )}
-        </div>
-      </Link>
-
-      {/* flex-1 pushes the button to the bottom */}
-      <div className="p-3.5 flex flex-col flex-1">
-        <Link to={`/product/${product.id}`} className="flex-1">
-          <h3 className="text-[13px] font-semibold text-ink-900 line-clamp-2 leading-tight tracking-tight h-9 lg:text-[14px] lg:h-10 lg:leading-snug">
-            <span className="lg:hidden">{product.name}</span>
-            <span className="hidden lg:inline">{cleanName}</span>
-          </h3>
-
-          <div className="hidden lg:flex mt-2 gap-1.5 h-5 overflow-hidden">
-            {tags.slice(0, 2).map((t) => (
-              <span key={t.t} className={`px-2 h-5 rounded-md ${t.c} text-[11px] font-semibold flex items-center whitespace-nowrap`}>
-                {t.t}
-              </span>
-            ))}
-          </div>
-          
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-[16px] lg:text-[19px] font-bold text-brand-600 tracking-tight">
-              {birr(product.price)}
-            </span>
-            {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
-              <span className="text-[11px] text-ink-300 line-through font-medium">
-                {birr(product.compare_at_price)}
-              </span>
-            )}
-          </div>
-        </Link>
+        {product.stock <= 0 ? (
+          <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-semibold text-fg backdrop-blur-sm">
+            Sold out
+          </span>
+        ) : off > 0 ? (
+          <span className="absolute left-3 top-3 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
+            −{off}%
+          </span>
+        ) : null}
 
         <button
-          disabled={product.stock <= 0}
-          onClick={handleAction}
-          className="mt-3 w-full h-9 lg:h-10 rounded-full bg-ink-900 lg:hover:bg-ink-500 text-white text-[12px] lg:text-[13px] font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition disabled:opacity-40"
+          onClick={toggleFav}
+          aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
         >
-          Buy Now
+          <Heart
+            size={16}
+            strokeWidth={2}
+            className={cn(
+              fav ? 'fill-danger-solid text-danger-solid' : 'text-onchip',
+              popping && 'heart-pop'
+            )}
+          />
         </button>
       </div>
-    </div>
+
+      <div className="flex flex-1 flex-col p-3.5">
+        <h3 className="line-clamp-2 min-h-[2.6em] break-words text-[14px] font-medium leading-[1.3] tracking-tight text-fg">
+          {cleanName}
+        </h3>
+        <p className="mt-1 truncate text-[11.5px] text-muted">{seller}</p>
+        <div className="mt-auto pt-2.5">
+          <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="sm" />
+        </div>
+      </div>
+    </Link>
   );
 }
