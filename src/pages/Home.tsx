@@ -4,7 +4,6 @@ import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-rea
 import ProductCard from '@/components/ProductCard';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
-import DesktopHome from '@/components/home/DesktopHome';
 import CategoryStrip from '@/components/CategoryStrip';
 import HomeHighlights from '@/components/home/HomeHighlights';
 import PopupNotification from '@/components/PopupNotification';
@@ -186,19 +185,6 @@ export default function Home() {
       <PopupNotification />
       <OfflineBanner />
 
-      {/* ================= DESKTOP VIEW ================= */}
-      <DesktopHome
-        officialGroups={officialGroups}
-        sellerGroups={sellerGroups}
-        stripCats={stripCats}
-        hotDeals={hotDeals}
-        loading={loading}
-        empty={empty}
-        onRefresh={load}
-      />
-
-      {/* ================= MOBILE VIEW (unchanged) ================= */}
-      <div className="lg:hidden">
       <div className="nav-space relative">
         <div className="page-glow" aria-hidden />
 
@@ -378,7 +364,6 @@ export default function Home() {
             </section>
           </Reveal>
         </div>
-      </div>
       </div>
     </>
   );

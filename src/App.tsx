@@ -113,7 +113,7 @@ function PostLogin() {
 const HIDE_NAV_ON = ['/login', '/checkout', '/pay/', '/admin', '/read/', '/privacy', '/terms', '/chat/', '/product/'];
 
 /** Routes whose header is rendered once by App and stays mounted across tabs. */
-const HEADER_ROUTES = new Set(['/', '/categories', '/search', '/profile', '/deals', '/orders', '/my-products', '/favorites', '/hot-deals']);
+const HEADER_ROUTES = new Set(['/', '/categories', '/profile', '/deals', '/orders', '/my-products', '/favorites', '/hot-deals']);
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -132,12 +132,8 @@ export default function App() {
       <LoginRequiredBridge />
       <BackButtonHandler />
       <div className="relative min-h-screen w-full bg-canvas text-fg">
-        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1320px] lg:px-6'}>
-          <Header
-            showSearch={location.pathname === '/'}
-            hide={!showHeader}
-            hideMobile={location.pathname === '/search'}
-          />
+        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px]'}>
+          <Header showSearch={location.pathname === '/'} hide={!showHeader} />
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />
