@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as UserIcon } from 'lucide-react';
+import {
+  Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as UserIcon,
+  ShoppingBag, MessageSquare, Sun, Moon
+} from 'lucide-react';
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { useScrolled } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
+import { useTheme } from '@/lib/theme';
+import { useDesktopLang } from '@/lib/desktopLang';
+import { openSupportChat } from '@/lib/support';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
@@ -26,13 +33,17 @@ function readHidden(): boolean {
  * No expand/collapse of its own height, so scrolling never reflows the page.
  */
 export default function Header({
-  showSearch = false, desktopOnly = false, hide = false
-}: { showSearch?: boolean; desktopOnly?: boolean; hide?: boolean }) {
+  showSearch = false, desktopOnly = false, hide = false, hideMobile = false
+}: { showSearch?: boolean; desktopOnly?: boolean; hide?: boolean; hideMobile?: boolean }) {
   const { profile, user, avatarUrl } = useAuth();
+  const { push } = useToast();
+  const { choice, setTheme } = useTheme();
+  const { lang, setLang, t } = useDesktopLang();
   const nav = useNavigate();
   const location = useLocation();
   const [hidden, setHidden] = useState<boolean>(readHidden);
   const [unread, setUnread] = useState(0);
+  const [dealsUnread, setDealsUnread] = useState(0);
   const scrolled = useScrolled(20);
 
   // Apple-style sliding indicator for the desktop nav
@@ -78,75 +89,183 @@ export default function Header({
     return () => window.removeEventListener('notifications-change', load);
   }, [user]);
 
+  // Unread deals count for the desktop top-bar button.
+  useEffect(() => {
+    if (!user) return;
+    const fetchUnread = async () => {
+      const { data } = await supabase.rpc('get_my_conversations');
+      if (data) {
+        const total = (data as any[]).reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+        setDealsUnread(total);
+      }
+    };
+    fetchUnread();
+    const channel = supabase.channel('header-deals-badge')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, fetchUnread)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, fetchUnread)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [user]);
+
+  const openSupport = async () => {
+    if (!user) { requireLogin(); return; }
+    try {
+      await openSupportChat(nav);
+    } catch (err: any) {
+      push(err?.message || 'Support chat is not available right now.', 'error');
+    }
+  };
+
+  const desktopNav = [
+    { to: '/', label: t('navHome'), end: true },
+    { to: '/categories', label: t('navCategories'), end: false },
+    { to: '/search', label: t('navShop'), end: false },
+    { to: '/hot-deals', label: t('navPricing'), end: false }
+  ];
+
+  const iconBtn =
+    'press grid h-10 w-10 shrink-0 place-items-center rounded-full text-fg transition hover:bg-surface2';
+
   return (
     <>
       {/* ================= DESKTOP VIEW ================= */}
       <div
         className={cn(
-          'sticky top-0 z-30 hidden safe-top transition-colors duration-300 lg:block',
-          hide && 'lg:hidden',
-          scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.06)]' : 'bg-transparent'
+          'sticky top-0 z-30 hidden lg:block',
+          hide && 'lg:hidden'
         )}
       >
-        <div className="flex h-[68px] items-center gap-4">
-          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Shega Gebeya home">
-            <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
-              <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
-            </span>
-            <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
-              Shega Gebeya
-            </span>
-          </Link>
+        <div className="glass-strong border-b border-hairline/[0.07]">
+          <div className="flex h-[72px] items-center gap-4">
+            <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Shega Gebeya home">
+              <span className="grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
+                <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
+              </span>
+              <span className="hidden whitespace-nowrap text-[18px] font-bold leading-none tracking-tight text-fg xl:inline">
+                Shega Gebeya
+              </span>
+            </Link>
 
-          {/* Search pill */}
-          <button
-            type="button"
-            onClick={() => nav('/search')}
-            className="ml-2 flex h-11 min-w-0 max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
-          >
-            <Search size={16} className="shrink-0 text-faint" />
-            <span className="truncate">Search products, brands…</span>
-          </button>
-
-          {!user ? (
-            <button
-              onClick={() => requireLogin()}
-              className="press ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand transition hover:opacity-90"
-            >
-              <UserIcon size={16} />
-              Sign in
-            </button>
-          ) : (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <nav className="ml-2 flex items-center gap-0.5" aria-label="Main">
+              {desktopNav.map((l) => (
+                <NavLink
+                  key={l.to}
+                  to={l.to}
+                  end={l.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'rounded-full px-3 py-2 text-[13.5px] font-medium transition-colors',
+                      isActive ? 'bg-accent/10 text-fg' : 'text-muted hover:text-fg'
+                    )
+                  }
+                >
+                  {l.label}
+                </NavLink>
+              ))}
               <button
-                onClick={() => nav('/wallet')}
-                className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent/10 pl-2.5 pr-3.5 text-[13px] font-semibold text-fg transition hover:bg-accent/15"
-                aria-label="Wallet"
+                type="button"
+                onClick={openSupport}
+                className="rounded-full px-3 py-2 text-[13.5px] font-medium text-muted transition-colors hover:text-fg"
               >
-                <Wallet size={15} className="text-accent" strokeWidth={2.2} />
-                <span className="tnum whitespace-nowrap">
-                  {hidden ? '••••' : `ETB ${(profile?.balance ?? 0).toFixed(0)}`}
-                </span>
+                {t('navSupport')}
+              </button>
+            </nav>
+
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <button type="button" onClick={() => nav('/search')} aria-label={t('search')} title={t('search')} className={cn(iconBtn, 'hidden xl:grid')}>
+                <Search size={18} strokeWidth={2} />
               </button>
 
               <button
-                onClick={() => nav('/notifications')}
-                aria-label="Notifications"
-                className="press relative grid h-10 w-10 place-items-center rounded-full text-fg transition hover:bg-surface2"
+                type="button"
+                onClick={() => nav('/deals')}
+                aria-label={dealsUnread > 0 ? `${t('deals')}, ${dealsUnread} unread` : t('deals')}
+                title={t('deals')}
+                className="press relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-solid text-onbrand shadow-soft transition hover:opacity-95"
               >
-                <Bell size={18} strokeWidth={2} />
-                {unread > 0 && (
-                  <span className="tnum absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink">
-                    {unread > 99 ? '99+' : unread}
+                <MessageSquare size={17} strokeWidth={2.2} />
+                {dealsUnread > 0 && (
+                  <span className="tnum absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink ring-2 ring-canvas">
+                    {dealsUnread > 99 ? '99+' : dealsUnread}
                   </span>
                 )}
               </button>
 
-              <button onClick={() => nav('/profile')} aria-label="Profile" className="press shrink-0 rounded-full">
-                <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={38} ring />
+              <Link to="/favorites" aria-label={t('saved')} title={t('saved')} className={iconBtn}>
+                <ShoppingBag size={18} strokeWidth={2} />
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setTheme(choice === 'dark' ? 'light' : 'dark')}
+                aria-label={choice === 'dark' ? t('themeLight') : t('themeDark')}
+                title={choice === 'dark' ? t('themeLight') : t('themeDark')}
+                className={iconBtn}
+              >
+                {choice === 'dark' ? <Sun size={18} strokeWidth={2} /> : <Moon size={18} strokeWidth={2} />}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setLang(lang === 'en' ? 'am' : 'en')}
+                aria-label={t('language')}
+                title={t('language')}
+                className="press inline-flex h-10 shrink-0 items-center rounded-full border border-hairline/[0.1] px-2.5 text-[12px] font-semibold text-fg transition hover:bg-surface2"
+              >
+                {lang === 'en' ? 'EN' : 'አማ'}
+              </button>
+
+              <span aria-hidden className="mx-1.5 h-6 w-px bg-hairline/[0.1]" />
+
+              {!user ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => requireLogin()}
+                    className="press inline-flex h-10 shrink-0 items-center rounded-full px-4 text-[13.5px] font-semibold text-fg transition hover:bg-surface2"
+                  >
+                    {t('signIn')}
+                  </button>
+                  <button
+                    onClick={() => nav('/login?mode=signup')}
+                    className="press inline-flex h-10 shrink-0 items-center rounded-full bg-solid px-4 text-[13.5px] font-semibold text-onbrand shadow-soft transition hover:opacity-95"
+                  >
+                    {t('createAccount')}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    onClick={() => nav('/wallet')}
+                    className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent/10 pl-2.5 pr-3.5 text-[13px] font-semibold text-fg transition hover:bg-accent/15"
+                    aria-label={t('wallet')}
+                  >
+                    <Wallet size={15} className="text-accent" strokeWidth={2.2} />
+                    <span className="tnum whitespace-nowrap">
+                      {hidden ? '••••' : `ETB ${(profile?.balance ?? 0).toFixed(0)}`}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => nav('/notifications')}
+                    aria-label={t('notifications')}
+                    title={t('notifications')}
+                    className={cn(iconBtn, 'relative')}
+                  >
+                    <Bell size={18} strokeWidth={2} />
+                    {unread > 0 && (
+                      <span className="tnum absolute right-0.5 top-0.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </button>
+
+                  <button onClick={() => nav('/profile')} aria-label={t('profile')} title={t('profile')} className="press shrink-0 rounded-full">
+                    <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={38} ring />
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
 
@@ -156,7 +275,7 @@ export default function Header({
           'pt-safe sticky top-0 z-30 transition-colors duration-300',
           scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
           hide && 'hidden',
-          desktopOnly ? 'hidden' : 'lg:hidden'
+          desktopOnly || hideMobile ? 'hidden' : 'lg:hidden'
         )}
       >
       <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">

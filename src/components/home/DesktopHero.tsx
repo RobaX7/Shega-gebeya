@@ -1,70 +1,77 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShoppingBag, Wallet } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Zap, Headphones } from 'lucide-react';
+import { useDesktopLang } from '@/lib/desktopLang';
 
 /**
- * Desktop hero (>=1024px): the brand photo (/public/hero-banner.jpg) on the
- * right, live HTML copy on the dark green field on the left.
+ * Desktop hero (>=1024px): clean panel. Copy, two actions and a small trust
+ * row on the left; the brand photo with the Shega bag anchored to the right
+ * and blended into the card with a surface gradient, so it adapts to light
+ * and dark themes.
  */
 export default function DesktopHero() {
+  const { t } = useDesktopLang();
+
+  const trust = [
+    { icon: Zap, label: t('trustDelivery') },
+    { icon: ShieldCheck, label: t('trustWarranty') },
+    { icon: Headphones, label: t('trustSupport') }
+  ];
+
   return (
-    <section className="relative isolate hidden h-[clamp(340px,30vw,440px)] overflow-hidden rounded-[32px] bg-[#04140e] text-white shadow-[0_28px_70px_-40px_rgba(4,44,28,0.9)] lg:block">
+    <section className="relative hidden min-h-[440px] overflow-hidden rounded-[28px] border border-hairline/[0.07] bg-surface shadow-soft lg:block">
       <img
         src="/hero-banner.jpg"
-        alt=""
+        alt="A shopper holding a Shega Gebeya bag"
         draggable={false}
+        fetchPriority="high"
         className="pointer-events-none absolute inset-y-0 right-0 h-full w-auto max-w-none select-none"
       />
-      {/* Fade the photo's left edge into the dark green so the text stays readable. */}
       <div
         aria-hidden
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(90deg,#04140e 0%,#04140e 30%,rgba(4,20,14,0.86) 40%,rgba(4,20,14,0) 56%)'
+            'linear-gradient(90deg, rgb(var(--surface)) 0%, rgb(var(--surface)) 36%, rgb(var(--surface) / 0.94) 44%, rgb(var(--surface) / 0.55) 52%, rgb(var(--surface) / 0) 62%)'
         }}
       />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#04140e]/80 to-transparent" />
 
-      <div className="relative z-10 flex h-full flex-col justify-between px-12 py-10 xl:px-14">
-        <div className="max-w-[42%]">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-white/80 backdrop-blur">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#f5b400] opacity-70" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#f5b400]" />
-            </span>
-            Ethiopia&apos;s digital marketplace
-          </span>
+      <div className="relative z-10 flex max-w-[52%] flex-col justify-center px-12 py-12 xl:px-16">
+        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-hairline/[0.09] bg-surface2/80 px-3.5 py-1.5 text-[12px] font-medium text-muted backdrop-blur-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+          {t('heroEyebrow')}
+        </span>
 
-          <h1 className="mt-3 text-[clamp(32px,3.4vw,50px)] font-extrabold leading-[1.04] tracking-[-0.03em]">
-            Everything digital.
-            <br />
-            <span className="bg-gradient-to-r from-[#f5b400] via-[#ffd766] to-[#b3e5c6] bg-clip-text text-transparent">
-              Paid in Birr.
-            </span>
-          </h1>
+        <h1 className="mt-5 text-[42px] font-extrabold leading-[1.04] tracking-[-0.035em] text-fg xl:text-[52px]">
+          {t('heroTitleA')}
+          <br />
+          <span className="text-accent">{t('heroTitleB')}</span>
+        </h1>
 
-          <p className="mt-3 max-w-[44ch] text-[15px] leading-relaxed text-white/70">
-            AI tools, game top-ups, subscriptions and seller services — instant delivery,
-            paid with Telebirr or CBE.
-          </p>
-        </div>
+        <p className="mt-4 max-w-[44ch] text-[15.5px] leading-relaxed text-muted">{t('heroSub')}</p>
 
-        <div className="flex items-center gap-3">
+        <div className="mt-7 flex flex-wrap items-center gap-3">
           <Link
-            to="/categories"
-            className="group inline-flex h-[48px] items-center gap-2 whitespace-nowrap rounded-full bg-[#f5b400] px-6 text-[14px] font-bold text-[#10331f] shadow-[0_14px_30px_-14px_rgba(245,180,0,0.85)] transition hover:-translate-y-0.5 hover:brightness-105"
+            to="/search"
+            className="press group inline-flex h-12 items-center gap-2 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand shadow-float transition hover:-translate-y-0.5 hover:opacity-95"
           >
-            <ShoppingBag size={17} strokeWidth={2.4} />
-            Browse marketplace
+            {t('heroStart')}
             <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link
-            to="/wallet"
-            className="inline-flex h-[48px] items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-white/[0.06] px-5 text-[14px] font-semibold text-white backdrop-blur transition hover:-translate-y-0.5 hover:bg-white/[0.12]"
+            to="/hot-deals"
+            className="press inline-flex h-12 items-center gap-2 rounded-full border border-hairline/[0.12] bg-surface px-6 text-[14px] font-semibold text-fg transition hover:-translate-y-0.5 hover:bg-surface2"
           >
-            <Wallet size={17} />
-            Top up wallet
+            {t('heroView')}
           </Link>
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2.5">
+          {trust.map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-2 text-[12.5px] font-medium text-muted">
+              <item.icon size={15} className="shrink-0 text-accent" strokeWidth={2} />
+              {item.label}
+            </span>
+          ))}
         </div>
       </div>
     </section>

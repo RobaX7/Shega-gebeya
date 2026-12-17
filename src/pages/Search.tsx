@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search as SearchIcon, X, ChevronLeft, Folder, Package, SlidersHorizontal, LayoutGrid, Rows3, ArrowUpDown, Check } from 'lucide-react';
+import { Search as SearchIcon, X, ChevronLeft, ChevronDown, Folder, Package, SlidersHorizontal, LayoutGrid, Rows3, ArrowUpDown, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Product, Category } from '@/lib/types';
 import ProductCard from '@/components/ProductCard';
+import ProductCardDesktop from '@/components/ProductCardDesktop';
+import DesktopFooter from '@/components/DesktopFooter';
+import { useDesktopLang } from '@/lib/desktopLang';
 import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { Price } from '@/components/ui/Price';
@@ -44,6 +47,9 @@ export default function Search() {
   const [sort, setSort] = useState<SortKey>('new');
   const [view, setView] = useState<View>('grid');
   const [sortOpen, setSortOpen] = useState(false);
+  const { t } = useDesktopLang();
+  const [browse, setBrowse] = useState<Product[]>([]);
+  const [browseLoading, setBrowseLoading] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,6 +78,26 @@ export default function Search() {
     supabase.from('categories').select('*').eq('is_active', true).is('parent_id', null).order('position')
       .then(({ data }) => setTopCats((data as Category[]) ?? []));
   }, []);
+
+  // Desktop shop: when no category and no search term, show the catalogue.
+  useEffect(() => {
+    if (catId || q.trim()) return;
+    let alive = true;
+    setBrowseLoading(true);
+    supabase
+      .from('products')
+      .select('*')
+      .eq('is_active', true)
+      .eq('is_listed', true)
+      .order('created_at', { ascending: false })
+      .limit(60)
+      .then(({ data }) => {
+        if (!alive) return;
+        setBrowse(publicProducts(data));
+        setBrowseLoading(false);
+      });
+    return () => { alive = false; };
+  }, [catId, q]);
 
   useEffect(() => {
     if (!catId) {
@@ -159,6 +185,24 @@ export default function Search() {
   const sellFound = sortList(found.filter((p) => (p as any).is_seller_product));
   const offCat = sortList(catResults.filter((p) => !(p as any).is_seller_product));
   const sellCat = sortList(catResults.filter((p) => (p as any).is_seller_product));
+  const offBrowse = sortList(browse.filter((p) => !(p as any).is_seller_product));
+  const sellBrowse = sortList(browse.filter((p) => (p as any).is_seller_product));
+
+  // Desktop shop derived state
+  const searching = !!q.trim();
+  const hasCategory = !!catId;
+  const showSubCats = hasCategory && subCats.length > 0 && !searching;
+  const desktopBusy = searching ? searchBusy : hasCategory ? loading : browseLoading;
+  const desktopOfficial = searching ? offFound : hasCategory ? offCat : offBrowse;
+  const desktopSellers = searching ? sellFound : hasCategory ? sellCat : sellBrowse;
+  const desktopCount = desktopOfficial.length + desktopSellers.length;
+  const chip = (active: boolean) =>
+    cn(
+      'press h-9 rounded-full px-4 text-[12.5px] font-semibold transition',
+      active
+        ? 'bg-solid text-onbrand shadow-soft'
+        : 'border border-hairline/[0.08] bg-surface text-muted hover:text-fg'
+    );
 
   const resultCount = found.length || catResults.length;
   const showResults = q.trim() ? found.length > 0 : catResults.length > 0;
@@ -210,6 +254,194 @@ export default function Search() {
   );
 
   return (
+    <>
+      {/* ================= DESKTOP SHOP VIEW ================= */}
+      <div className="hidden pb-6 pt-8 lg:block">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-faint">{t('navShop')}</p>
+            <h1 className="mt-2 truncate text-[40px] font-extrabold leading-none tracking-[-0.035em] text-fg">
+              {hasCategory && category ? category.name : searching ? `Results for “${q.trim()}”` : t('footerShopAll')}
+            </h1>
+            <p className="mt-2.5 text-[14px] text-muted">
+              {showSubCats
+                ? `${subCats.length} ${t('navCategories').toLowerCase()}`
+                : desktopBusy
+                  ? 'Loading products…'
+                  : `${desktopCount} ${t('statProducts').toLowerCase()}`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-11 w-[340px] items-center gap-2.5 rounded-full border border-hairline/[0.09] bg-surface px-4 shadow-soft transition focus-within:border-accent/50">
+              <SearchIcon size={16} className="shrink-0 text-faint" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={category ? `Search in ${category.name}` : 'Search products, brands'}
+                className="min-w-0 flex-1 bg-transparent text-[13.5px] text-fg outline-none placeholder:text-faint"
+              />
+              {q && (
+                <button onClick={() => setQ('')} aria-label="Clear" className="press grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface3">
+                  <X size={12} className="text-muted" />
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                aria-label="Sort products"
+                className="h-11 appearance-none rounded-full border border-hairline/[0.09] bg-surface pl-4 pr-9 text-[13px] font-semibold text-fg shadow-soft outline-none transition hover:bg-surface2 focus:border-accent/50"
+              >
+                {SORTS.map((s) => (
+                  <option key={s.key} value={s.key}>{s.label}</option>
+                ))}
+              </select>
+              <ChevronDown size={15} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            </div>
+          </div>
+        </div>
+
+        {/* Category filter chips */}
+        {topCats.length > 0 && (
+          <div className="mt-7 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQ('');
+                params.delete('cat');
+                setParams(params, { replace: true });
+              }}
+              className={chip(!catId)}
+            >
+              {t('footerShopAll')}
+            </button>
+            {topCats.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  params.set('cat', c.id);
+                  setParams(params, { replace: true });
+                }}
+                className={chip(catId === c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {hasCategory && subCats.length > 0 && !searching && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-[12px] font-medium text-faint">{category?.name}:</span>
+            {subCats.map((c) => (
+              <button key={c.id} type="button" onClick={() => setParams({ cat: c.id })} className={chip(false)}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {error && !desktopBusy ? (
+          <div className="mt-10">
+            <EmptyState
+              tone="danger"
+              icon={<Package size={24} />}
+              title="Something went wrong"
+              body="We could not reach the shop. Check your connection and search again."
+              action={
+                <button onClick={() => setQ(q)} className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand">
+                  Retry
+                </button>
+              }
+            />
+          </div>
+        ) : desktopBusy ? (
+          <div className="mt-8 grid grid-cols-4 gap-5 xl:grid-cols-5">
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="overflow-hidden rounded-2xl border border-hairline/[0.07] bg-surface shadow-soft">
+                <div className="skeleton aspect-square w-full" />
+                <div className="space-y-2 p-4">
+                  <div className="skeleton h-3 w-1/2 rounded" />
+                  <div className="skeleton h-4 w-5/6 rounded" />
+                  <div className="skeleton h-5 w-1/3 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : showSubCats ? (
+          <div className="mt-8 grid grid-cols-4 gap-4">
+            {subCats.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setParams({ cat: c.id })}
+                className="press flex items-center gap-3.5 rounded-2xl border border-hairline/[0.07] bg-surface p-4 text-left shadow-soft transition hover:-translate-y-1 hover:shadow-lift"
+              >
+                <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent/10 text-accent">
+                  {c.image_url ? <img src={c.image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Folder size={19} />}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-tight text-fg">{c.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : desktopCount === 0 ? (
+          <div className="mt-10">
+            <EmptyState
+              icon={<SearchIcon size={24} />}
+              title={searching ? `No results for “${q.trim()}”` : hasCategory ? 'Nothing here yet' : 'The shelves are being stocked'}
+              body={searching ? 'Check the spelling or try a more general word.' : 'New products land here every week. Check back in a moment.'}
+              action={
+                searching || hasCategory ? (
+                  <button
+                    onClick={() => {
+                      setQ('');
+                      params.delete('cat');
+                      setParams(params, { replace: true });
+                    }}
+                    className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+                  >
+                    {t('footerShopAll')}
+                  </button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <div className="mt-8 space-y-6">
+            {desktopOfficial.length > 0 && (
+              <div className="grid grid-cols-4 gap-5 xl:grid-cols-5">
+                {desktopOfficial.map((p, i) => (
+                  <ProductCardDesktop key={p.id} product={p} showQty eager={i < 5} />
+                ))}
+              </div>
+            )}
+
+            {desktopOfficial.length > 0 && desktopSellers.length > 0 && (
+              <div className="flex items-center gap-3 pt-1">
+                <span className="h-px flex-1 bg-hairline/[0.08]" />
+                <span className="rounded-full bg-surface2 px-3 py-1 text-[11px] font-semibold text-muted">{t('sellerMarketplace')}</span>
+                <span className="h-px flex-1 bg-hairline/[0.08]" />
+              </div>
+            )}
+
+            {desktopSellers.length > 0 && (
+              <div className="grid grid-cols-4 gap-5 xl:grid-cols-5">
+                {desktopSellers.map((p, i) => (
+                  <ProductCardDesktop key={p.id} product={p} showQty eager={i < 5} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <DesktopFooter />
+      </div>
+
+      {/* ================= MOBILE VIEW (unchanged) ================= */}
+      <div className="lg:hidden">
     <Screen>
       {/* Sticky search chrome */}
       <div className="pt-safe glass-strong sticky top-0 z-30 shadow-[0_1px_0_rgb(var(--line)/0.06)]">
@@ -436,5 +668,7 @@ export default function Search() {
         </div>
       </Sheet>
     </Screen>
+      </div>
+    </>
   );
 }
