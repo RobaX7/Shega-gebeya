@@ -112,7 +112,7 @@ export default function VersionGate({ children }: { children: ReactNode }) {
 
           <p className="mt-3 text-[14px] text-muted leading-relaxed max-w-[300px]">
             {config?.update_message ||
-              'A newer version of Shega Gebeya is available. Please update to continue.'}
+              'A newer version of MelaSeek is available. Please update to continue.'}
           </p>
 
           <div className="mt-4 flex items-center gap-2 text-[11px] text-muted">
@@ -139,7 +139,7 @@ export default function VersionGate({ children }: { children: ReactNode }) {
         </div>
 
         <div className="pb-6 text-center text-[10px] text-faint">
-          Shega Gebeya · v{APP_VERSION}
+          MelaSeek · v{APP_VERSION}
         </div>
       </div>
     );

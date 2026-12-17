@@ -89,12 +89,12 @@ export default function Header({
         )}
       >
         <div className="flex h-[68px] items-center gap-4">
-          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Shega Gebeya home">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="MelaSeek home">
             <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
               <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
             </span>
             <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
-              Shega Gebeya
+              MelaSeek
             </span>
           </Link>
 
@@ -160,12 +160,12 @@ export default function Header({
         )}
       >
       <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">
-        <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="Shega Gebeya home">
+        <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="MelaSeek home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
           <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-onink ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
             <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
           </span>
-          <span className="min-w-0 truncate whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">Shega Gebeya</span>
+          <span className="min-w-0 truncate whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">MelaSeek</span>
         </Link>
 
         {/* Desktop search + nav */}

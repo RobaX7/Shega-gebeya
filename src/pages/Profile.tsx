@@ -124,14 +124,14 @@ export default function Profile() {
               <Link to="/profile/edit" className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className="truncate text-[17px] font-semibold tracking-tight text-fg">
-                    {profile?.full_name || 'Shega user'}
+                    {profile?.full_name || 'MelaSeek user'}
                   </span>
                   {verified && <VerifiedBadge size={16} />}
                 </span>
                 {profile?.username ? (
                   <p className="mt-0.5 truncate text-[12.5px] text-muted">@{profile.username}</p>
                 ) : (
-                  <p className="mt-0.5 text-[12.5px] font-semibold text-accent">Add your Shega ID</p>
+                  <p className="mt-0.5 text-[12.5px] font-semibold text-accent">Add your MelaSeek ID</p>
                 )}
                 {profile?.bio ? (
                   <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-muted">{profile.bio}</p>
@@ -191,7 +191,7 @@ export default function Profile() {
             <p className="tnum relative mt-2 text-[32px] font-light leading-none tracking-tighter">
               {hidden ? '••••••' : birr(profile?.balance ?? 0)}
             </p>
-            <p className="relative mt-1 text-[11.5px] font-medium text-onbrand/75">Available · Shega wallet</p>
+            <p className="relative mt-1 text-[11.5px] font-medium text-onbrand/75">Available · MelaSeek wallet</p>
 
             <div className="relative mt-4 flex items-center gap-1.5">
               <button
@@ -334,7 +334,7 @@ export default function Profile() {
           <div className="card mt-2.5 overflow-hidden p-0">
             <Link to="/about" className="press flex items-center gap-3 border-b border-hairline/[0.07] px-4 py-3.5">
               <Info size={18} className="shrink-0 text-fg" />
-              <span className="flex-1 text-[14.5px] font-medium text-fg">About Shega</span>
+              <span className="flex-1 text-[14.5px] font-medium text-fg">About MelaSeek</span>
               <ChevronRight size={16} className="text-faint" />
             </Link>
             {isAdmin && (

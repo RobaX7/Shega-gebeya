@@ -237,7 +237,7 @@ export function SendMoneyModal({ onClose, onDone }: SheetProps) {
 
   const lookup = async () => {
     setError(null);
-    if (!recipient.trim()) return setError('Enter the username, email or Shega ID');
+    if (!recipient.trim()) return setError('Enter the username, email or MelaSeek ID');
     if (!n || n < 1) return setError('Enter an amount of at least 1 ETB');
     if (n > spendable) {
       return setError(`That is more than your available balance (${birr(spendable)})`);
@@ -252,7 +252,7 @@ export function SendMoneyModal({ onClose, onDone }: SheetProps) {
 
     const res = data as (TransferRecipient & { found?: boolean; error?: string }) | null;
     if (!res?.found) {
-      return setError(res?.error || 'No Shega account matches that username, email or ID');
+      return setError(res?.error || 'No MelaSeek account matches that username, email or ID');
     }
     if (res.is_self) return setError('You cannot send money to yourself');
 
@@ -331,7 +331,7 @@ export function SendMoneyModal({ onClose, onDone }: SheetProps) {
           <input
             value={recipient}
             onChange={(e) => { setRecipient(e.target.value); setError(null); }}
-            placeholder="Username, email or Shega ID"
+            placeholder="Username, email or MelaSeek ID"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -384,7 +384,7 @@ export function SendMoneyModal({ onClose, onDone }: SheetProps) {
             />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[15.5px] font-bold text-fg">
-                <span className="truncate">{to.full_name || 'Shega user'}</span>
+                <span className="truncate">{to.full_name || 'MelaSeek user'}</span>
                 {(to.is_verified || isVerifiedUser(to.username)) && <VerifiedBadge size={15} />}
               </p>
               {to.username && (

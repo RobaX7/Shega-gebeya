@@ -73,7 +73,7 @@ const inboxTime = (iso?: string | null) => {
 
 const displayName = (c: Conversation) =>
   c.kind === 'direct'
-    ? c.other_user_name || (c.other_username ? `@${c.other_username}` : 'Shega user')
+    ? c.other_user_name || (c.other_username ? `@${c.other_username}` : 'MelaSeek user')
     : c.title || (c.kind === 'channel' ? 'Channel' : 'Group');
 
 /**

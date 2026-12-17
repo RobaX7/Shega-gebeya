@@ -168,7 +168,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
               <Row
                 icon={<MessageSquare size={19} />}
                 title="New chat"
-                subtitle="Message anyone on Shega"
+                subtitle="Message anyone on MelaSeek"
                 onClick={() => setMode('direct')}
               />
               <Row

@@ -273,7 +273,7 @@ export default function DealPanel({
               <p className="text-[15px] font-extrabold tracking-tight text-fg">New deal offer</p>
               <p className="text-[11px] text-muted font-semibold mt-0.5 flex items-center gap-1">
                 <ShieldCheck size={11} className="text-accent" />
-                Escrow protected · paid from Shega Money
+                Escrow protected · paid from MelaSeek Money
               </p>
             </div>
             <button
@@ -629,7 +629,7 @@ export default function DealPanel({
 
           {disputed && (
             <p className="text-[11px] text-danger/80 text-center leading-relaxed px-2">
-              Shega support will review and release or refund. Neither side can touch the funds meanwhile.
+              MelaSeek support will review and release or refund. Neither side can touch the funds meanwhile.
             </p>
           )}
         </div>

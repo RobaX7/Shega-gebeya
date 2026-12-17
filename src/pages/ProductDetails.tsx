@@ -281,7 +281,7 @@ export default function ProductDetails() {
   const avgRating = reviews.length > 0 ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length : 0;
   const mutedLine = [product.brand, isSmm ? 'SMM service' : 'Digital product', product.validity_days ? `${product.validity_days} days access` : null]
     .filter(Boolean).join(' · ');
-  const sellerName = isSmm ? 'Service provider' : 'Shega Gebeya';
+  const sellerName = isSmm ? 'Service provider' : 'MelaSeek';
 
   return (
     <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
@@ -474,7 +474,7 @@ export default function ProductDetails() {
           {/* Location / account row */}
           <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-hairline/[0.06] bg-surface px-3.5 py-3">
             <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-              Delivering to Ethiopia · <span className="font-medium text-fg">Shega wallet</span>
+              Delivering to Ethiopia · <span className="font-medium text-fg">MelaSeek wallet</span>
             </p>
             <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
               Update
