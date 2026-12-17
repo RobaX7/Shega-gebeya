@@ -480,7 +480,9 @@ export default function DealsInbox() {
     >
       <div className="page-glow" aria-hidden />
 
-      <div className="relative mx-auto max-w-2xl px-5 pt-4">
+      <div className="lg:flex lg:items-start lg:gap-0">
+        <div className="lg:sticky lg:top-0 lg:h-screen lg:w-[380px] lg:shrink-0 lg:border-r lg:border-hairline/[0.08] lg:flex lg:flex-col lg:overflow-hidden">
+          <div className="relative mx-auto max-w-2xl px-5 pt-4 lg:mx-0 lg:max-w-none lg:px-3 lg:pt-3 lg:shrink-0">
         {archivedView ? (
           <div className="flex items-center gap-2">
             <button
@@ -572,9 +574,9 @@ export default function DealsInbox() {
             })}
           </div>
         )}
-      </div>
+          </div>
 
-      <div className="relative mx-auto mt-3 max-w-2xl px-5">
+          <div className="relative mx-auto mt-3 max-w-2xl px-5 lg:mx-0 lg:max-w-none lg:mt-0 lg:px-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
         {loading && conversations.length === 0 ? (
           <div className="space-y-1">
             {Array.from({ length: 7 }).map((_, i) => (
@@ -688,6 +690,17 @@ export default function DealsInbox() {
             )}
           </>
         )}
+          </div>
+        </div>
+        <div className="hidden lg:flex lg:flex-1 lg:h-screen lg:sticky lg:top-0 lg:flex-col lg:items-center lg:justify-center lg:gap-4 lg:text-center lg:px-8">
+          <div className="grid h-28 w-28 place-items-center rounded-full bg-surface ring-1 ring-hairline/[0.08]">
+            <MessageSquare size={44} className="text-accent" />
+          </div>
+          <div>
+            <p className="text-[22px] font-semibold tracking-tight text-fg">Select a chat to start messaging</p>
+            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted max-w-[340px] mx-auto">Pick a conversation on the left to read and reply.</p>
+          </div>
+        </div>
       </div>
 
       <NewChatSheet
