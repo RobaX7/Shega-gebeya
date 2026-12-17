@@ -102,50 +102,22 @@ export default function Header({
           <button
             type="button"
             onClick={() => nav('/search')}
-            className="ml-2 flex h-11 min-w-0 max-w-[360px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
+            className="ml-2 flex h-11 min-w-0 max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
           >
             <Search size={16} className="shrink-0 text-faint" />
             <span className="truncate">Search products, brands…</span>
           </button>
 
-          {/* Segmented nav with sliding indicator */}
-          <nav ref={navRef} className="relative ml-auto flex items-center rounded-full bg-surface2 p-1">
-            {ind && (
-              <span
-                aria-hidden
-                className="absolute bottom-1 top-1 rounded-full bg-raised shadow-soft transition-[left,width] duration-300 ease-ios"
-                style={{ left: ind.left, width: ind.width }}
-              />
-            )}
-            {DESKTOP_LINKS.map((l) => {
-              const active = l.to === activeTo;
-              return (
-                <NavLink
-                  key={l.to}
-                  to={l.to}
-                  data-to={l.to}
-                  className={cn(
-                    'relative z-10 flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-200',
-                    active ? 'text-fg' : 'text-muted hover:text-fg'
-                  )}
-                >
-                  <l.icon size={15} strokeWidth={2} className="hidden xl:block" />
-                  {l.label}
-                </NavLink>
-              );
-            })}
-          </nav>
-
           {!user ? (
             <button
               onClick={() => requireLogin()}
-              className="press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand transition hover:opacity-90"
+              className="press ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand transition hover:opacity-90"
             >
               <UserIcon size={16} />
               Sign in
             </button>
           ) : (
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <button
                 onClick={() => nav('/wallet')}
                 className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent/10 pl-2.5 pr-3.5 text-[13px] font-semibold text-fg transition hover:bg-accent/15"

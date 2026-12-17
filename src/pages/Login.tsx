@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, Wallet, Zap, Headphones, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
@@ -10,12 +10,6 @@ type Mode = 'signin' | 'signup';
 const INPUT =
   'h-[52px] w-full rounded-[14px] border border-hairline/[0.08] bg-surface2/60 px-4 text-[15px] text-fg outline-none ' +
   'transition placeholder:text-faint focus:border-accent/60 focus:ring-[3px] focus:ring-accent/[0.16]';
-
-const PERKS = [
-  { icon: Wallet, title: 'Pay from your wallet', sub: 'Top up with Telebirr or CBE' },
-  { icon: Zap, title: 'Instant delivery', sub: 'Digital goods arrive right after payment' },
-  { icon: Headphones, title: 'Support on each order', sub: 'Help is one message away' }
-];
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin');
@@ -247,27 +241,30 @@ export default function Login() {
       {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:flex fixed inset-0 z-40 overflow-y-auto bg-canvas">
         <div className="m-auto grid w-full max-w-[1220px] grid-cols-[1.05fr_1fr] gap-6 p-6">
-          {/* Brand panel: dark artwork on purpose, same as the home hero */}
+          {/* Brand photo panel: the Shega buyer artwork with a live text overlay */}
           <aside className="relative isolate flex min-h-[640px] flex-col justify-between overflow-hidden rounded-[36px] bg-[#04140e] p-11 text-white">
-            <div aria-hidden className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-0 bg-[radial-gradient(115%_90%_at_0%_0%,#0c3f27_0%,#072a1b_46%,#04140e_100%)]" />
-              <div className="absolute -left-24 top-1/3 h-[380px] w-[380px] rounded-full bg-brand-500/25 blur-[120px]" />
-              <div className="absolute -right-16 -top-24 h-[320px] w-[320px] rounded-full bg-[#f5b400]/20 blur-[120px]" />
-              <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(75%_65%_at_40%_35%,#000,transparent)]" />
-              <div className="absolute -bottom-28 -right-28 h-[440px] w-[440px] rounded-full border border-white/10" />
-              <div className="absolute -bottom-12 -right-12 h-[310px] w-[310px] rounded-full border border-[#f5b400]/30" />
-              <span className="absolute bottom-[38%] right-[34%] h-2 w-2 rounded-full bg-[#f5b400] shadow-[0_0_16px_4px_rgba(245,180,0,0.45)]" />
-            </div>
+            <img
+              src="/hero-banner.jpg"
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute inset-0 -z-10 h-full w-full select-none object-cover object-[30%_center]"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-[#04140e] via-[#04140e]/45 to-[#04140e]/15"
+            />
 
             <div className="relative z-10 flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center overflow-hidden rounded-[14px] bg-white p-1">
+              <span className="grid h-11 w-11 place-items-center overflow-hidden rounded-[14px] bg-white p-1 shadow-soft">
                 <img src="/logo.png" alt="" className="h-full w-full object-contain" />
               </span>
-              <span className="text-[20px] font-semibold tracking-tight">Shega Gebeya</span>
+              <span className="text-[20px] font-semibold tracking-tight drop-shadow-[0_1px_8px_rgba(4,20,14,0.6)]">
+                Shega Gebeya
+              </span>
             </div>
 
-            <div className="relative z-10">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-medium text-white/75 backdrop-blur">
+            <div className="relative z-10 max-w-[420px]">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04140e]/40 px-3 py-1.5 text-[11.5px] font-medium text-white/85 backdrop-blur">
                 <svg viewBox="0 0 28 28" className="h-4 w-4 overflow-hidden rounded-full" aria-hidden>
                   <rect width="28" height="9.4" fill="#078930" />
                   <rect y="9.4" width="28" height="9.3" fill="#fcdd09" />
@@ -278,33 +275,19 @@ export default function Login() {
                 Ethiopia’s digital marketplace
               </span>
 
-              <h1 className="mt-5 text-[48px] font-extrabold leading-[1.04] tracking-tight">
+              <h1 className="mt-4 text-[44px] font-extrabold leading-[1.04] tracking-tight drop-shadow-[0_2px_16px_rgba(4,20,14,0.55)]">
                 Buy. Download.
                 <br />
                 <span className="bg-gradient-to-r from-[#f5b400] via-[#ffd766] to-[#b3e5c6] bg-clip-text text-transparent">
                   Done.
                 </span>
               </h1>
-              <p className="mt-4 max-w-[40ch] text-[16px] leading-relaxed text-white/70">
+              <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-white/80">
                 AI tools, game top-ups, subscriptions and seller services — paid in Birr.
               </p>
-
-              <ul className="mt-8 space-y-4">
-                {PERKS.map(({ icon: Icon, title, sub }) => (
-                  <li key={title} className="flex items-center gap-3.5">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-[#f5b400]">
-                      <Icon size={18} strokeWidth={2} />
-                    </span>
-                    <span>
-                      <span className="block text-[14.5px] font-semibold leading-tight">{title}</span>
-                      <span className="mt-0.5 block text-[12.5px] text-white/60">{sub}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
             </div>
 
-            <p className="relative z-10 text-[12px] text-white/45">© Shega Gebeya. All rights reserved.</p>
+            <p className="relative z-10 text-[12px] text-white/55">© Shega Gebeya. All rights reserved.</p>
           </aside>
 
           {/* Form panel */}

@@ -5,7 +5,7 @@ import ProductCard from '@/components/ProductCard';
 import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
-import Hero from '@/components/home/HomeHero';
+import DesktopHero from '@/components/home/DesktopHero';
 import Marquee from '@/components/home/Marquee';
 import CategoryStrip from '@/components/CategoryStrip';
 import CategoryStripDesktop from '@/components/CategoryStripDesktop';
@@ -227,7 +227,7 @@ export default function Home() {
 
       {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:block pt-3 pb-24">
-        <Hero />
+        <DesktopHero />
         <Marquee />
         <HomeHighlightsDesktop />
         <CategoryStripDesktop cats={stripCats} />

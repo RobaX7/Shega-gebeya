@@ -28,6 +28,7 @@ import SellerDashboard from '@/pages/SellerDashboard';
 import UploadProduct from '@/pages/seller/UploadProduct';
 import SellerProductDetail from '@/pages/seller/SellerProductDetail';
 import BottomNav from '@/components/BottomNav';
+import DesktopDock from '@/components/DesktopDock';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
 import AdminLayout from '@/pages/admin/AdminLayout';
@@ -193,6 +194,7 @@ export default function App() {
           </Routes>
         </div>
         {showNav && <BottomNav />}
+        {showNav && <DesktopDock />}
       </div>
     </VersionGate>
   );
