@@ -2,10 +2,15 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
+import DesktopHero from '@/components/home/DesktopHero';
+import Marquee from '@/components/home/Marquee';
 import CategoryStrip from '@/components/CategoryStrip';
+import CategoryStripDesktop from '@/components/CategoryStripDesktop';
 import HomeHighlights from '@/components/home/HomeHighlights';
+import HomeHighlightsDesktop from '@/components/home/HomeHighlightsDesktop';
 import PopupNotification from '@/components/PopupNotification';
 import Reveal from '@/components/home/Reveal';
 import useSmoothScroll from '@/hooks/useSmoothScroll';
@@ -146,6 +151,41 @@ export default function Home() {
   const firstName = (profile?.full_name || '').trim().split(' ')[0];
   const empty = officialGroups.length === 0 && sellerGroups.length === 0;
 
+  // Desktop (>=1024px): wide layout on the same calm tokens as the mobile app.
+  const renderDesktopGroup = (g: Group, gi: number) => (
+    <Reveal key={g.key} className="mt-9" y={22}>
+      <section aria-label={g.name}>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 className="min-w-0 truncate text-[22px] font-semibold tracking-tight text-fg">{g.name}</h2>
+          {g.key !== '__uncat__' && (
+            <Link
+              to={`/search?cat=${g.key}`}
+              className="press inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-accent transition hover:opacity-80"
+            >
+              See all <ArrowUpRight size={14} />
+            </Link>
+          )}
+        </div>
+
+        {g.displayMode === 'carousel' ? (
+          <div className="flex gap-[18px] overflow-x-auto pb-2 no-scrollbar">
+            {g.products.map((p, i) => (
+              <div key={p.id} className="w-[196px] shrink-0">
+                <ProductCardDesktop product={p} eager={gi === 0 && i < 8} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="product-grid grid">
+            {g.products.map((p, i) => (
+              <ProductCardDesktop key={p.id} product={p} eager={gi === 0 && i < 8} />
+            ))}
+          </div>
+        )}
+      </section>
+    </Reveal>
+  );
+
   const renderGroup = (g: Group) => (
     <Reveal key={g.key} className="mt-7" y={18}>
       <section className="anchor-header">
@@ -185,6 +225,102 @@ export default function Home() {
       <PopupNotification />
       <OfflineBanner />
 
+      {/* ================= DESKTOP VIEW ================= */}
+      <div className="hidden lg:block pt-3 pb-24">
+        <DesktopHero />
+        <Marquee />
+        <HomeHighlightsDesktop />
+        <CategoryStripDesktop cats={stripCats} />
+
+        {loading ? (
+          <div className="mt-9 space-y-10">
+            {Array.from({ length: 2 }).map((_, s) => (
+              <section key={s}>
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="skeleton h-6 w-44 rounded-lg" />
+                  <div className="skeleton h-4 w-14 rounded-lg" />
+                </div>
+                <div className="product-grid grid">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface">
+                      <div className="skeleton aspect-square w-full" />
+                      <div className="space-y-2 p-3.5">
+                        <div className="skeleton h-3 w-4/5 rounded" />
+                        <div className="skeleton h-3 w-1/2 rounded" />
+                        <div className="skeleton mt-3 h-5 w-1/3 rounded" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : empty ? (
+          <EmptyState
+            icon={<Search size={24} />}
+            title="The shelves are being stocked"
+            body="New products land here every week. Check back in a moment."
+            action={
+              <button
+                onClick={load}
+                className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+              >
+                Refresh
+              </button>
+            }
+          />
+        ) : (
+          <>
+            {officialGroups.map((g, gi) => renderDesktopGroup(g, gi))}
+
+            {sellerGroups.length > 0 && (
+              <Reveal className="mt-12" y={16}>
+                <div className="flex items-center gap-3">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-accent/10 text-accent">
+                    <Store size={17} strokeWidth={1.8} />
+                  </span>
+                  <h2 className="text-[22px] font-semibold tracking-tight text-fg">Seller marketplace</h2>
+                </div>
+              </Reveal>
+            )}
+
+            {sellerGroups.map((g, gi) => renderDesktopGroup(g, gi + officialGroups.length))}
+          </>
+        )}
+
+        <Reveal className="mt-12" y={22}>
+          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#04140e] px-12 py-12 text-white">
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              <div className="absolute inset-0 bg-[radial-gradient(115%_90%_at_0%_0%,#0c3f27_0%,#072a1b_46%,#04140e_100%)]" />
+              <div className="absolute -right-10 -top-20 h-64 w-64 rounded-full bg-[#f5b400]/20 blur-[110px]" />
+              <div className="absolute -bottom-24 left-10 h-64 w-64 rounded-full bg-brand-500/25 blur-[110px]" />
+              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(70%_70%_at_25%_30%,#000,transparent)]" />
+            </div>
+            <div className="relative z-10 flex items-center justify-between gap-10">
+              <div className="max-w-[54ch]">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-medium text-white/75 backdrop-blur">
+                  <Store size={14} className="text-[#f5b400]" strokeWidth={2} /> Seller storefront
+                </span>
+                <h2 className="mt-4 text-[32px] font-semibold leading-tight tracking-tight">
+                  Have something to sell?
+                </h2>
+                <p className="mt-2 text-[15px] leading-relaxed text-white/65">
+                  Reach buyers across Ethiopia. Manage products, orders and payouts from one dashboard.
+                </p>
+              </div>
+              <Link
+                to="/become-seller"
+                className="press inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[#f5b400] px-6 text-[14px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
+              >
+                Start selling <ArrowRight size={16} />
+              </Link>
+            </div>
+          </section>
+        </Reveal>
+      </div>
+
+      {/* ================= MOBILE VIEW (unchanged) ================= */}
+      <div className="lg:hidden">
       <div className="nav-space relative">
         <div className="page-glow" aria-hidden />
 
@@ -364,6 +500,7 @@ export default function Home() {
             </section>
           </Reveal>
         </div>
+      </div>
       </div>
     </>
   );

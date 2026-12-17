@@ -28,6 +28,7 @@ import SellerDashboard from '@/pages/SellerDashboard';
 import UploadProduct from '@/pages/seller/UploadProduct';
 import SellerProductDetail from '@/pages/seller/SellerProductDetail';
 import BottomNav from '@/components/BottomNav';
+import DesktopDock from '@/components/DesktopDock';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
 import AdminLayout from '@/pages/admin/AdminLayout';
@@ -132,7 +133,7 @@ export default function App() {
       <LoginRequiredBridge />
       <BackButtonHandler />
       <div className="relative min-h-screen w-full bg-canvas text-fg">
-        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px]'}>
+        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1320px] lg:px-6'}>
           <Header showSearch={location.pathname === '/'} hide={!showHeader} />
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}
@@ -193,6 +194,7 @@ export default function App() {
           </Routes>
         </div>
         {showNav && <BottomNav />}
+        {showNav && <DesktopDock />}
       </div>
     </VersionGate>
   );

@@ -10,9 +10,9 @@ import Avatar from '@/components/ui/Avatar';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
-  { to: '/categories', label: 'Browse', icon: LayoutGrid },
-  { to: '/my-products', label: 'Library', icon: Package },
-  { to: '/profile', label: 'You', icon: UserIcon }
+  { to: '/categories', label: 'Categories', icon: LayoutGrid },
+  { to: '/my-products', label: 'My Products', icon: Package },
+  { to: '/profile', label: 'Profile', icon: UserIcon }
 ];
 
 const HIDE_KEY = 'shega_balance_hidden';
@@ -79,14 +79,86 @@ export default function Header({
   }, [user]);
 
   return (
-    <header
-      className={cn(
-        'pt-safe sticky top-0 z-30 transition-colors duration-300',
-        scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
-        desktopOnly && 'hidden lg:block',
-        hide && 'hidden'
-      )}
-    >
+    <>
+      {/* ================= DESKTOP VIEW ================= */}
+      <div
+        className={cn(
+          'sticky top-0 z-30 hidden safe-top transition-colors duration-300 lg:block',
+          hide && 'lg:hidden',
+          scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.06)]' : 'bg-transparent'
+        )}
+      >
+        <div className="flex h-[68px] items-center gap-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Shega Gebeya home">
+            <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
+              <img src="/logo-v2.png" alt="" className="h-full w-full object-contain" />
+            </span>
+            <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
+              Shega Gebeya
+            </span>
+          </Link>
+
+          {/* Search pill */}
+          <button
+            type="button"
+            onClick={() => nav('/search')}
+            className="ml-2 flex h-11 min-w-0 max-w-[460px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
+          >
+            <Search size={16} className="shrink-0 text-faint" />
+            <span className="truncate">Search products, brands…</span>
+          </button>
+
+          {!user ? (
+            <button
+              onClick={() => requireLogin()}
+              className="press ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-5 text-[13.5px] font-semibold text-onbrand transition hover:opacity-90"
+            >
+              <UserIcon size={16} />
+              Sign in
+            </button>
+          ) : (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button
+                onClick={() => nav('/wallet')}
+                className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent/10 pl-2.5 pr-3.5 text-[13px] font-semibold text-fg transition hover:bg-accent/15"
+                aria-label="Wallet"
+              >
+                <Wallet size={15} className="text-accent" strokeWidth={2.2} />
+                <span className="tnum whitespace-nowrap">
+                  {hidden ? '••••' : `ETB ${(profile?.balance ?? 0).toFixed(0)}`}
+                </span>
+              </button>
+
+              <button
+                onClick={() => nav('/notifications')}
+                aria-label="Notifications"
+                className="press relative grid h-10 w-10 place-items-center rounded-full text-fg transition hover:bg-surface2"
+              >
+                <Bell size={18} strokeWidth={2} />
+                {unread > 0 && (
+                  <span className="tnum absolute right-1 top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                )}
+              </button>
+
+              <button onClick={() => nav('/profile')} aria-label="Profile" className="press shrink-0 rounded-full">
+                <Avatar src={avatarUrl} name={profile?.full_name} email={profile?.email} size={38} ring />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ================= MOBILE VIEW (unchanged) ================= */}
+      <header
+        className={cn(
+          'pt-safe sticky top-0 z-30 transition-colors duration-300',
+          scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
+          hide && 'hidden',
+          desktopOnly ? 'hidden' : 'lg:hidden'
+        )}
+      >
       <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">
         <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="Shega Gebeya home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
@@ -181,6 +253,7 @@ export default function Header({
           )}
         </div>
       </div>
-    </header>
+      </header>
+    </>
   );
 }
