@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, MessageSquare, PenSquare, Users, Megaphone, X,
   Pin, PinOff, BellOff, Bell, CheckCheck, Archive, ArchiveRestore,
   Trash2, LogOut, ChevronLeft, Loader2,
 } from 'lucide-react';
 import NewChatSheet from '@/components/chat/NewChatSheet';
+import ChatRoom from '@/pages/ChatRoom';
 import Avatar from '@/components/ui/Avatar';
 import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import Skeleton from '@/components/ui/Skeleton';
@@ -101,6 +102,26 @@ export default function DealsInbox() {
   const { user } = useAuth();
   const nav = useNavigate();
   const { push } = useToast();
+
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    try { return new URLSearchParams(window.location.search).get('chat'); } catch { return null; }
+  });
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (selectedId) url.searchParams.set('chat', selectedId);
+      else url.searchParams.delete('chat');
+      window.history.replaceState({}, '', url);
+    } catch { /* ignore */ }
+  }, [selectedId]);
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -619,13 +640,17 @@ export default function DealsInbox() {
                 return (
                   <div key={chat.conversation_id}>
                     <button
-                      onClick={() => { if (!longPressed.current) nav(`/chat/${chat.conversation_id}`); longPressed.current = false; }}
+                      onClick={() => {
+                        if (longPressed.current) { longPressed.current = false; return; }
+                        if (isDesktop) setSelectedId(chat.conversation_id);
+                        else nav(`/chat/${chat.conversation_id}`);
+                      }}
                       onContextMenu={(e) => { e.preventDefault(); openActions(chat); }}
                       onTouchStart={() => startPress(chat)}
                       onTouchMove={cancelPress}
                       onTouchEnd={cancelPress}
                       onTouchCancel={cancelPress}
-                      className="flex w-full min-w-0 items-center gap-3.5 py-2.5 text-left active:bg-surface2/50"
+                      className={`flex w-full min-w-0 items-center gap-3.5 py-2.5 text-left active:bg-surface2/50 ${isDesktop && selectedId === chat.conversation_id ? 'bg-surface2/60' : ''}`}
                     >
                       <div className="relative shrink-0">
                         {isRoom(chat) && !avatarUrls[chat.conversation_id] ? (
@@ -692,14 +717,20 @@ export default function DealsInbox() {
         )}
           </div>
         </div>
-        <div className="hidden lg:flex lg:flex-1 lg:h-screen lg:sticky lg:top-0 lg:flex-col lg:items-center lg:justify-center lg:gap-4 lg:text-center lg:px-8">
-          <div className="grid h-28 w-28 place-items-center rounded-full bg-surface ring-1 ring-hairline/[0.08]">
-            <MessageSquare size={44} className="text-accent" />
-          </div>
-          <div>
-            <p className="text-[22px] font-semibold tracking-tight text-fg">Select a chat to start messaging</p>
-            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted max-w-[340px] mx-auto">Pick a conversation on the left to read and reply.</p>
-          </div>
+        <div className="hidden lg:flex lg:flex-1 lg:h-screen lg:sticky lg:top-0 lg:flex-col lg:overflow-hidden">
+          {selectedId ? (
+            <ChatRoom key={selectedId} embedded embeddedId={selectedId} onClose={() => setSelectedId(null)} />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center px-8">
+              <div className="grid h-28 w-28 place-items-center rounded-full bg-surface ring-1 ring-hairline/[0.08]">
+                <MessageSquare size={44} className="text-accent" />
+              </div>
+              <div>
+                <p className="text-[22px] font-semibold tracking-tight text-fg">Select a chat to start messaging</p>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted max-w-[340px] mx-auto">Pick a conversation on the left to read and reply.</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

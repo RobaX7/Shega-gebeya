@@ -82,8 +82,9 @@ const sameRun = (a?: Message, b?: Message) => {
   return Math.abs(new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) < GROUP_GAP;
 };
 
-export default function ChatRoom() {
-  const { id } = useParams();
+export default function ChatRoom({ embedded = false, embeddedId, onClose }: { embedded?: boolean; embeddedId?: string; onClose?: () => void } = {}) {
+  const { id: routeId } = useParams();
+  const id = embeddedId ?? routeId;
   const [params] = useSearchParams();
   const nav = useNavigate();
   const { user, profile } = useAuth();
@@ -549,6 +550,7 @@ export default function ChatRoom() {
   // scroll while this route is open, or the browser can drag the page around
   // behind the keyboard. Released on the way out.
   useEffect(() => {
+    if (embedded) return;
     const root = document.documentElement;
     root.classList.add('app-locked');
     document.body.classList.add('app-locked');
@@ -557,7 +559,7 @@ export default function ChatRoom() {
       root.classList.remove('app-locked');
       document.body.classList.remove('app-locked');
     };
-  }, []);
+  }, [embedded]);
 
   // Track the keyboard through the visual viewport (Android Chrome + iOS).
   useEffect(() => {
@@ -1007,13 +1009,13 @@ export default function ChatRoom() {
   }, []);
 
   return (
-    <div className="app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg">
+    <div className={embedded ? 'app-screen flex h-full flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
       {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
           left-aligned. The avatar + name open the chat details page. */}
       <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
         <div className="flex items-center gap-1 px-1.5 py-2">
           <button
-            onClick={() => nav('/deals')}
+            onClick={() => (onClose ? onClose() : nav('/deals'))}
             aria-label="Back"
             className="press grid h-10 w-10 shrink-0 place-items-center rounded-full text-fg"
           >
