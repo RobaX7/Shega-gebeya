@@ -131,8 +131,8 @@ export default function App() {
       <PresenceHeartbeat />
       <LoginRequiredBridge />
       <BackButtonHandler />
-      <div className="relative min-h-screen w-full bg-canvas text-fg">
-        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px]'}>
+      <div className="relative min-h-screen w-full bg-canvas text-fg lg:bg-[#eef5f0]">
+        <div className={isAdminRoute ? '' : 'lg:mx-auto lg:max-w-[1280px] lg:px-4'}>
           <Header showSearch={location.pathname === '/'} hide={!showHeader} />
           <Routes>
             {!user && <Route path="/login" element={<Login />} />}

@@ -2,10 +2,15 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
+import Hero from '@/components/home/HomeHero';
+import Marquee from '@/components/home/Marquee';
 import CategoryStrip from '@/components/CategoryStrip';
+import CategoryStripDesktop from '@/components/CategoryStripDesktop';
 import HomeHighlights from '@/components/home/HomeHighlights';
+import HomeHighlightsDesktop from '@/components/home/HomeHighlightsDesktop';
 import PopupNotification from '@/components/PopupNotification';
 import Reveal from '@/components/home/Reveal';
 import useSmoothScroll from '@/hooks/useSmoothScroll';
@@ -146,6 +151,46 @@ export default function Home() {
   const firstName = (profile?.full_name || '').trim().split(' ')[0];
   const empty = officialGroups.length === 0 && sellerGroups.length === 0;
 
+  // Desktop (>=1024px): the old backup design, untouched by the mobile redesign.
+  const renderDesktopGroup = (g: Group, gi: number) => (
+    <Reveal key={g.key} className="mt-6" y={22}>
+      <section className="rounded-[28px] border border-ink-900/[0.05] bg-white p-6">
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600/60">
+              {String(gi + 1).padStart(2, '0')} · Collection
+            </p>
+            <h2 className="mt-0.5 truncate text-[24px] font-extrabold tracking-tight text-ink-900">{g.name}</h2>
+          </div>
+          {g.key !== '__uncat__' && (
+            <Link
+              to={`/search?cat=${g.key}`}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink-900/[0.04] px-3.5 text-[12px] font-semibold text-ink-600 transition hover:bg-ink-900/[0.08] hover:text-ink-900"
+            >
+              See all <ArrowUpRight size={13} />
+            </Link>
+          )}
+        </div>
+
+        {g.displayMode === 'carousel' ? (
+          <HScroll>
+            {g.products.map((p) => (
+              <div key={p.id} className="shrink-0 w-[192px]">
+                <ProductCardDesktop product={p} />
+              </div>
+            ))}
+          </HScroll>
+        ) : (
+          <div className="grid grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
+            {g.products.map((p) => (
+              <ProductCardDesktop key={p.id} product={p} />
+            ))}
+          </div>
+        )}
+      </section>
+    </Reveal>
+  );
+
   const renderGroup = (g: Group) => (
     <Reveal key={g.key} className="mt-7" y={18}>
       <section className="anchor-header">
@@ -185,6 +230,103 @@ export default function Home() {
       <PopupNotification />
       <OfflineBanner />
 
+      {/* ================= DESKTOP VIEW (old backup design) ================= */}
+      <div className="hidden lg:block px-6 pt-4 pb-28">
+        <Hero />
+        <Marquee />
+        <HomeHighlightsDesktop />
+        <CategoryStripDesktop cats={stripCats} />
+
+        {loading ? (
+          <div className="mt-8 space-y-8">
+            {Array.from({ length: 2 }).map((_, s) => (
+              <section key={s}>
+                <div className="mb-3 flex items-end justify-between">
+                  <div>
+                    <div className="skeleton h-2.5 w-20 rounded" />
+                    <div className="skeleton mt-2 h-5 w-40 rounded" />
+                  </div>
+                  <div className="skeleton h-9 w-24 rounded-full" />
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 product-grid">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="overflow-hidden rounded-3xl bg-white shadow-apple lg:rounded-2xl">
+                      <div className="skeleton aspect-square w-full" />
+                      <div className="p-3.5">
+                        <div className="skeleton h-3 w-3/4 rounded" />
+                        <div className="skeleton h-3 w-1/2 rounded mt-2" />
+                        <div className="skeleton h-4 w-1/3 rounded mt-2" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : empty ? (
+          <div className="mt-14 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-ink-900/[0.06] bg-white">
+              <Search size={22} className="text-ink-400" />
+            </div>
+            <p className="mt-4 text-sm font-semibold">No products yet</p>
+            <p className="mt-1 text-xs text-ink-500">New drops land soon.</p>
+            <button
+              onClick={load}
+              className="mt-4 h-10 rounded-full bg-ink-900 px-5 text-xs font-semibold text-white transition hover:bg-ink-600"
+            >
+              Refresh
+            </button>
+          </div>
+        ) : (
+          <>
+            {officialGroups.map((g, gi) => renderDesktopGroup(g, gi))}
+
+            {sellerGroups.length > 0 && (
+              <Reveal className="mt-11 mb-6" y={16}>
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-ink-900/10" />
+                  <div className="flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-4 py-2 shadow-sm">
+                    <Store size={15} className="text-brand-600" />
+                    <span className="text-[12.5px] font-extrabold tracking-tight text-brand-700">Seller Marketplace</span>
+                  </div>
+                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-ink-900/10" />
+                </div>
+              </Reveal>
+            )}
+
+            {sellerGroups.map((g, gi) => renderDesktopGroup(g, gi + officialGroups.length))}
+          </>
+        )}
+
+        <Reveal className="mt-10" y={22}>
+          <section className="relative isolate overflow-hidden rounded-[28px] bg-[#06251a] px-10 py-10 text-white">
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-[#f5b400]/20 blur-[90px]" />
+              <div className="absolute -bottom-20 left-0 h-56 w-56 rounded-full bg-brand-500/25 blur-[90px]" />
+              <div className="absolute inset-0 opacity-[0.1] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(70%_70%_at_30%_30%,#000,transparent)]" />
+            </div>
+            <div className="relative z-10 max-w-[54ch]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#f5b400]">Open a storefront</p>
+              <h2 className="mt-2 text-[30px] font-extrabold leading-tight tracking-tight">
+                Have something to sell?
+              </h2>
+              <p className="mt-2 text-[15px] leading-relaxed text-white/65">
+                Reach buyers across Ethiopia with a Shega Gebeya storefront — manage products,
+                orders and payouts from one dashboard.
+              </p>
+              <Link
+                to="/become-seller"
+                className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#f5b400] px-5 text-[13px] font-bold text-[#10331f] transition hover:-translate-y-0.5 hover:brightness-105"
+              >
+                Start selling <ArrowRight size={15} />
+              </Link>
+            </div>
+          </section>
+        </Reveal>
+      </div>
+
+      {/* ================= MOBILE VIEW (unchanged) ================= */}
+      <div className="lg:hidden">
       <div className="nav-space relative">
         <div className="page-glow" aria-hidden />
 
@@ -364,6 +506,7 @@ export default function Home() {
             </section>
           </Reveal>
         </div>
+      </div>
       </div>
     </>
   );

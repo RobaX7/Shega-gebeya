@@ -4,15 +4,15 @@ import { Wallet, Search, Bell, Home as HomeIcon, LayoutGrid, Package, User as Us
 import { requireLogin } from '@/lib/requireLogin';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { cn } from '@/lib/utils';
+import { cn, initials } from '@/lib/utils';
 import { useScrolled } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
-  { to: '/categories', label: 'Browse', icon: LayoutGrid },
-  { to: '/my-products', label: 'Library', icon: Package },
-  { to: '/profile', label: 'You', icon: UserIcon }
+  { to: '/categories', label: 'Categories', icon: LayoutGrid },
+  { to: '/my-products', label: 'My Products', icon: Package },
+  { to: '/profile', label: 'Profile', icon: UserIcon }
 ];
 
 const HIDE_KEY = 'shega_balance_hidden';
@@ -79,14 +79,109 @@ export default function Header({
   }, [user]);
 
   return (
-    <header
-      className={cn(
-        'pt-safe sticky top-0 z-30 transition-colors duration-300',
-        scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
-        desktopOnly && 'hidden lg:block',
-        hide && 'hidden'
-      )}
-    >
+    <>
+      {/* ================= DESKTOP VIEW (old backup design) ================= */}
+      <div className={cn(
+        'sticky top-0 z-30 bg-[#eef5f0] safe-top rounded-b-[32px] shadow-[0_4px_24px_rgba(0,0,0,0.02)]',
+        hide ? 'hidden' : 'hidden lg:block'
+      )}>
+        <div className="px-3 pt-3 pb-2">
+          <div className="bg-[radial-gradient(circle_at_88%_22%,rgba(255,255,255,0.16),transparent_42%),linear-gradient(135deg,#3f9b63_0%,#1c854a_48%,#2e8f56_100%)] lg:bg-none lg:bg-brand-500 rounded-[28px] shadow-apple-lg overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-2 lg:gap-5 lg:px-6">
+              <Link to="/" className="flex items-center gap-2.5 active:scale-[0.98] transition min-w-0">
+                <img src="/logo-v2.png" alt="Shega" className="w-11 h-11 rounded-[14px] bg-white p-1 object-contain shadow-sm lg:w-9 lg:h-9 lg:rounded-xl lg:bg-transparent lg:p-0 lg:object-cover lg:shadow-none lg:ring-2 lg:ring-white/20 shrink-0" />
+                <span className="font-semibold text-[20px] lg:font-bold lg:text-[16px] tracking-tight text-white truncate lg:hidden xl:inline">Shega Gebeya</span>
+              </Link>
+
+              {/* Desktop: search */}
+              <button onClick={() => nav('/search')} className="hidden lg:flex flex-1 min-w-0 max-w-sm h-10 items-center gap-2.5 px-4 rounded-full bg-white text-ink-400 text-[13px] hover:bg-ink-50 transition shadow-sm">
+                <Search size={16} className="shrink-0" />
+                <span className="truncate">Search products…</span>
+              </button>
+
+              {/* Desktop: navigation (segmented control, sliding indicator) */}
+              <nav
+                ref={navRef}
+                className="hidden lg:flex relative items-center ml-auto p-1 rounded-full bg-black/15 ring-1 ring-inset ring-white/10 backdrop-blur"
+              >
+                {ind && (
+                  <span
+                    aria-hidden
+                    className="absolute top-1 bottom-1 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+                    style={{ left: ind.left, width: ind.width }}
+                  />
+                )}
+                {DESKTOP_LINKS.map((l) => {
+                  const active = l.to === activeTo;
+                  return (
+                    <NavLink
+                      key={l.to}
+                      to={l.to}
+                      data-to={l.to}
+                      className={`relative z-10 px-3 min-[1000px]:px-3.5 h-9 flex items-center gap-1.5 rounded-full text-[14px] font-semibold whitespace-nowrap transition-colors duration-200 ${active ? 'text-ink-900' : 'text-white/90 hover:text-white'}`}
+                    >
+                      <l.icon size={16} strokeWidth={2.3} className="hidden xl:block" />
+                      {l.label}
+                    </NavLink>
+                  );
+                })}
+              </nav>
+
+              {!user ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => requireLogin()}
+                    className="h-10 px-4 lg:h-9 lg:px-5 rounded-full bg-white text-brand-700 text-[15px] lg:text-[13px] font-semibold lg:font-bold inline-flex items-center gap-2 active:scale-95 hover:shadow-md transition shadow-sm"
+                  >
+                    <UserIcon size={20} strokeWidth={2} className="lg:hidden" />
+                    Sign in
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button onClick={() => nav('/wallet')} className="h-8 pl-1 pr-3 rounded-full bg-white text-brand-700 text-[12px] font-bold flex items-center gap-1.5 active:scale-95 transition shadow-sm">
+                    <span className="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center">
+                      <Wallet size={12} strokeWidth={2.5} />
+                    </span>
+                    <span className="tabular-nums">
+                      {hidden ? '••••' : `${(profile?.balance ?? 0).toFixed(0)} birr`}
+                    </span>
+                  </button>
+
+                  <button onClick={() => nav('/notifications')} className="hidden lg:flex relative w-9 h-9 rounded-full bg-white/20 items-center justify-center hover:bg-white/30 transition" aria-label="Notifications">
+                    <Bell size={16} className="text-white" strokeWidth={2.4} />
+                    {unread > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-brand-500">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </button>
+
+                  <button onClick={() => nav('/profile')} className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-white/40 bg-white active:scale-95 transition shadow-sm">
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full bg-white text-brand-600 flex items-center justify-center font-bold text-[12px]">
+                        {initials(profile?.full_name, profile?.email)}
+                      </div>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ================= MOBILE VIEW (unchanged) ================= */}
+      <header
+        className={cn(
+          'pt-safe sticky top-0 z-30 transition-colors duration-300',
+          scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
+          hide && 'hidden',
+          desktopOnly ? 'hidden' : 'lg:hidden'
+        )}
+      >
       <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">
         <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="Shega Gebeya home">
           {/* The logo art sits on white, so it keeps a white tile in both themes. */}
@@ -181,6 +276,7 @@ export default function Header({
           )}
         </div>
       </div>
-    </header>
+      </header>
+    </>
   );
 }
