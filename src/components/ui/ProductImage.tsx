@@ -104,7 +104,7 @@ export default function ProductImage({
   };
 
   return (
-    <div className={cn('relative aspect-square w-full overflow-hidden bg-surface', rounded, className)}>
+    <div className={cn('product-image relative aspect-square w-full overflow-hidden bg-surface', rounded, className)}>
       {current && !failed ? (
         <>
           {/* Behind the photo, never instead of it: the artwork paints over
@@ -134,6 +134,8 @@ export default function ProductImage({
       ) : (
         <span aria-hidden className="skeleton absolute inset-0" />
       )}
+      {/* Dark mode: subtle inner ring so dark artwork still reads as a tile. */}
+      <span aria-hidden className="product-image-ring pointer-events-none absolute inset-0" />
     </div>
   );
 }

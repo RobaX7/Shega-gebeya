@@ -6,6 +6,8 @@ import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
 import DesktopHero from '@/components/home/DesktopHero';
+import FlatHero from '@/components/home/FlatHero';
+import { useIsDark } from '@/lib/theme';
 import Marquee from '@/components/home/Marquee';
 import CategoryStrip from '@/components/CategoryStrip';
 import CategoryStripDesktop from '@/components/CategoryStripDesktop';
@@ -58,6 +60,7 @@ export default function Home() {
   useSmoothScroll();
   const nav = useNavigate();
   const { profile } = useAuth();
+  const isDark = useIsDark();
 
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
@@ -227,7 +230,7 @@ export default function Home() {
 
       {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:block pt-4 pb-28">
-        <DesktopHero />
+        {isDark ? <FlatHero variant="desktop" /> : <DesktopHero />}
         <Marquee />
         <HomeHighlightsDesktop />
         <CategoryStripDesktop cats={stripCats} />
@@ -242,7 +245,7 @@ export default function Home() {
                 </div>
                 <div className="product-grid grid">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface">
+                    <div key={i} className="overflow-hidden rounded-[24px] border border-edge bg-surface">
                       <div className="skeleton aspect-square w-full" />
                       <div className="space-y-2 p-3.5">
                         <div className="skeleton h-3 w-4/5 rounded" />
@@ -340,7 +343,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => nav('/search')}
-              className="press flex h-11 w-full items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left"
+              className="press flex h-11 w-full items-center gap-2.5 rounded-full border border-edge bg-surface px-4 text-left"
             >
               <Search size={17} className="shrink-0 text-faint" />
               <span className="flex-1 truncate text-[14px] text-muted">Search products, brands…</span>
@@ -361,7 +364,7 @@ export default function Home() {
                 </Link>
                 <Link
                   to="/hot-deals"
-                  className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
+                  className="press inline-flex h-8 shrink-0 items-center rounded-full border border-edge bg-surface px-3.5 text-[12.5px] font-medium text-fg"
                 >
                   <HotFlame size={14} /> Hot deals
                 </Link>
@@ -369,7 +372,7 @@ export default function Home() {
                   <Link
                     key={c.key}
                     to={`/search?cat=${c.key}`}
-                    className="press inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[12.5px] font-medium text-fg"
+                    className="press inline-flex h-8 shrink-0 items-center rounded-full border border-edge bg-surface px-3.5 text-[12.5px] font-medium text-fg"
                   >
                     {c.name}
                   </Link>
@@ -378,8 +381,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Hero banner carousel */}
-          <HeroBanner />
+          {/* Hero banner: flat dark panel in dark mode, carousel in light mode */}
+          {isDark ? <FlatHero variant="mobile" /> : <HeroBanner />}
 
           {/* Browse categories icon row */}
           <CategoryStrip cats={stripCats} />
@@ -416,7 +419,7 @@ export default function Home() {
             <div className="mt-6 px-5">
               <Link
                 to={`/product/${deal.p.id}`}
-                className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-2.5"
+                className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-edge bg-surface p-2.5"
               >
                 <ProductImage
                   src={deal.p.thumbnail || deal.p.images?.[0] || null}
@@ -484,7 +487,7 @@ export default function Home() {
 
           {/* Start selling */}
           <Reveal className="mt-9 px-5" y={16}>
-            <section className="overflow-hidden rounded-[20px] border border-hairline/[0.06] bg-surface p-5">
+            <section className="overflow-hidden rounded-[20px] border border-edge bg-surface p-5">
               <h2 className="text-[19px] font-semibold leading-tight tracking-tight text-fg">
                 Have something to sell?
               </h2>

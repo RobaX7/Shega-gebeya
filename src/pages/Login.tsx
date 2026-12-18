@@ -107,7 +107,7 @@ export default function Login() {
             </p>
           </header>
 
-          <div className="mt-4 rounded-bento border border-hairline/[0.06] bg-surface p-4 shadow-soft">
+          <div className="mt-4 rounded-bento border border-edge bg-surface p-4 shadow-soft">
             <div className="grid grid-cols-2 gap-1 rounded-full bg-surface2 p-1">
               {(['signin', 'signup'] as Mode[]).map((m) => (
                 <button
@@ -291,7 +291,7 @@ export default function Login() {
           </aside>
 
           {/* Form panel */}
-          <div className="flex flex-col justify-center rounded-[36px] border border-hairline/[0.06] bg-surface p-9 shadow-soft xl:p-11">
+          <div className="flex flex-col justify-center rounded-[36px] border border-edge bg-surface p-9 shadow-soft xl:p-11">
             <div className="mx-auto w-full max-w-[400px]">
               <h2 className="text-[30px] font-semibold leading-tight tracking-tight text-fg">
                 {mode === 'signin' ? 'Welcome back' : 'Create your account'}

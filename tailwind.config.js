@@ -18,6 +18,7 @@ export default {
         muted: 'rgb(var(--muted) / <alpha-value>)',
         faint: 'rgb(var(--faint) / <alpha-value>)',
         hairline: 'rgb(var(--line) / <alpha-value>)',
+        edge: 'rgb(var(--border))',
         accent: 'rgb(var(--brand) / <alpha-value>)',
         'brand-accent': 'rgb(var(--brand-accent) / <alpha-value>)',
         solid: 'rgb(var(--brand-solid) / <alpha-value>)',

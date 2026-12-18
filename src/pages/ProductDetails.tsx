@@ -402,7 +402,7 @@ export default function ProductDetails() {
             </div>
           )}
 
-          <div className="mt-2.5 rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
+          <div className="mt-2.5 rounded-[20px] border border-edge bg-surface p-3.5">
             {/* The discount pill lives in the price card now — nothing overlaps
                 the photo edge. */}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -472,7 +472,7 @@ export default function ProductDetails() {
           </div>
 
           {/* Location / account row */}
-          <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-hairline/[0.06] bg-surface px-3.5 py-3">
+          <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-edge bg-surface px-3.5 py-3">
             <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
               Delivering to Ethiopia · <span className="font-medium text-fg">MelaSeek wallet</span>
             </p>

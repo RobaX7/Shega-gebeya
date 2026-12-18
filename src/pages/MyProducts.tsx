@@ -206,7 +206,7 @@ export default function MyProducts() {
                     : null;
 
                 return (
-                  <div key={r.id} className="rounded-[20px] border border-hairline/[0.06] bg-surface p-3.5">
+                  <div key={r.id} className="rounded-[20px] border border-edge bg-surface p-3.5">
                     <div className="flex items-start gap-3">
                       <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-[14px]">
                         {showThumb ? (

@@ -32,7 +32,7 @@ export default function CategoryStripDesktop({ cats }: { cats: StripCat[] }) {
               to={`/search?cat=${c.key}`}
               className="group flex flex-col items-center text-center"
             >
-              <span className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-full bg-accent/10 text-accent transition-transform duration-300 group-hover:-translate-y-1">
+              <span className="cat-circle grid h-[68px] w-[68px] shrink-0 place-items-center rounded-full bg-accent/10 text-accent transition-transform duration-300 group-hover:-translate-y-1">
                 <Icon size={25} strokeWidth={1.8} />
               </span>
               <span className="mt-2 line-clamp-2 text-[12px] font-medium leading-tight text-muted transition-colors group-hover:text-fg">

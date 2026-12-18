@@ -78,9 +78,9 @@ export default function Categories() {
                 <Link
                   key={c.id}
                   to={`/search?cat=${c.id}`}
-                  className="press flex flex-col items-center gap-2 text-center lg:gap-3 lg:rounded-[20px] lg:border lg:border-hairline/[0.06] lg:bg-surface lg:px-3 lg:py-5"
+                  className="press flex flex-col items-center gap-2 text-center lg:gap-3 lg:rounded-[20px] lg:border lg:border-edge lg:bg-surface lg:px-3 lg:py-5"
                 >
-                  <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+                  <span className="cat-circle grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
                     <Icon size={24} strokeWidth={1.8} />
                   </span>
                   <span className="line-clamp-2 text-[11.5px] font-medium leading-tight text-fg lg:text-[13px]">{c.name}</span>

@@ -69,7 +69,7 @@ export default function ProductCard({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press relative flex h-full flex-col overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface"
+      className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface"
     >
       <div className="relative">
         {/* Full-bleed artwork: flush to the card's top, left and right edges.

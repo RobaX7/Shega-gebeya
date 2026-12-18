@@ -15,10 +15,10 @@ export default function HomeHighlightsDesktop() {
   return (
     <section
       aria-label="Why shop here"
-      className="mt-4 grid grid-cols-4 rounded-[20px] border border-hairline/[0.06] bg-surface py-4"
+      className="mt-4 grid grid-cols-4 rounded-[20px] border border-edge bg-surface py-4"
     >
       {ITEMS.map((it, i) => (
-        <div key={it.title} className={cn('px-5', i > 0 && 'border-l border-hairline/[0.06]')}>
+        <div key={it.title} className={cn('px-5', i > 0 && 'border-l border-edge')}>
           <p className="text-[13.5px] font-semibold leading-tight tracking-tight text-fg">{it.title}</p>
           <p className="mt-0.5 text-[12px] leading-snug text-muted">{it.sub}</p>
         </div>

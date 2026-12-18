@@ -68,7 +68,7 @@ export default function ProductCardDesktop({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-hairline/[0.06] bg-surface transition-transform duration-300 hover:-translate-y-1"
+      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1"
     >
       <div className="relative">
         <ProductImage

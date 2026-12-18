@@ -236,7 +236,7 @@ export default function Profile() {
               { label: 'Orders', value: stats.orders, to: '/orders' },
               { label: 'Saved', value: stats.favs, to: '/favorites' }
             ].map((s) => (
-              <Link key={s.label} to={s.to} className="press rounded-[20px] border border-hairline/[0.06] bg-surface px-3 py-3">
+              <Link key={s.label} to={s.to} className="press rounded-[20px] border border-edge bg-surface px-3 py-3">
                 <span className="block text-[11px] font-medium text-muted">{s.label}</span>
                 <p className="tnum mt-1 text-[19px] font-semibold tracking-tight text-fg">{s.value ?? '—'}</p>
               </Link>

@@ -76,6 +76,20 @@ export function initTheme() {
   applyTheme(readThemeChoice());
 }
 
+/** True while the app is in dark mode. Updates when the theme changes. */
+export function useIsDark() {
+  const [dark, setDark] = useState(
+    () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+  );
+  useEffect(() => {
+    const read = () => setDark(document.documentElement.dataset.theme === 'dark');
+    read();
+    window.addEventListener('sg-theme-change', read);
+    return () => window.removeEventListener('sg-theme-change', read);
+  }, []);
+  return dark;
+}
+
 /** Theme state + setter. The only way to change theme is an explicit pick. */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readThemeChoice);

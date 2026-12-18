@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Home, LayoutGrid, Package, User, Handshake } from 'lucide-react';
+import { Home, LayoutGrid, Package, User, MessageCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -125,7 +125,7 @@ export default function BottomNav() {
               aria-label={unreadCount > 0 ? `Deals, ${unreadCount} unread` : 'Deals and messages'}
               className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-solid text-onbrand shadow-float"
             >
-              <Handshake size={22} strokeWidth={2.2} />
+              <MessageCircle size={22} strokeWidth={2.2} />
               {unreadCount > 0 && (
                 <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink ring-2 ring-canvas">
                   {unreadCount > 99 ? '99+' : unreadCount}

@@ -101,7 +101,7 @@ export default function Header({
           <button
             type="button"
             onClick={() => nav('/search')}
-            className="ml-2 flex h-11 min-w-0 max-w-[560px] flex-1 items-center gap-2.5 rounded-full border border-hairline/[0.06] bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
+            className="ml-2 flex h-11 min-w-0 max-w-[560px] flex-1 items-center gap-2.5 rounded-full border border-edge bg-surface px-4 text-left text-[13.5px] text-muted transition hover:bg-surface2"
           >
             <Search size={16} className="shrink-0 text-faint" />
             <span className="truncate">Search products, brands…</span>

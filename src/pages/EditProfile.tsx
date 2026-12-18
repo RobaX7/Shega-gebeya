@@ -359,7 +359,7 @@ export default function EditProfile() {
           </label>
 
           {/* member id, read-only */}
-          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-hairline/[0.06] bg-surface px-4 py-3.5">
+          <div className="flex items-center justify-between gap-3 rounded-[20px] border border-edge bg-surface px-4 py-3.5">
             <div className="min-w-0">
               <p className="text-[12.5px] font-medium text-muted">Member ID</p>
               <p className="tnum mt-0.5 text-[15px] font-semibold tracking-tight text-fg">

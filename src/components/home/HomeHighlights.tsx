@@ -12,7 +12,7 @@ export default function HomeHighlights() {
           {items.map((label) => (
             <span
               key={label}
-              className="inline-flex h-8 shrink-0 items-center rounded-full border border-hairline/[0.06] bg-surface px-3.5 text-[11.5px] font-medium text-muted"
+              className="inline-flex h-8 shrink-0 items-center rounded-full border border-edge bg-surface px-3.5 text-[11.5px] font-medium text-muted"
             >
               {label}
             </span>

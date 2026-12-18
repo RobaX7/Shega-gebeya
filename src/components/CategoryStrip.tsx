@@ -30,7 +30,7 @@ export default function CategoryStrip({ cats }: { cats: StripCat[] }) {
                 to={`/search?cat=${c.key}`}
                 className="press flex w-[70px] shrink-0 flex-col items-center text-center"
               >
-                <span className="grid h-14 w-14 place-items-center rounded-full bg-accent/10 text-accent">
+                <span className="cat-circle grid h-14 w-14 place-items-center rounded-full bg-accent/10 text-accent">
                   <Icon size={23} strokeWidth={1.8} />
                 </span>
                 <span className="mt-1.5 line-clamp-2 text-[11.5px] font-medium leading-tight text-muted">

@@ -222,7 +222,7 @@ export default function Search() {
             <ChevronLeft size={22} />
           </button>
 
-          <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-surface2 px-3.5">
+          <div className="dark-edge flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-surface2 px-3.5">
             <SearchIcon size={16} className="shrink-0 text-faint" />
             <input
               ref={searchInputRef}
@@ -241,7 +241,7 @@ export default function Search() {
           <button
             onClick={() => setSortOpen(true)}
             aria-label="Sort and filters"
-            className="press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
+            className="press dark-edge grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2 text-fg"
           >
             <SlidersHorizontal size={17} />
           </button>
@@ -255,7 +255,7 @@ export default function Search() {
                 <button
                   key={c.id}
                   onClick={() => setParams({ cat: c.id })}
-                  className="press h-8 shrink-0 rounded-full bg-surface2 px-3.5 text-[12.5px] font-medium text-fg"
+                  className="press dark-edge h-8 shrink-0 rounded-full bg-surface2 px-3.5 text-[12.5px] font-medium text-fg"
                 >
                   {c.name}
                 </button>
@@ -275,7 +275,7 @@ export default function Search() {
               <h1 className="truncate text-[17px] font-semibold tracking-tight text-fg">{category?.name ?? 'Category'}</h1>
             </div>
             {(showResults || loading) && (
-              <div className="flex shrink-0 items-center gap-1 rounded-full bg-surface2 p-1">
+              <div className="dark-edge flex shrink-0 items-center gap-1 rounded-full bg-surface2 p-1">
                 <button
                   onClick={() => setView('grid')}
                   aria-label="Grid view"
@@ -302,7 +302,7 @@ export default function Search() {
             </p>
             <button
               onClick={() => setSortOpen(true)}
-              className="press inline-flex items-center gap-1 rounded-full bg-surface2 px-3 py-1.5 text-[12px] font-medium text-fg"
+              className="press dark-edge inline-flex items-center gap-1 rounded-full bg-surface2 px-3 py-1.5 text-[12px] font-medium text-fg"
             >
               <ArrowUpDown size={12} /> {SORTS.find((s) => s.key === sort)?.label}
             </button>
