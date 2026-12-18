@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="88" y1="0" x2="936" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2bff45"/><stop offset="0.5" stop-color="#1fe06a"/><stop offset="1" stop-color="#12b58c"/></linearGradient></defs><rect width="1024" height="1024" fill="#050908"/><path fill="url(#g)" d="M88 42 L512 480 L936 42 L936 672 L818 740 L818 345 L512 625 L206 345 L206 740 L88 672 Z"/><path fill="url(#g)" d="M300 560 L300 690 L512 950 L724 690 L724 560 L512 720 Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="MelaSeek">
+  <rect width="1024" height="1024" rx="224" fill="#050908"/>
+  <g transform="translate(-28 -24) scale(0.96)" shape-rendering="geometricPrecision">
+    <polygon points="207,157 627,500 627,712 348,472 348,800 207,677" fill="#02FA51"/>
+    <polygon points="1048,157 627,500 627,712 907,472 907,800 1048,677" fill="#01A665"/>
+    <polygon points="421,634 627,811 627,1036 421,857" fill="#02FA51"/>
+    <polygon points="833,634 627,811 627,1036 833,857" fill="#01A665"/>
+  </g>
+</svg>

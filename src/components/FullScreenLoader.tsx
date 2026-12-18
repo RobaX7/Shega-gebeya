@@ -2,7 +2,7 @@ export default function FullScreenLoader() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-canvas">
       <img
-        src="/logo-v2.png"
+        src="/melaseek-mark.svg"
         alt="MelaSeek"
         className="h-28 w-28 rounded-3xl object-cover"
       />

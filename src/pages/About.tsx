@@ -20,7 +20,7 @@ export default function About() {
         {/* Logo & Branding */}
         <div className="relative mb-6">
           <div className="absolute inset-0 bg-accent blur-2xl opacity-20 rounded-full" />
-          <img src="/logo.png" alt="MelaSeek" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-surface bg-surface" />
+          <img src="/melaseek-mark.svg" alt="MelaSeek" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-surface bg-surface" />
         </div>
         
         <h2 className="text-2xl font-extrabold text-fg tracking-tight mb-1">MelaSeek</h2>

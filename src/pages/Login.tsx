@@ -97,7 +97,7 @@ export default function Login() {
         <div className="mx-auto w-full max-w-[420px]">
           <header className="flex flex-col items-center text-center">
             <div className="grid h-[104px] w-[104px] place-items-center rounded-[30px] bg-surface shadow-lift ring-1 ring-hairline/[0.06]">
-              <img src="/logo.png" alt="MelaSeek" className="h-[92px] w-[92px] object-contain" />
+              <img src="/melaseek-mark.svg" alt="MelaSeek" className="h-[92px] w-[92px] object-contain" />
             </div>
             <h1 className="mt-5 text-[26px] font-semibold leading-tight tracking-tighter text-fg">
               MelaSeek
@@ -256,7 +256,7 @@ export default function Login() {
 
             <div className="relative z-10 flex items-center gap-3">
               <span className="grid h-11 w-11 place-items-center overflow-hidden rounded-[14px] bg-white p-1 shadow-soft">
-                <img src="/logo.png" alt="" className="h-full w-full object-contain" />
+                <img src="/melaseek-mark.svg" alt="" className="h-full w-full object-contain" />
               </span>
               <span className="text-[20px] font-semibold tracking-tight drop-shadow-[0_1px_8px_rgba(4,20,14,0.6)]">
                 MelaSeek
