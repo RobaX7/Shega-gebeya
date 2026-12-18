@@ -39,6 +39,7 @@ import AdminArchive from '@/pages/admin/AdminArchive';
 import AdminLookup from '@/pages/admin/AdminLookup';
 import AdminBroadcast from '@/pages/admin/AdminBroadcast';
 import AdminAppConfig from '@/pages/admin/AdminAppConfig';
+import AdminHeroes from '@/pages/admin/AdminHeroes';
 import AdminSmmImport from '@/pages/admin/AdminSmmImport';
 import AdminToolverioImport from '@/pages/admin/AdminToolverioImport';
 import AdminProducts from '@/pages/admin/AdminProducts';
@@ -178,6 +179,7 @@ export default function App() {
               <Route path="toolverio" element={<AdminToolverioImport />} />
               <Route path="broadcast" element={<AdminBroadcast />} />
               <Route path="app-config" element={<AdminAppConfig />} />
+              <Route path="heroes" element={<AdminHeroes />} />
               <Route path="products" element={<AdminProducts />} />
               <Route path="products/new" element={<AdminProductEdit />} />
               <Route path="products/:id" element={<AdminProductEdit />} />

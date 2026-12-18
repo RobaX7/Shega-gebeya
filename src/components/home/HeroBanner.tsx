@@ -1,34 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { DEFAULT_MOBILE_SLIDES, useHeroSlides } from '@/lib/heroes';
 
 /**
- * The brand banner carousel — the original artwork, unchanged. Only the frame
- * is restyled: a 190px band with a 20px radius, no shadow, no coloured block
- * behind it, so the first product cards are visible without scrolling.
+ * The brand banner carousel. The admin changes the slides in Admin → Hero
+ * images; until then the built-in artwork shows. The frame is a 190px band
+ * with a 20px radius, no shadow, no coloured block behind it, so the first
+ * product cards are visible without scrolling.
  */
-const SLIDES = [
-  { src: '/hero-1-shop.webp', to: '/categories', label: 'Shop smarter, live better' },
-  { src: '/hero-2-etb.webp', to: '/search', label: 'Pay with ETB for international subscriptions' },
-  { src: '/hero-3-track.webp', to: '/orders', label: 'Track your orders and get fast support' }
-];
-
 export default function HeroBanner() {
+  const custom = useHeroSlides('mobile');
+  const slides = custom ?? DEFAULT_MOBILE_SLIDES;
+  const count = slides.length;
+  const signature = slides.map((s) => s.src).join('|');
+
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
+  // A new set of slides starts from the first one.
   useEffect(() => {
-    if (paused) return;
+    setIndex(0);
+    trackRef.current?.scrollTo({ left: 0 });
+  }, [signature]);
+
+  useEffect(() => {
+    if (paused || count < 2) return;
     const id = window.setInterval(() => {
       const track = trackRef.current;
       if (!track) return;
       const current = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-      const next = (current + 1) % SLIDES.length;
+      const next = (current + 1) % count;
       track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' });
     }, 5200);
     return () => window.clearInterval(id);
-  }, [paused]);
+  }, [paused, count]);
 
   const goTo = (i: number) => {
     const track = trackRef.current;
@@ -44,7 +51,7 @@ export default function HeroBanner() {
           onScroll={(e) => {
             const el = e.currentTarget;
             const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-            const clamped = Math.min(SLIDES.length - 1, Math.max(0, i));
+            const clamped = Math.min(count - 1, Math.max(0, i));
             if (clamped !== index) setIndex(clamped);
           }}
           onPointerDown={() => setPaused(true)}
@@ -53,16 +60,16 @@ export default function HeroBanner() {
           onPointerLeave={() => setPaused(false)}
           className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[20px]"
         >
-          {SLIDES.map((s) => (
+          {slides.map((s, i) => (
             <Link
-              key={s.src}
+              key={`${s.src}-${i}`}
               to={s.to}
               className="relative h-[190px] w-full shrink-0 snap-center overflow-hidden bg-surface2"
-              aria-label={s.label}
+              aria-label={s.label || `Banner ${i + 1}`}
             >
               <img
                 src={s.src}
-                alt={s.label}
+                alt={s.label || `Banner ${i + 1}`}
                 draggable={false}
                 className="h-full w-full object-cover"
               />
@@ -71,21 +78,23 @@ export default function HeroBanner() {
         </div>
 
         {/* Pagination: small pills, one per slide. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-1.5">
-          {SLIDES.map((s, i) => (
-            <button
-              key={s.src}
-              type="button"
-              onClick={() => goTo(i)}
-              aria-label={`Go to banner ${i + 1}`}
-              aria-current={i === index}
-              className={cn(
-                'pointer-events-auto h-1.5 rounded-full transition-all duration-300',
-                i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60'
-              )}
-            />
-          ))}
-        </div>
+        {count > 1 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-1.5">
+            {slides.map((s, i) => (
+              <button
+                key={`${s.src}-${i}`}
+                type="button"
+                onClick={() => goTo(i)}
+                aria-label={`Go to banner ${i + 1}`}
+                aria-current={i === index}
+                className={cn(
+                  'pointer-events-auto h-1.5 rounded-full transition-all duration-300',
+                  i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60'
+                )}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

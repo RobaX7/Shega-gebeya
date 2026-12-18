@@ -6,8 +6,6 @@ import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
 import HeroBanner from '@/components/home/HeroBanner';
 import DesktopHero from '@/components/home/DesktopHero';
-import FlatHero from '@/components/home/FlatHero';
-import { useIsDark } from '@/lib/theme';
 import Marquee from '@/components/home/Marquee';
 import CategoryStrip from '@/components/CategoryStrip';
 import CategoryStripDesktop from '@/components/CategoryStripDesktop';
@@ -60,7 +58,6 @@ export default function Home() {
   useSmoothScroll();
   const nav = useNavigate();
   const { profile } = useAuth();
-  const isDark = useIsDark();
 
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
@@ -230,7 +227,7 @@ export default function Home() {
 
       {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:block pt-4 pb-28">
-        {isDark ? <FlatHero variant="desktop" /> : <DesktopHero />}
+        <DesktopHero />
         <Marquee />
         <HomeHighlightsDesktop />
         <CategoryStripDesktop cats={stripCats} />
@@ -381,8 +378,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Hero banner: flat dark panel in dark mode, carousel in light mode */}
-          {isDark ? <FlatHero variant="mobile" /> : <HeroBanner />}
+          {/* Hero banner: carousel, managed in Admin → Hero images */}
+          <HeroBanner />
 
           {/* Browse categories icon row */}
           <CategoryStrip cats={stripCats} />

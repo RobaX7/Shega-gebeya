@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Search, Users, Receipt, CreditCard, Wallet, Scale,
   Store, ClipboardList, Package, RotateCcw, Tag, Archive, ShoppingCart,
-  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert
+  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images
 } from 'lucide-react';
 
 type Item = { to: string; label: string; icon: typeof Package; end?: boolean };
@@ -58,6 +58,7 @@ const folders: Folder[] = [
       { to: '/admin/products', label: 'Products', icon: Package },
       { to: '/admin/discounts', label: 'Discounts', icon: Percent },
       { to: '/admin/categories', label: 'Categories', icon: Tag },
+      { to: '/admin/heroes', label: 'Hero images', icon: Images },
       { to: '/admin/archive', label: 'Archived files', icon: Archive }
     ]
   },

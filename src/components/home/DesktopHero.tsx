@@ -1,15 +1,29 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShoppingBag, Wallet } from 'lucide-react';
+import { DEFAULT_DESKTOP_IMAGE, useHeroSlides } from '@/lib/heroes';
 
 /**
- * Desktop hero (>=1024px): the brand photo (/public/hero-banner.jpg) on the
- * right, live HTML copy on the dark green field on the left.
+ * Desktop hero (>=1024px): the hero photo on the right, live HTML copy on the
+ * dark green field on the left. The admin changes the photo in Admin → Hero
+ * images; the built-in photo shows until then.
  */
 export default function DesktopHero() {
+  const custom = useHeroSlides('desktop');
+  const customSrc = custom?.[0]?.src ?? null;
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [customSrc]);
+
+  const src = !failed && customSrc ? customSrc : DEFAULT_DESKTOP_IMAGE;
+
   return (
     <section className="relative isolate hidden h-[clamp(340px,30vw,440px)] overflow-hidden rounded-[32px] bg-[#04140e] text-white shadow-[0_28px_70px_-40px_rgba(4,44,28,0.9)] lg:block">
       <img
-        src="/hero-banner.jpg"
+        src={src}
+        onError={() => setFailed(true)}
         alt=""
         draggable={false}
         className="pointer-events-none absolute inset-y-0 right-0 h-full w-auto max-w-none select-none"
