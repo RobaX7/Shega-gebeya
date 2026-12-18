@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { useScrolled } from '@/components/ui/Screen';
 import Avatar from '@/components/ui/Avatar';
+import { BRAND } from '@/config/brand';
 
 const DESKTOP_LINKS = [
   { to: '/', label: 'Home', icon: HomeIcon },
@@ -89,12 +90,10 @@ export default function Header({
         )}
       >
         <div className="flex h-[68px] items-center gap-4">
-          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="MelaSeek home">
-            <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-onink ring-1 ring-inset ring-hairline/10">
-              <img src="/melaseek-mark.svg" alt="" className="h-full w-full object-contain p-1" />
-            </span>
+          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${BRAND.name} home`}>
+            <img src={BRAND.mark} alt="" className="h-9 w-9 shrink-0 object-contain" />
             <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
-              MelaSeek
+              {BRAND.wordmark.lead}<span className="text-brand-accent">{BRAND.wordmark.tail}</span>
             </span>
           </Link>
 
@@ -160,12 +159,11 @@ export default function Header({
         )}
       >
       <div className="flex h-14 items-center gap-1 px-3.5 lg:h-16 lg:gap-2.5 lg:px-6">
-        <Link to="/" className="press flex min-w-0 shrink items-center gap-1.5 lg:shrink-0 lg:gap-2" aria-label="MelaSeek home">
-          {/* The logo art sits on white, so it keeps a white tile in both themes. */}
-          <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-onink ring-1 ring-inset ring-hairline/10 lg:h-9 lg:w-9 lg:rounded-xl">
-            <img src="/melaseek-mark.svg" alt="" className="h-full w-full object-contain p-1" />
+        <Link to="/" className="press flex shrink-0 items-center gap-1.5 lg:gap-2" aria-label={`${BRAND.name} home`}>
+          <img src={BRAND.mark} alt="" className="h-8 w-8 shrink-0 object-contain lg:h-9 lg:w-9" />
+          <span className="whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">
+            {BRAND.wordmark.lead}<span className="text-brand-accent">{BRAND.wordmark.tail}</span>
           </span>
-          <span className="min-w-0 truncate whitespace-nowrap text-[17px] font-semibold leading-none tracking-tight text-fg">MelaSeek</span>
         </Link>
 
         {/* Desktop search + nav */}

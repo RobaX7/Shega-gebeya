@@ -19,6 +19,7 @@ export default {
         faint: 'rgb(var(--faint) / <alpha-value>)',
         hairline: 'rgb(var(--line) / <alpha-value>)',
         accent: 'rgb(var(--brand) / <alpha-value>)',
+        'brand-accent': 'rgb(var(--brand-accent) / <alpha-value>)',
         solid: 'rgb(var(--brand-solid) / <alpha-value>)',
         brand2: 'rgb(var(--brand-2) / <alpha-value>)',
         deal: 'rgb(var(--deal) / <alpha-value>)',
