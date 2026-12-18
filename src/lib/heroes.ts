@@ -51,17 +51,38 @@ async function heroImageUrl(ref: string): Promise<string | null> {
   return resolveMediaUrl(raw);
 }
 
+/** Last known slides per placement, kept in memory for the session. */
+const slidesCache = new Map<HeroPlacement, HeroSlide[] | null>();
+
+/** Call after the admin changes hero rows, so the home page loads fresh data. */
+export function clearHeroSlidesCache() {
+  slidesCache.clear();
+}
+
+export interface HeroSlidesState {
+  /** null means the built-in images apply; [] means a deliberately empty hero. */
+  slides: HeroSlide[] | null;
+  /** True while the first fetch is still running and nothing is cached yet. */
+  loading: boolean;
+}
+
 /**
  * Active rows for one placement, already turned into something an <img> can
  * load.
  *
- * - null: the table is missing/unreadable or still empty (never set up).
- *   The caller shows the built-in images.
- * - []: the admin has removed or hidden every slide for this placement.
+ * - slides null with loading true: the fetch is still running. The caller
+ *   shows a placeholder, never the built-in image, so an old image does not
+ *   flash before the admin's image appears.
+ * - slides null with loading false: the table is missing/unreadable or still
+ *   empty (never set up). The caller shows the built-in images.
+ * - slides []: the admin has removed or hidden every slide for this placement.
  *   The caller shows nothing (a deliberate empty hero).
  */
-export function useHeroSlides(placement: HeroPlacement): HeroSlide[] | null {
-  const [slides, setSlides] = useState<HeroSlide[] | null>(null);
+export function useHeroSlides(placement: HeroPlacement): HeroSlidesState {
+  const [slides, setSlides] = useState<HeroSlide[] | null>(() =>
+    slidesCache.has(placement) ? slidesCache.get(placement) ?? null : null
+  );
+  const [loading, setLoading] = useState<boolean>(() => !slidesCache.has(placement));
 
   useEffect(() => {
     let alive = true;
@@ -72,8 +93,17 @@ export function useHeroSlides(placement: HeroPlacement): HeroSlide[] | null {
         .order('position', { ascending: true });
 
       if (!alive) return;
-      if (error || !data || data.length === 0) {
+      if (error || !data) {
+        // Keep whatever was cached; with no cache, fall back to the built-in images.
+        if (!slidesCache.has(placement)) setSlides(null);
+        setLoading(false);
+        return;
+      }
+
+      if (data.length === 0) {
+        slidesCache.set(placement, null);
         setSlides(null);
+        setLoading(false);
         return;
       }
 
@@ -81,7 +111,9 @@ export function useHeroSlides(placement: HeroPlacement): HeroSlide[] | null {
         (r) => r.placement === placement && r.is_active
       );
       if (active.length === 0) {
+        slidesCache.set(placement, []);
         setSlides([]);
+        setLoading(false);
         return;
       }
 
@@ -93,7 +125,10 @@ export function useHeroSlides(placement: HeroPlacement): HeroSlide[] | null {
         }))
       );
       if (!alive) return;
-      setSlides(resolved.filter((s) => s.src));
+      const next = resolved.filter((s) => s.src);
+      slidesCache.set(placement, next);
+      setSlides(next);
+      setLoading(false);
     })();
 
     return () => {
@@ -101,5 +136,5 @@ export function useHeroSlides(placement: HeroPlacement): HeroSlide[] | null {
     };
   }, [placement]);
 
-  return slides;
+  return { slides, loading };
 }

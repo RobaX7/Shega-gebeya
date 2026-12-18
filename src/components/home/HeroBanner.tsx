@@ -10,10 +10,11 @@ import { DEFAULT_MOBILE_SLIDES, useHeroSlides } from '@/lib/heroes';
  * product cards are visible without scrolling.
  */
 export default function HeroBanner() {
-  const custom = useHeroSlides('mobile');
-  const slides = custom ?? DEFAULT_MOBILE_SLIDES;
-  const count = slides.length;
-  const signature = slides.map((s) => s.src).join('|');
+  const { slides: custom, loading } = useHeroSlides('mobile');
+  // While the first fetch runs, show a quiet placeholder, not the built-in art.
+  const slides = custom ?? (loading ? null : DEFAULT_MOBILE_SLIDES);
+  const count = slides?.length ?? 0;
+  const signature = (slides ?? []).map((s) => s.src).join('|');
 
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -42,6 +43,14 @@ export default function HeroBanner() {
     if (!track) return;
     track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
   };
+
+  if (slides === null) {
+    return (
+      <section aria-label="Featured" className="mt-4 px-5">
+        <div className="h-[190px] w-full rounded-[20px] bg-surface2" />
+      </section>
+    );
+  }
 
   // The admin removed or hid every phone slide: show no hero band.
   if (count === 0) return null;

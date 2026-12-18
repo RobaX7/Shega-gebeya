@@ -9,7 +9,7 @@ import { DEFAULT_DESKTOP_IMAGE, useHeroSlides } from '@/lib/heroes';
  * images; the built-in photo shows until then.
  */
 export default function DesktopHero() {
-  const custom = useHeroSlides('desktop');
+  const { slides: custom, loading } = useHeroSlides('desktop');
   const customSrc = custom?.[0]?.src ?? null;
   const [failed, setFailed] = useState(false);
 
@@ -17,17 +17,22 @@ export default function DesktopHero() {
     setFailed(false);
   }, [customSrc]);
 
-  const src = !failed && customSrc ? customSrc : DEFAULT_DESKTOP_IMAGE;
+  // While the first fetch runs, show the green field only, never the built-in
+  // photo, so an old image does not flash before the admin's image appears.
+  const waiting = loading && custom === null;
+  const src = waiting ? null : !failed && customSrc ? customSrc : DEFAULT_DESKTOP_IMAGE;
 
   return (
     <section className="relative isolate hidden h-[clamp(340px,30vw,440px)] overflow-hidden rounded-[32px] bg-[#04140e] text-white shadow-[0_28px_70px_-40px_rgba(4,44,28,0.9)] lg:block">
-      <img
-        src={src}
-        onError={() => setFailed(true)}
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute inset-y-0 right-0 h-full w-auto max-w-none select-none"
-      />
+      {src && (
+        <img
+          src={src}
+          onError={() => setFailed(true)}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-y-0 right-0 h-full w-auto max-w-none select-none"
+        />
+      )}
       {/* Fade the photo's left edge into the dark green so the text stays readable. */}
       <div
         aria-hidden

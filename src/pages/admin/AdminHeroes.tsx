@@ -8,7 +8,7 @@ import { useToast } from '@/context/ToastContext';
 import { uploadBlobToR2 } from '@/lib/imageUpload';
 import { resolveMediaUrl } from '@/lib/media';
 import {
-  DEFAULT_DESKTOP_IMAGE, DEFAULT_MOBILE_SLIDES, heroTableMissing,
+  DEFAULT_DESKTOP_IMAGE, DEFAULT_MOBILE_SLIDES, clearHeroSlidesCache, heroTableMissing,
   type HeroPlacement, type HeroSlideRow
 } from '@/lib/heroes';
 import { cn } from '@/lib/utils';
@@ -71,6 +71,9 @@ export default function AdminHeroes() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    // The admin just viewed or changed the rows: the home page must not reuse
+    // the old set on its next visit.
+    clearHeroSlidesCache();
     setLoading(true);
     const { data, error } = await supabase
       .from('hero_slides')
