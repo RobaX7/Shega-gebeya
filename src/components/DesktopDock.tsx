@@ -54,10 +54,13 @@ export default function DesktopDock() {
     if (!user) return;
     const fetchUnread = async () => {
       const { data } = await supabase.rpc('get_my_conversations');
-      if (data) {
-        const total = data.reduce((sum: number, c: any) => sum + c.unread_count, 0);
-        setUnreadCount(total);
-      }
+      const rows = Array.isArray(data)
+        ? data
+        : (data && Array.isArray((data as any).conversations)
+            ? (data as any).conversations
+            : (data && Array.isArray((data as any).data) ? (data as any).data : []));
+      const total = rows.reduce((sum: number, c: any) => sum + (Number(c?.unread_count) || 0), 0);
+      setUnreadCount(total);
     };
     fetchUnread();
     const channel = supabase.channel('desktop-dock-unread-badge')
