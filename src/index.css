@@ -277,12 +277,12 @@
   -webkit-backdrop-filter: blur(24px) saturate(1.5);
   backdrop-filter: blur(24px) saturate(1.5);
 }
-/* Bottom navigation: 92% opaque so nothing reads through it, blurred, and
-   solid when backdrop-filter is unsupported. */
+/* Bottom navigation: 96% opaque so cards do not show through it, blurred,
+   and solid when backdrop-filter is unsupported. */
 .nav-glass {
-  background: rgb(var(--surface) / 0.92);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  background: rgb(var(--surface) / 0.96);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
 }
 .glass-strong {
   background: rgb(var(--surface) / 0.94);
