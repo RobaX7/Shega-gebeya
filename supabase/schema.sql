@@ -400,3 +400,14 @@ drop policy if exists hero_slides_admin on hero_slides;
 create policy hero_slides_admin on hero_slides for all using (is_admin(auth.uid())) with check (is_admin(auth.uid()));
 drop trigger if exists trg_hero_slides_updated on hero_slides;
 create trigger trg_hero_slides_updated before update on hero_slides for each row execute function set_updated_at();
+
+-- seed the built-in hero images once, so the admin can replace, delete and reorder them
+insert into hero_slides (placement, image, link, label, position, is_active)
+select v.placement, v.image, v.link, v.label, v.position, true
+from (values
+  ('mobile',  '/hero-1-shop.webp',  '/categories', 'Shop smarter, live better', 0),
+  ('mobile',  '/hero-2-etb.webp',   '/search',     'Pay with ETB for international subscriptions', 1),
+  ('mobile',  '/hero-3-track.webp', '/orders',     'Track your orders and get fast support', 2),
+  ('desktop', '/hero-banner.jpg',   '',            'Desktop hero', 0)
+) as v(placement, image, link, label, position)
+where not exists (select 1 from hero_slides);

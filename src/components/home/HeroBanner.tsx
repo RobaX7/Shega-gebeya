@@ -43,6 +43,9 @@ export default function HeroBanner() {
     track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
   };
 
+  // The admin removed or hid every phone slide: show no hero band.
+  if (count === 0) return null;
+
   return (
     <section aria-label="Featured" className="mt-4 px-5">
       <div className="relative">

@@ -202,12 +202,31 @@ export default function AdminHeroes() {
   };
 
   const remove = async (row: HeroSlideRow, what: string) => {
-    if (!confirm(`Remove the ${what}?`)) return;
+    if (!confirm(`Delete the ${what}?`)) return;
     setBusy(`del-${row.id}`);
     const { error } = await supabase.from('hero_slides').delete().eq('id', row.id);
     setBusy(null);
     if (error) return push(error.message, 'error');
-    push('Removed', 'success');
+    push('Deleted', 'success');
+    load();
+  };
+
+  const addDefaults = async () => {
+    setBusy('defaults');
+    const start = Math.max(-1, ...mobileRows.map((r) => r.position)) + 1;
+    const { error } = await supabase.from('hero_slides').insert(
+      DEFAULT_MOBILE_SLIDES.map((s, i) => ({
+        placement: 'mobile',
+        image: s.src,
+        link: s.to,
+        label: s.label,
+        position: start + i,
+        is_active: true
+      }))
+    );
+    setBusy(null);
+    if (error) return push(error.message, 'error');
+    push('Built-in slides added', 'success');
     load();
   };
 
@@ -263,9 +282,9 @@ export default function AdminHeroes() {
           Wide image, about 2.5 : 1 (for example 1200 × 480). Each slide has its own tap link.
         </p>
 
-        {activeMobile.length === 0 && (
+        {mobileRows.length === 0 && (
           <div className="mt-3 rounded-xl bg-ink-900/[0.03] p-3">
-            <p className="text-[11px] text-ink-600 font-semibold">Built-in slides are live now</p>
+            <p className="text-[11px] text-ink-600 font-semibold">No phone slides. The phone hero is hidden.</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {DEFAULT_MOBILE_SLIDES.map((s, i) => (
                 <div key={s.src}>
@@ -274,10 +293,21 @@ export default function AdminHeroes() {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[10.5px] text-ink-500">
-              Add a slide below to replace these defaults.
-            </p>
+            <button
+              onClick={addDefaults}
+              disabled={busy === 'defaults'}
+              className="mt-2 h-8 px-3 rounded-lg bg-brand-600 text-white text-[11px] font-semibold flex items-center gap-1.5 disabled:opacity-60"
+            >
+              {busy === 'defaults' ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+              Add the built-in slides back
+            </button>
           </div>
+        )}
+
+        {mobileRows.length > 0 && activeMobile.length === 0 && (
+          <p className="mt-3 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
+            All phone slides are hidden. The phone hero is hidden on the home page.
+          </p>
         )}
 
         <div className="mt-3 space-y-3">
@@ -361,7 +391,7 @@ export default function AdminHeroes() {
                         onClick={() => remove(row, 'slide')}
                         className="h-7 px-2 rounded-lg bg-red-50 text-red-600 text-[10px] font-semibold flex items-center gap-1"
                       >
-                        <Trash2 size={11} /> Remove
+                        <Trash2 size={11} /> Delete
                       </button>
                     </div>
                   </div>
@@ -443,7 +473,8 @@ export default function AdminHeroes() {
         <Info size={14} className="text-ink-500 shrink-0 mt-0.5" />
         <p className="text-[10.5px] text-ink-500 leading-relaxed">
           Images upload to R2 storage. Changes are live on the home page as soon as the page reloads.
-          If you hide or remove every phone slide, the built-in banners come back.
+          Use the arrows to change the slide order. If you hide or delete every phone slide, the
+          phone hero is hidden until you add slides again.
         </p>
       </div>
     </div>
