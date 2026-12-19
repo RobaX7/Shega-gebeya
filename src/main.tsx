@@ -2,6 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { SplashScreen } from '@capacitor/splash-screen';
+import { Keyboard } from '@capacitor/keyboard';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import App from './App';
@@ -45,6 +47,24 @@ if (Capacitor.isNativePlatform()) {
   });
   // Re-apply after the app returns to the foreground.
   CapApp.addListener('resume', () => syncStatusBar(readTheme())).catch(() => {});
+
+  // No browser right-click / long-press menu inside the app.
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Bring the focused field into view when the native keyboard opens. The chat
+  // thread owns its own scrolling, so it is left alone.
+  Keyboard.addListener('keyboardDidShow', () => {
+    if (document.documentElement.classList.contains('app-locked')) return;
+    const el = document.activeElement as HTMLElement | null;
+    if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName)) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }).catch(() => {});
+
+  // Keep the splash until the first screen has painted, then fade it out.
+  const hideSplash = () => { SplashScreen.hide({ fadeOutDuration: 220 }).catch(() => {}); };
+  requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+  setTimeout(hideSplash, 3000);
 }
 
 if ('serviceWorker' in navigator) {

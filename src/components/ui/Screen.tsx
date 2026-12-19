@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getScroller, getScrollTop } from '@/lib/scroll';
 import GlassButton from './GlassButton';
 
 /** Page shell: plain canvas, 20px gutters, room for the floating nav. */
@@ -35,14 +36,16 @@ export function useScrolled(offset = 12) {
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
-        setScrolled(window.scrollY > offset);
+        setScrolled(getScrollTop() > offset);
         raf = 0;
       });
     };
     onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    // The app scrolls in its own container, so listen there (window fallback).
+    const scroller = getScroller();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      scroller.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [offset]);

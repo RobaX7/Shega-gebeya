@@ -21,6 +21,9 @@ export default function Reveal({ children, className, y = 26, delay = 0 }: Props
     if (!el) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+    // The app scrolls inside #app-scroll, so the trigger watches that element.
+    const scroller = document.getElementById('app-scroll') ?? undefined;
+
     const ctx = gsap.context(() => {
       gsap.set(el, { opacity: 0, y });
       const tween = gsap.to(el, {
@@ -29,7 +32,7 @@ export default function Reveal({ children, className, y = 26, delay = 0 }: Props
         duration: 0.8,
         delay,
         ease: 'power3.out',
-        scrollTrigger: { trigger: el, start: 'top 90%', once: true }
+        scrollTrigger: { trigger: el, start: 'top 90%', once: true, scroller }
       });
       return () => tween.kill();
     }, el);

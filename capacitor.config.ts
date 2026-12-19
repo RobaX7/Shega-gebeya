@@ -11,12 +11,25 @@ const config: CapacitorConfig = {
     // dark before the web view paints.
     backgroundColor: '#f6f5f2'
   },
+  ios: {
+    backgroundColor: '#f6f5f2',
+    // The page never rubber-bands: only the inner #app-scroll box scrolls.
+    scrollEnabled: false
+  },
   plugins: {
-    // The keyboard resizes the body instead of panning the whole page, which
-    // is what the chat layout expects (see ChatRoom + --app-height).
+    // The keyboard resizes the web view natively instead of panning the page.
     Keyboard: {
-      resize: 'body',
+      resize: 'native',
       resizeOnFullScreen: true
+    },
+    // The splash stays up until the first screen is painted, then fades out.
+    SplashScreen: {
+      launchShowDuration: 0,
+      launchAutoHide: false,
+      backgroundColor: '#F6F5F2',
+      androidScaleType: 'CENTER_CROP',
+      showSpinner: false,
+      fadeOutDuration: 220
     }
   }
 };

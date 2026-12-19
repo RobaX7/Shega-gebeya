@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useState, type ReactElement } from 'react';
 import { LOGIN_EVENT, peekNext, clearNext } from '@/lib/requireLogin';
@@ -18,7 +18,29 @@ import MyProducts from '@/pages/MyProducts';
 import Profile from '@/pages/Profile';
 import Orders from '@/pages/Orders';
 import OrderDetails from '@/pages/OrderDetails';
-import SecureReader from '@/pages/SecureReader';
+// Heavy screens load on demand, so the first paint is small.
+const SecureReader = lazy(() => import('@/pages/SecureReader'));
+const AdminLayout = lazy(() => import('@/pages/admin/AdminLayout'));
+const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboard'));
+const AdminSellerApps = lazy(() => import('@/pages/admin/AdminSellerApps'));
+const AdminSellerProducts = lazy(() => import('@/pages/admin/AdminSellerProducts'));
+const AdminArchive = lazy(() => import('@/pages/admin/AdminArchive'));
+const AdminLookup = lazy(() => import('@/pages/admin/AdminLookup'));
+const AdminBroadcast = lazy(() => import('@/pages/admin/AdminBroadcast'));
+const AdminAppConfig = lazy(() => import('@/pages/admin/AdminAppConfig'));
+const AdminHeroes = lazy(() => import('@/pages/admin/AdminHeroes'));
+const AdminSmmImport = lazy(() => import('@/pages/admin/AdminSmmImport'));
+const AdminToolverioImport = lazy(() => import('@/pages/admin/AdminToolverioImport'));
+const AdminProducts = lazy(() => import('@/pages/admin/AdminProducts'));
+const AdminDiscounts = lazy(() => import('@/pages/admin/AdminDiscounts'));
+const AdminPaymentIssues = lazy(() => import('@/pages/admin/AdminPaymentIssues'));
+const AdminProductEdit = lazy(() => import('@/pages/admin/AdminProductEdit'));
+const AdminCategories = lazy(() => import('@/pages/admin/AdminCategories'));
+const AdminOrders = lazy(() => import('@/pages/admin/AdminOrders'));
+const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
+const AdminPaymentMethods = lazy(() => import('@/pages/admin/AdminPaymentMethods'));
+const AdminWallet = lazy(() => import('@/pages/admin/AdminWallet'));
+const AdminDisputes = lazy(() => import('@/pages/admin/AdminDisputes'));
 import Favorites from '@/pages/Favorites';
 import HotDeals from '@/pages/HotDeals';
 import Notifications from '@/pages/Notifications';
@@ -31,27 +53,6 @@ import BottomNav from '@/components/BottomNav';
 import DesktopDock from '@/components/DesktopDock';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
-import AdminLayout from '@/pages/admin/AdminLayout';
-import AdminDashboard from '@/pages/admin/AdminDashboard';
-import AdminSellerApps from '@/pages/admin/AdminSellerApps';
-import AdminSellerProducts from '@/pages/admin/AdminSellerProducts';
-import AdminArchive from '@/pages/admin/AdminArchive';
-import AdminLookup from '@/pages/admin/AdminLookup';
-import AdminBroadcast from '@/pages/admin/AdminBroadcast';
-import AdminAppConfig from '@/pages/admin/AdminAppConfig';
-import AdminHeroes from '@/pages/admin/AdminHeroes';
-import AdminSmmImport from '@/pages/admin/AdminSmmImport';
-import AdminToolverioImport from '@/pages/admin/AdminToolverioImport';
-import AdminProducts from '@/pages/admin/AdminProducts';
-import AdminDiscounts from '@/pages/admin/AdminDiscounts';
-import AdminPaymentIssues from '@/pages/admin/AdminPaymentIssues';
-import AdminProductEdit from '@/pages/admin/AdminProductEdit';
-import AdminCategories from '@/pages/admin/AdminCategories';
-import AdminOrders from '@/pages/admin/AdminOrders';
-import AdminUsers from '@/pages/admin/AdminUsers';
-import AdminPaymentMethods from '@/pages/admin/AdminPaymentMethods';
-import AdminWallet from '@/pages/admin/AdminWallet';
-import AdminDisputes from '@/pages/admin/AdminDisputes';
 import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import TermsOfService from '@/pages/TermsOfService';
 import DealsInbox from '@/pages/DealsInbox';
@@ -133,10 +134,14 @@ export default function App() {
       <PresenceHeartbeat />
       <LoginRequiredBridge />
       <BackButtonHandler />
-      <div className="relative min-h-screen w-full bg-canvas text-fg">
-        <div className={isAdminRoute ? '' : 'lg:px-8'}>
-          <Header showSearch={location.pathname === '/'} hide={!showHeader} />
-          <Routes>
+      <div className="relative h-full w-full bg-canvas text-fg">
+        {/* One scroll container for the whole app. The header is sticky inside
+            it and the bottom bar is fixed, so only the content scrolls. */}
+        <div id="app-scroll">
+          <div className={isAdminRoute ? '' : 'lg:px-8'}>
+            <Header showSearch={location.pathname === '/'} hide={!showHeader} />
+            <Suspense fallback={<FullScreenLoader />}>
+              <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />
             <Route path="/categories" element={<Categories />} />
@@ -193,7 +198,9 @@ export default function App() {
               <Route path="disputes" element={<AdminDisputes />} />
             </Route>
             <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
-          </Routes>
+              </Routes>
+            </Suspense>
+          </div>
         </div>
         {showNav && <BottomNav />}
         {showNav && <DesktopDock />}

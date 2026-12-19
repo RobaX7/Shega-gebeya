@@ -20,6 +20,7 @@ import Segmented from '@/components/ui/Segmented';
 import Skeleton from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
 import { REVIEWS_ENABLED } from '@/lib/features';
+import { scrollToTop } from '@/lib/scroll';
 
 type Tab = 'overview' | 'specs' | 'reviews';
 
@@ -48,7 +49,7 @@ export default function ProductDetails() {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    scrollToTop();
   }, [id]);
 
   useEffect(() => {

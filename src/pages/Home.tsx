@@ -27,6 +27,10 @@ import { Price } from '@/components/ui/Price';
 import { discountPct } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 import { publicProducts } from '@/lib/productVisibility';
+import { readCache, writeCache } from '@/lib/cache';
+
+/** Last home payload, so the app opens on the previous screen instantly. */
+const HOME_CACHE_KEY = 'home_products';
 
 interface CategoryInfo {
   id: string;
@@ -64,13 +68,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [stripCats, setStripCats] = useState<{ key: string; name: string; image: string | null }[]>([]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-
-    const { data: cats } = await supabase
-      .from('categories')
-      .select('id, name, position, is_active, display_mode, image_url, parent_id');
-
+  /** Turn raw rows into the home layout (used by both the cache and the fetch). */
+  const apply = useCallback((cats: CategoryInfo[] | null, prods: Product[] | null) => {
     setStripCats(
       ((cats as CategoryInfo[]) ?? [])
         .filter((c) => c.is_active !== false && !c.parent_id)
@@ -79,21 +78,13 @@ export default function Home() {
     );
 
     const catMap = new Map<string, CategoryInfo>();
-    for (const c of (cats as CategoryInfo[]) ?? []) catMap.set(c.id, c);
-
-    // Only listed products (Link-Only products stay hidden)
-    const { data: prods } = await supabase
-      .from('products')
-      .select('*')
-      .eq('is_active', true)
-      .eq('is_listed', true)
-      .order('created_at', { ascending: false })
-      .limit(500);
+    for (const c of cats ?? []) catMap.set(c.id, c);
 
     // References (https URL or R2 key) are resolved once, inside the shared
     // ProductImage. Resolving them here, one product at a time, was what made
     // a cold Home paint grey boxes for seconds.
-    const enrichedProds: Product[] = publicProducts(prods as Product[]);
+    // Only listed products (Link-Only products stay hidden)
+    const enrichedProds: Product[] = publicProducts(prods ?? []);
 
     const offBuckets = new Map<string, Group>();
     const sellBuckets = new Map<string, Group>();
@@ -123,10 +114,37 @@ export default function Home() {
 
     setOfficialGroups(sortGroups(offBuckets));
     setSellerGroups(sortGroups(sellBuckets));
-    setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => {
+    const [{ data: cats }, { data: prods }] = await Promise.all([
+      supabase
+        .from('categories')
+        .select('id, name, position, is_active, display_mode, image_url, parent_id'),
+      // Only listed products (Link-Only products stay hidden)
+      supabase
+        .from('products')
+        .select('*')
+        .eq('is_active', true)
+        .eq('is_listed', true)
+        .order('created_at', { ascending: false })
+        .limit(500)
+    ]);
+
+    apply(cats as CategoryInfo[] | null, prods as Product[] | null);
+    writeCache(HOME_CACHE_KEY, { cats: cats ?? [], prods: prods ?? [] });
+    setLoading(false);
+  }, [apply]);
+
+  useEffect(() => {
+    // Paint the last known screen first, then refresh in the background.
+    const cached = readCache<{ cats: CategoryInfo[]; prods: Product[] }>(HOME_CACHE_KEY);
+    if (cached) {
+      apply(cached.cats, cached.prods);
+      setLoading(false);
+    }
+    load();
+  }, [apply, load]);
 
   const allProducts = [...officialGroups, ...sellerGroups].flatMap((g) => g.products);
   // Hot deals: the admin picks these in Admin → Products. No list, no rail.

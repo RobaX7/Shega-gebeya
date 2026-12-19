@@ -152,11 +152,50 @@
   html {
     scrollbar-color: rgb(var(--faint) / 0.5) transparent;
   }
-  html, body, #root { height: 100%; }
 
-  /* Document lock, used by the chat thread while it is open. The page itself
-     stops scrolling, so the browser has nothing to pan and cannot show a white
-     gap or drag the chrome around behind the keyboard. */
+  /* ---- App shell ------------------------------------------------
+     The document itself never scrolls. Only #app-scroll does, so the header
+     and the bottom bar stay put and the whole screen can never stretch like a
+     web page when you pull past the top or the bottom. */
+  html, body, #root { height: 100%; }
+  html, body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  #app-scroll {
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Native WebView feel: no tap flash, no callout, no accidental selection of
+     chrome or images, no 300ms double-tap delay. Text fields stay selectable. */
+  html {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input, textarea, select, [contenteditable='true'] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  img, a img, button img {
+    -webkit-user-drag: none;
+    user-drag: none;
+  }
+
+  /* Chat thread lock: while it is open, nothing in the shell scrolls behind it. */
   html.app-locked,
   html.app-locked body {
     overflow: hidden;
@@ -165,6 +204,10 @@
     width: 100%;
     height: 100%;
     overscroll-behavior: none;
+  }
+  html.app-locked #app-scroll,
+  body.app-locked #app-scroll {
+    overflow: hidden;
   }
 
   /* Full-screen layout that shrinks with the keyboard (see lib/viewport.ts). */
@@ -346,8 +389,9 @@
 @keyframes marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 .animate-marquee { animation: marquee 34s linear infinite; }
 
-/* Lenis smooth scroll (desktop pointer devices only) */
-html.lenis, html.lenis body { height: auto; }
+/* Lenis smooth scroll (desktop pointer devices only). The shell keeps the
+   document locked, so Lenis drives the #app-scroll element instead. */
+html.lenis, html.lenis body { height: 100%; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 .lenis.lenis-stopped { overflow: hidden; }

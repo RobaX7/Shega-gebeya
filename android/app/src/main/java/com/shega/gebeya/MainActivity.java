@@ -3,6 +3,7 @@ package com.shega.gebeya;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -23,6 +24,12 @@ public class MainActivity extends BridgeActivity {
         // whose system theme is dark.
         if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             webView.setForceDarkAllowed(false);
+        }
+
+        // Never draw the blue overscroll glow or stretch the page edge.
+        if (webView != null) {
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setVerticalScrollBarEnabled(false);
         }
 
         // Draw the page behind the status bar and the bottom navigation bar.

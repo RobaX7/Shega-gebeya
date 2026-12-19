@@ -26,7 +26,12 @@ export default function useSmoothScroll() {
 
         gsap.registerPlugin(ScrollTrigger);
 
+        // The document is locked; the app scrolls in #app-scroll.
+        const wrapper = document.getElementById('app-scroll') ?? undefined;
+
         const lenis = new Lenis({
+          wrapper,
+          content: wrapper,
           lerp: 0.09,
           smoothWheel: true,
           wheelMultiplier: 1,

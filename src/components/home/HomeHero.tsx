@@ -56,6 +56,9 @@ export default function HomeHero() {
     if (!section) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+    // Scroll triggers follow the app's scroll container, not the window.
+    const scroller = document.getElementById('app-scroll') ?? undefined;
+
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
       tl.from('[data-hero="eyebrow"]', { y: 16, opacity: 0, duration: 0.6 })
@@ -69,17 +72,18 @@ export default function HomeHero() {
         y: -58,
         opacity: 0.12,
         ease: 'none',
-        scrollTrigger: { trigger: section, start: 'top top', end: 'bottom top', scrub: true }
+        scrollTrigger: { trigger: section, start: 'top top', end: 'bottom top', scrub: true, scroller }
       });
       gsap.to('[data-hero="art"]', {
         scale: 1.08,
         ease: 'none',
-        scrollTrigger: { trigger: section, start: 'top top', end: 'bottom top', scrub: true }
+        scrollTrigger: { trigger: section, start: 'top top', end: 'bottom top', scrub: true, scroller }
       });
       ScrollTrigger.create({
         trigger: section,
         start: 'top top',
         end: 'bottom top',
+        scroller,
         onUpdate: (self) => {
           progressRef.current = self.progress;
         }
