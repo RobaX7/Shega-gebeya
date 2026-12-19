@@ -1,8 +1,13 @@
 package com.shega.gebeya;
 
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -11,12 +16,42 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+
         // The app owns its theme (light by default). Turn off Android's
         // algorithmic darkening so the OS cannot darken the WebView on a phone
         // whose system theme is dark.
-        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             webView.setForceDarkAllowed(false);
+        }
+
+        // Draw the page behind the status bar and the bottom navigation bar.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+
+        if (webView != null) {
+            webView.addJavascriptInterface(new ThemeBridge(), "SGAndroidTheme");
+        }
+        applySystemBarStyle(true);
+    }
+
+    /** Light theme = dark icons, dark theme = light icons, for both bars. */
+    private void applySystemBarStyle(boolean lightTheme) {
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setAppearanceLightStatusBars(lightTheme);
+        controller.setAppearanceLightNavigationBars(lightTheme);
+    }
+
+    private class ThemeBridge {
+        @JavascriptInterface
+        public void setTheme(final String theme) {
+            runOnUiThread(() -> applySystemBarStyle(!"dark".equals(theme)));
         }
     }
 }

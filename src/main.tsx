@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import App from './App';
 import './index.css';
 import { AuthProvider } from './context/AuthContext';
@@ -18,19 +19,32 @@ initTheme();
 // layouts, see the chat thread).
 initViewportSync();
 
-// Configure native status bar
+declare global {
+  interface Window {
+    SGAndroidTheme?: { setTheme: (theme: 'light' | 'dark') => void };
+  }
+}
+
+// Configure native system bars
 if (Capacitor.isNativePlatform()) {
-  // Draw the webview behind the status bar and nav bar
+  // Draw the webview behind the status bar and the bottom navigation bar.
   StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
 
-  // Status bar icons follow the theme: dark icons on the light canvas, light icons on the dark one.
+  // In Capacitor, Style.Dark means light icons (for a dark background) and
+  // Style.Light means dark icons (for a light background).
+  // The native bridge also colours the bottom navigation bar icons.
   const syncStatusBar = (theme: 'light' | 'dark') => {
-    StatusBar.setStyle({ style: theme === 'dark' ? Style.Light : Style.Dark }).catch(() => {});
+    window.SGAndroidTheme?.setTheme(theme);
+    StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }).catch(() => {});
   };
-  syncStatusBar((document.documentElement.dataset.theme as 'light' | 'dark') || 'light');
+  const readTheme = (): 'light' | 'dark' =>
+    (document.documentElement.dataset.theme as 'light' | 'dark') || 'light';
+  syncStatusBar(readTheme());
   window.addEventListener('sg-theme-change', (e) => {
     syncStatusBar(((e as CustomEvent).detail as 'light' | 'dark') || 'light');
   });
+  // Re-apply after the app returns to the foreground.
+  CapApp.addListener('resume', () => syncStatusBar(readTheme())).catch(() => {});
 }
 
 if ('serviceWorker' in navigator) {

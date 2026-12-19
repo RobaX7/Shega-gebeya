@@ -13,14 +13,6 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).toString();
 
-declare global {
-  interface Window {
-    plugins?: {
-      privacyScreen?: { enable: () => void; disable: () => void; };
-    };
-  }
-}
-
 export default function SecureReader() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -47,12 +39,7 @@ export default function SecureReader() {
         return;
       }
 
-      // 1. Activate FLAG_SECURE (blocks screenshots on Android)
-      if (product.disable_sharing && window.plugins?.privacyScreen) {
-        window.plugins.privacyScreen.enable();
-      }
-
-      // 2. Get the file URL: a key is signed by the server, an old row may
+      // Get the file URL: a key is signed by the server, an old row may
       // already hold a direct URL.
       const target = normalizeFileKey(product.file_url);
       if (target && /^https?:\/\//i.test(target)) {
@@ -73,12 +60,6 @@ export default function SecureReader() {
     }
 
     fetchProduct();
-
-    return () => {
-      if (window.plugins?.privacyScreen) {
-        window.plugins.privacyScreen.disable();
-      }
-    };
   }, [id]);
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
