@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "125998861659",
+    "project_id": "melaseek",
+    "storage_bucket": "melaseek.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:125998861659:android:2e3ab9f9bd9adae5391e7e",
+        "android_client_info": {
+          "package_name": "com.melaseek.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD-9TzrVSl4GLv_vtUA8HvfmU5ccZLhnts"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
