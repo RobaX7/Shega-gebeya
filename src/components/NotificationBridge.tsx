@@ -8,20 +8,35 @@ import {
   registerNotificationTapHandler,
   ensureNotificationChannel
 } from '@/lib/localNotifications';
+import { initPush } from '@/lib/pushNotifications';
 
 export default function NotificationBridge() {
   const { user } = useAuth();
   const nav = useNavigate();
   const channelRef = useRef<any>(null);
 
-  // One-time: channel + permission on login
+  // One-time: channel + permission on login, then register for real push
   useEffect(() => {
     if (!user) return;
     (async () => {
       await ensureNotificationChannel();
       await requestNotificationPermission();
     })();
-  }, [user]);
+
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    initPush(user.id, (payload) => {
+      nav(payload.url || '/notifications');
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanup = fn;
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [user, nav]);
 
   // Realtime — fire a local notification when a new row lands
   useEffect(() => {
