@@ -1,4 +1,4 @@
-package com.shega.gebeya;
+package com.melaseek.app;
 
 import android.graphics.Color;
 import android.os.Build;

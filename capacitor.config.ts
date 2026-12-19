@@ -1,7 +1,7 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.shega.gebeya',
+  appId: 'com.melaseek.app',
   appName: 'MelaSeek',
   webDir: 'dist',
   bundledWebRuntime: false,

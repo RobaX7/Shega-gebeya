@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">MelaSeek</string>
     <string name="title_activity_main">MelaSeek</string>
-    <string name="package_name">com.shega.gebeya</string>
-    <string name="custom_url_scheme">com.shega.gebeya</string>
+    <string name="package_name">com.melaseek.app</string>
+    <string name="custom_url_scheme">com.melaseek.app</string>
 </resources>
