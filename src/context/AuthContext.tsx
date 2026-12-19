@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { preloadAvatar } from '@/components/ui/Avatar';
 import { resolveMediaUrl } from '@/lib/media';
 import { leavePresence } from '@/lib/presence';
+import { readCache, writeCache } from '@/lib/cache';
 import type { Profile } from '@/lib/types';
 
 const DISABLE_AUTH = (import.meta as any).env?.VITE_DISABLE_AUTH === 'true';
@@ -78,12 +79,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channelRef = useRef<any>(null);
 
   const loadProfile = useCallback(async (uid: string) => {
+    // Paint the last known profile at once: the You screen shows your name,
+    // member ID and balance even with no internet.
+    const cached = readCache<Profile>(`profile_${uid}`);
+    if (cached) setProfile(cached);
+
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', uid)
       .maybeSingle();
-    if (error) { setProfile(null); return; }
+    if (error) { if (!cached) setProfile(null); return; }
     if (!data) {
       const { data: created } = await supabase
         .from('profiles')
@@ -95,9 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .select('*')
         .single();
       setProfile(created ?? null);
+      if (created) writeCache(`profile_${uid}`, created);
       setAvatarUrl(await resolveProfileAvatar(created?.avatar_url));
     } else {
       setProfile(data);
+      writeCache(`profile_${uid}`, data);
       // Resolve before the app renders its first screen, so the header never
       // starts as an initial and then swaps to a photo.
       setAvatarUrl(await resolveProfileAvatar(data.avatar_url));

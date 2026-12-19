@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Loader2, Download, Star, ChevronRight } from 'lucide-react';
+import { Package, Loader2, Download, Star, ChevronRight, WifiOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -10,6 +10,9 @@ import { downloadProductFile } from '@/lib/download';
 import { openSupportChat } from '@/lib/support';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { REVIEWS_ENABLED } from '@/lib/features';
+import EmptyState from '@/components/ui/EmptyState';
+import { SkeletonRow } from '@/components/ui/Skeleton';
+import { readCache, writeCache } from '@/lib/cache';
 
 /**
  * Library: every purchase is one white card with a hairline border, a 56px
@@ -25,6 +28,8 @@ export default function MyProducts() {
   const [rows, setRows] = useState<any[]>([]);
   const [productsData, setProductsData] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
+  // Set when the read fails with no data on the device (usually no internet).
+  const [netError, setNetError] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   // Thumbnails that 404 (or were never uploaded) fall back to a neutral tile.
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
@@ -41,11 +46,20 @@ export default function MyProducts() {
   const [isRating, setIsRating] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
 
+  const cacheKey = user ? `my_products_${user.id}` : '';
+
   const load = useCallback(async (silent = false) => {
     if (!user) return;
-    if (!silent) setLoading(true);
+    if (!silent && !readCache(cacheKey)) setLoading(true);
 
     const { data, error } = await supabase.from('my_products').select('*').order('order_created_at', { ascending: false });
+
+    if (error) {
+      setNetError(true);
+      if (!silent) setLoading(false);
+      return;
+    }
+    setNetError(false);
 
     if (!error && data) {
       // 1. Fix broken R2 thumbnails
@@ -60,16 +74,27 @@ export default function MyProducts() {
       setRows(enrichedRows);
 
       const pIds = data.map((r: any) => r.product_id).filter(Boolean);
+      let pMap: Record<string, any> = {};
       if (pIds.length > 0) {
         const { data: pData } = await supabase.from('products').select('id, file_url, disable_sharing, approval_status, archived_at').in('id', pIds);
         if (pData) {
-          const pMap: Record<string, any> = {};
           pData.forEach(p => pMap[p.id] = p);
           setProductsData(pMap);
         }
       }
+      writeCache(cacheKey, { rows: enrichedRows, products: pMap });
     }
     if (!silent) setLoading(false);
+  }, [user, cacheKey]);
+
+  // The last library stays on the device, so the screen opens offline too.
+  useEffect(() => {
+    if (!user) return;
+    const cached = readCache<{ rows: any[]; products: Record<string, any> }>(`my_products_${user.id}`);
+    if (!cached) return;
+    setRows(cached.rows ?? []);
+    setProductsData(cached.products ?? {});
+    setLoading(false);
   }, [user]);
 
   useEffect(() => { load(); }, [load]);
@@ -147,7 +172,23 @@ export default function MyProducts() {
           <p className="mt-1 text-[13px] text-muted">Everything you own, ready to download.</p>
 
           {loading ? (
-            <p className="mt-6 text-sm text-muted">Loading…</p>
+            <div className="mt-5 space-y-2.5 pb-4">
+              {[0, 1, 2, 3].map((i) => <SkeletonRow key={i} />)}
+            </div>
+          ) : netError && rows.length === 0 ? (
+            <EmptyState
+              icon={<WifiOff size={24} />}
+              title="You are not connected to the internet"
+              body="Connect to the internet to load your library. Your last items stay on this device."
+              action={
+                <button
+                  onClick={() => load()}
+                  className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+                >
+                  Try again
+                </button>
+              }
+            />
           ) : rows.length === 0 ? (
             <div className="mt-16 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent/10"><Package size={24} className="text-accent" /></div>

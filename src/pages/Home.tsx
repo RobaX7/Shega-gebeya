@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store, WifiOff } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
@@ -66,6 +66,8 @@ export default function Home() {
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
+  // Set when the read fails and nothing is on the device (usually no internet).
+  const [netError, setNetError] = useState(false);
   const [stripCats, setStripCats] = useState<{ key: string; name: string; image: string | null }[]>([]);
 
   /** Turn raw rows into the home layout (used by both the cache and the fetch). */
@@ -117,7 +119,7 @@ export default function Home() {
   }, []);
 
   const load = useCallback(async () => {
-    const [{ data: cats }, { data: prods }] = await Promise.all([
+    const [{ data: cats, error: catsError }, { data: prods, error: prodsError }] = await Promise.all([
       supabase
         .from('categories')
         .select('id, name, position, is_active, display_mode, image_url, parent_id'),
@@ -131,6 +133,15 @@ export default function Home() {
         .limit(500)
     ]);
 
+    if (catsError || prodsError) {
+      // Nothing fetched and nothing cached: say the truth instead of claiming
+      // the shelves are empty.
+      if (!cats && !prods) setNetError(true);
+      setLoading(false);
+      return;
+    }
+
+    setNetError(false);
     apply(cats as CategoryInfo[] | null, prods as Product[] | null);
     writeCache(HOME_CACHE_KEY, { cats: cats ?? [], prods: prods ?? [] });
     setLoading(false);
@@ -273,6 +284,20 @@ export default function Home() {
               </section>
             ))}
           </div>
+        ) : empty && netError ? (
+          <EmptyState
+            icon={<WifiOff size={24} />}
+            title="You are not connected to the internet"
+            body="Connect to the internet to load products. Your last items stay on this device."
+            action={
+              <button
+                onClick={load}
+                className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+              >
+                Try again
+              </button>
+            }
+          />
         ) : empty ? (
           <EmptyState
             icon={<Search size={24} />}
@@ -471,6 +496,20 @@ export default function Home() {
                 </section>
               ))}
             </div>
+          ) : empty && netError ? (
+            <EmptyState
+              icon={<WifiOff size={24} />}
+              title="You are not connected to the internet"
+              body="Connect to the internet to load products. Your last items stay on this device."
+              action={
+                <button
+                  onClick={load}
+                  className="press h-12 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+                >
+                  Try again
+                </button>
+              }
+            />
           ) : empty ? (
             <EmptyState
               icon={<Search size={24} />}
