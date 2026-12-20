@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { cachedImageUrl, forgetCachedImage } from '@/lib/imageCache';
 
 /**
  * One place that turns a stored image reference into something an <img> can
@@ -62,7 +63,9 @@ export function fileKeyFrom(value?: string | null): string | null {
 export async function resolveMediaUrl(input?: string | null): Promise<string | null> {
   const key = normalizeFileKey(input);
   if (!key) return null;
-  if (isHttpUrl(key)) return key;
+  // A stored https reference is served from the device cache (bytes kept from
+  // an earlier view), not downloaded again on each screen.
+  if (isHttpUrl(key)) return cachedImageUrl(key);
 
   if (urlCache.has(key)) return urlCache.get(key) ?? null;
   const inFlight = pending.get(key);
@@ -74,9 +77,13 @@ export async function resolveMediaUrl(input?: string | null): Promise<string | n
       const url = !error && typeof data?.downloadUrl === 'string' ? (data.downloadUrl as string) : null;
       // Only successful resolutions are cacheable. A failed sign must retry on
       // the next mount instead of leaving the card blank for the session.
-      if (url) urlCache.set(key, url);
-      else urlCache.delete(key);
-      return url;
+      if (url) {
+        urlCache.set(key, url);
+        // Keep the bytes on the device, so the next view costs no data.
+        return await cachedImageUrl(url);
+      }
+      urlCache.delete(key);
+      return null;
     } catch {
       urlCache.delete(key);
       return null;
@@ -98,5 +105,8 @@ export const resolveAllMedia = (keys: string[]): Promise<Array<string | null>> =
 /** Forget a cached URL (after a key is replaced or an image was deleted). */
 export function forgetMediaUrl(key?: string | null) {
   if (!key) return;
+  const url = urlCache.get(key);
   urlCache.delete(key);
+  // Also drop the stored copy, so a replaced photo is not served from the device.
+  if (url) forgetCachedImage(url).catch(() => {});
 }

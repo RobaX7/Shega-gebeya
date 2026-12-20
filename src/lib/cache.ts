@@ -28,6 +28,19 @@ export function readCache<T>(key: string, maxAgeMs = 7 * 24 * 60 * 60 * 1000): T
   }
 }
 
+/** Age of the stored copy in milliseconds, or null when there is none. */
+export function cacheAge(key: string): number | null {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Cached<unknown>;
+    if (!parsed || typeof parsed.at !== 'number') return null;
+    return Date.now() - parsed.at;
+  } catch {
+    return null;
+  }
+}
+
 export function writeCache<T>(key: string, value: T): void {
   try {
     const raw = JSON.stringify({ at: Date.now(), value });

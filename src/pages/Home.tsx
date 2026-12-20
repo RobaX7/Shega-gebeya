@@ -27,10 +27,12 @@ import { Price } from '@/components/ui/Price';
 import { discountPct } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 import { publicProducts } from '@/lib/productVisibility';
-import { readCache, writeCache } from '@/lib/cache';
+import { cacheAge, readCache, writeCache } from '@/lib/cache';
 
 /** Last home payload, so the app opens on the previous screen instantly. */
 const HOME_CACHE_KEY = 'home_products';
+/** A catalogue this fresh is reused as it is: no request, no data use. */
+const HOME_FRESH_MS = 10 * 60 * 1000;
 
 interface CategoryInfo {
   id: string;
@@ -148,11 +150,14 @@ export default function Home() {
   }, [apply]);
 
   useEffect(() => {
-    // Paint the last known screen first, then refresh in the background.
+    // Paint the last known screen first. A recent copy is used as it is, so
+    // opening the app again does not download the catalogue again.
     const cached = readCache<{ cats: CategoryInfo[]; prods: Product[] }>(HOME_CACHE_KEY);
     if (cached) {
       apply(cached.cats, cached.prods);
       setLoading(false);
+      const age = cacheAge(HOME_CACHE_KEY);
+      if (age !== null && age < HOME_FRESH_MS) return;
     }
     load();
   }, [apply, load]);

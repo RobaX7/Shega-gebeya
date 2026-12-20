@@ -9,6 +9,7 @@ import { requireLogin } from '@/lib/requireLogin';
 import { Price } from '@/components/ui/Price';
 import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
+import { favoriteIds, rememberFavorite } from '@/lib/favorites';
 
 /**
  * Product tile: square artwork, title, seller line, price pinned to the bottom.
@@ -37,16 +38,15 @@ export default function ProductCard({
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const seller = product.brand || (isSmm ? 'Service provider' : 'MelaSeek');
 
+  // One shared read for every card on the screen, not one request per card.
   useEffect(() => {
     if (initialFav !== undefined) return;
     if (!user) return;
-    supabase
-      .from('favorites')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('product_id', product.id)
-      .maybeSingle()
-      .then(({ data }) => setFav(!!data));
+    let alive = true;
+    favoriteIds(user.id)
+      .then((ids) => { if (alive) setFav(ids.has(product.id)); })
+      .catch(() => {});
+    return () => { alive = false; };
   }, [user, product.id, initialFav]);
 
   const toggleFav = async (e: React.MouseEvent) => {
@@ -58,9 +58,11 @@ export default function ProductCard({
     if (fav) {
       await supabase.from('favorites').delete().eq('user_id', user.id).eq('product_id', product.id);
       setFav(false);
+      rememberFavorite(user.id, product.id, false);
     } else {
       await supabase.from('favorites').insert({ user_id: user.id, product_id: product.id });
       setFav(true);
+      rememberFavorite(user.id, product.id, true);
     }
     onFavChange?.();
   };
