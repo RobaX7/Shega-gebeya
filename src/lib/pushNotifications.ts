@@ -89,13 +89,11 @@ export async function initPush(
     }),
     PushNotifications.addListener('pushNotificationReceived', (msg) => {
       // The app is open, so Android does not draw the tray card. Show it.
-      if (document.visibilityState === 'visible') {
-        showLocalNotification({
-          id: msg.id ?? String(Date.now()),
-          title: msg.title || 'MelaSeek',
-          body: msg.body || 'You have a new notification'
-        });
-      }
+      void showLocalNotification({
+        id: msg.id ?? String(Date.now()),
+        title: msg.title || 'MelaSeek',
+        body: msg.body || 'You have a new notification'
+      });
     }),
     PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
       const data = (action.notification?.data ?? {}) as Record<string, string>;

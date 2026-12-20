@@ -93,13 +93,25 @@ serve(async (req) => {
     );
   }
 
+  // "All users" goes to every stored device token, not only to the topic, so
+  // the phones that did not join the topic still get the message.
   let tokens: string[] = [];
+  let topicOnly: string | null = null;
   if (target === 'users') {
     const { data: rows } = await admin
       .from('push_tokens')
       .select('token, user_id')
       .in('user_id', userIds);
     tokens = ((rows ?? []) as { token: string }[]).map((r) => r.token).slice(0, MAX_TOKENS);
+  } else if (target === 'all') {
+    const { data: rows } = await admin
+      .from('push_tokens')
+      .select('token')
+      .order('last_seen_at', { ascending: false })
+      .limit(MAX_TOKENS);
+    tokens = ((rows ?? []) as { token: string }[]).map((r) => r.token);
+  } else {
+    topicOnly = topic;
   }
 
   const logBase = {
@@ -121,8 +133,8 @@ serve(async (req) => {
   try {
     const access = await getAccessToken(sa);
 
-    if (target === 'all' || target === 'topic') {
-      const result = await sendOne(sa, access, buildMessage({ topic }, { title, body, imageUrl, data }));
+    if (topicOnly) {
+      const result = await sendOne(sa, access, buildMessage({ topic: topicOnly }, { title, body, imageUrl, data }));
       if (result.ok) success = 1;
       else failure = 1;
       if (!result.ok) {
@@ -132,7 +144,16 @@ serve(async (req) => {
     } else {
       if (tokens.length === 0) {
         await log(admin, { ...logBase, token_count: 0, success_count: 0, failure_count: 0, status: 'no_tokens' });
-        return json({ error: 'no_tokens', message: 'No device tokens for this user.' }, 400);
+        return json(
+          {
+            error: 'no_tokens',
+            message:
+              target === 'all'
+                ? 'No phone is registered for push yet. Open the app on a phone first.'
+                : 'No device tokens for this user.'
+          },
+          400
+        );
       }
       for (let i = 0; i < tokens.length; i += 10) {
         const batch = tokens.slice(i, i + 10);
