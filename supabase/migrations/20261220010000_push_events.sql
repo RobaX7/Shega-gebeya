@@ -93,6 +93,9 @@ begin
     '/notifications', 'notification'
   );
   return new;
+exception when others then
+  -- Never block the write that caused the push.
+  return new;
 end;
 $$;
 
@@ -131,6 +134,9 @@ begin
     'New message' || coalesce(' from ' || v_name, ''),
     left(coalesce(nullif(trim(new.content), ''), 'You have a new message'), 180)
   );
+  return new;
+exception when others then
+  -- A chat message must always save, even when the push fails.
   return new;
 end;
 $$;
@@ -186,6 +192,8 @@ begin
   if coalesce(v_send, false) then
     perform public.push_notify_event(null, true, v_title, v_body, '/products', v_source);
   end if;
+  return new;
+exception when others then
   return new;
 end;
 $$;
