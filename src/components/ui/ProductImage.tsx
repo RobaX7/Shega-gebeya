@@ -115,6 +115,8 @@ export default function ProductImage({
             ref={imgRef}
             src={current}
             alt={alt}
+            width={400}
+            height={400}
             decoding="async"
             loading={eager ? 'eager' : 'lazy'}
             fetchPriority={eager ? 'high' : 'auto'}

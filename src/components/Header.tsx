@@ -84,7 +84,7 @@ export default function Header({
       {/* ================= DESKTOP VIEW ================= */}
       <div
         className={cn(
-          'sticky top-0 z-30 hidden safe-top transition-colors duration-300 lg:block',
+          'sticky top-0 z-30 hidden safe-top transition-colors duration-300 will-change-transform lg:block',
           hide && 'lg:hidden',
           scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.06)]' : 'bg-transparent'
         )}
@@ -152,7 +152,7 @@ export default function Header({
       {/* ================= MOBILE VIEW (unchanged) ================= */}
       <header
         className={cn(
-          'pt-safe sticky top-0 z-30 transition-colors duration-300',
+          'pt-safe sticky top-0 z-30 transition-colors duration-300 will-change-transform',
           scrolled ? 'glass-strong shadow-[0_1px_0_rgb(var(--line)/0.07)]' : 'bg-transparent',
           hide && 'hidden',
           desktopOnly ? 'hidden' : 'lg:hidden'

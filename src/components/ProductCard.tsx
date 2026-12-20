@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, memo } from 'react';
 import { Product } from '@/lib/types';
 import { discountPct, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
@@ -16,7 +16,7 @@ import { favoriteIds, rememberFavorite } from '@/lib/favorites';
  * The whole card is the tap target that opens the product page — there is no
  * Buy button here. Favourite / SMM logic is unchanged.
  */
-export default function ProductCard({
+function ProductCard({
   product,
   onFavChange,
   initialFav,
@@ -71,7 +71,7 @@ export default function ProductCard({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface"
+      className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface [contain:layout_paint]"
     >
       <div className="relative">
         {/* Full-bleed artwork: flush to the card's top, left and right edges.
@@ -91,7 +91,7 @@ export default function ProductCard({
         )}
 
         {product.stock <= 0 ? (
-          <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-fg backdrop-blur-sm">
+          <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/95 px-2 py-0.5 text-[10px] font-semibold text-fg">
             Sold out
           </span>
         ) : off > 0 ? (
@@ -103,7 +103,7 @@ export default function ProductCard({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+          className="press absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-chip/95 shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
         >
           <Heart
             size={16}
@@ -128,3 +128,5 @@ export default function ProductCard({
     </Link>
   );
 }
+
+export default memo(ProductCard);

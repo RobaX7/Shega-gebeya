@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, memo } from 'react';
 import { Product } from '@/lib/types';
 import { discountPct, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
@@ -16,7 +16,7 @@ import { favoriteIds, rememberFavorite } from '@/lib/favorites';
  * artwork, title, seller line, price pinned to the bottom, whole card opens the
  * product page. Favourite logic is unchanged.
  */
-export default function ProductCardDesktop({
+function ProductCardDesktop({
   product,
   onFavChange,
   initialFav,
@@ -70,7 +70,7 @@ export default function ProductCardDesktop({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1"
+      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1 [contain:layout_paint]"
     >
       <div className="relative">
         <ProductImage
@@ -88,7 +88,7 @@ export default function ProductCardDesktop({
         )}
 
         {product.stock <= 0 ? (
-          <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-semibold text-fg backdrop-blur-sm">
+          <span className="absolute left-3 top-3 rounded-full bg-surface/95 px-2.5 py-1 text-[11px] font-semibold text-fg">
             Sold out
           </span>
         ) : off > 0 ? (
@@ -100,7 +100,7 @@ export default function ProductCardDesktop({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/95 shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
         >
           <Heart
             size={16}
@@ -125,3 +125,5 @@ export default function ProductCardDesktop({
     </Link>
   );
 }
+
+export default memo(ProductCardDesktop);
