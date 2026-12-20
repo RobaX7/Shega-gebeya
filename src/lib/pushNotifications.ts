@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { supabase } from '@/lib/supabase';
-import { ensureNotificationChannel, showLocalNotification } from '@/lib/localNotifications';
+import { ensureNotificationChannel } from '@/lib/localNotifications';
 
 // True only when the Android build found android/app/google-services.json.
 // Without that file Firebase cannot start, so the plugin is never called.
@@ -87,14 +87,10 @@ export async function initPush(
     PushNotifications.addListener('registrationError', (err) => {
       console.warn('[push] registration failed', err?.error);
     }),
-    PushNotifications.addListener('pushNotificationReceived', (msg) => {
-      // The app is open, so Android does not draw the tray card. Show it.
-      void showLocalNotification({
-        id: msg.id ?? String(Date.now()),
-        title: msg.title || 'MelaSeek',
-        body: msg.body || 'You have a new notification'
-      });
-    }),
+    // No card is drawn here: PushMessagingService (Android) draws every card,
+    // open app or not, with the sender photo and name. Drawing a second one
+    // here would show the user two notifications for one message.
+    PushNotifications.addListener('pushNotificationReceived', () => {}),
     PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
       const data = (action.notification?.data ?? {}) as Record<string, string>;
       onOpen({

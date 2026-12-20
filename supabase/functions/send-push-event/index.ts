@@ -4,6 +4,7 @@
 // The Firebase service account comes from the FCM_SERVICE_ACCOUNT_JSON secret.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { AwsClient } from 'https://esm.sh/aws4fetch@1.0.19';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -49,8 +50,10 @@ serve(async (req) => {
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.data ?? {})) data[k] = String(v);
 
+  // The phone draws the card itself, so the photo address travels in the data.
   const userId = input.user_id ?? null;
   const broadcast = !userId;
+  const image = await photoUrl(input.image_url ?? null);
 
   let query = admin.from('push_tokens').select('token');
   if (userId) query = query.eq('user_id', userId);
@@ -77,7 +80,7 @@ serve(async (req) => {
       const batch = tokens.slice(i, i + 10);
       const results = await Promise.all(
         batch.map((token) =>
-          sendOne(sa, access, buildMessage(token, { title, body, imageUrl: input.image_url ?? null, data }))
+          sendOne(sa, access, buildMessage(token, { title, body, image, data }))
         )
       );
       results.forEach((r, k) => {
@@ -95,7 +98,7 @@ serve(async (req) => {
       await admin.from('push_notification_log').insert({
         title,
         body,
-        image_url: input.image_url ?? null,
+        image_url: image,
         data,
         target: userId ? 'users' : 'all',
         topic: userId ? null : 'all',
@@ -116,32 +119,62 @@ serve(async (req) => {
 
 function buildMessage(
   token: string,
-  msg: { title: string; body: string; imageUrl: string | null; data: Record<string, string> }
+  msg: { title: string; body: string; image: string | null; data: Record<string, string> }
 ) {
+  // Data-only, so the app's own service draws the card: round sender photo,
+  // sender name, message, time. Without the photo it is the app icon.
   return {
     message: {
       token,
-      notification: {
+      data: {
         title: msg.title,
         body: msg.body,
-        ...(msg.imageUrl ? { image: msg.imageUrl } : {})
+        ...(msg.image ? { image: msg.image } : {}),
+        ...msg.data
       },
-      data: msg.data,
       android: {
         priority: 'HIGH',
+        ttl: '3600s',
         notification: {
           channel_id: CHANNEL_ID,
           icon: ICON,
-          color: COLOR,
-          sound: 'default',
-          default_sound: true,
-          default_vibrate_timings: true,
-          notification_priority: 'PRIORITY_HIGH',
-          visibility: 'PUBLIC'
+          color: COLOR
         }
       }
     }
   };
+}
+
+/**
+ * Turns an avatar value (full address or storage key) into an address the
+ * phone can download now. Keys get a 15 minute signed address from R2.
+ * Any problem returns null and the card simply uses the app icon.
+ */
+async function photoUrl(raw: string | null): Promise<string | null> {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+
+  const accountId = Deno.env.get('R2_ACCOUNT_ID');
+  const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY');
+  const bucket = Deno.env.get('R2_BUCKET_NAME');
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) return null;
+
+  try {
+    const key = value.replace(/^\/+/, '');
+    const r2 = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'auto' });
+    const url = new URL(
+      `https://${accountId}.r2.cloudflarestorage.com/${bucket}/${key}`
+    );
+    url.searchParams.set('X-Amz-Expires', '900');
+    const signed = await r2.sign(new Request(url, { method: 'GET' }), {
+      aws: { signQuery: true }
+    });
+    return signed.url;
+  } catch {
+    return null;
+  }
 }
 
 async function sendOne(
