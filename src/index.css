@@ -465,9 +465,18 @@ html.lenis, html.lenis body { height: 100%; }
 }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
+/* ---------- Offscreen paint skip (invisible perf) ---------- */
+/* Skips layout/paint for offscreen cards without removing them from the DOM,
+   so the look stays identical while scrolling stays light. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
 /* ---------- Hot deals flame ---------- */
 /* Small flicker and a warm glow so the flame reads as "hot" next to the text. */
 .hot-flame {
+  filter: drop-shadow(0 1px 5px rgb(255 122 0 / 0.45));
   transform-origin: 50% 90%;
   animation: hot-flicker 2.6s ease-in-out infinite;
 }

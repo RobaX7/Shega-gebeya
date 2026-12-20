@@ -483,7 +483,7 @@ export default function ProductDetails() {
           </div>
 
           {/* Segmented detail tabs */}
-          <div className="sticky top-0 z-20 -mx-5 mt-5 bg-canvas/92 px-5 py-2 backdrop-blur-sm lg:static lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+          <div className="sticky top-0 z-20 -mx-5 mt-5 bg-canvas/85 px-5 py-2 backdrop-blur-md lg:static lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
             <div ref={tabsRef}>
               <Segmented
                 items={[

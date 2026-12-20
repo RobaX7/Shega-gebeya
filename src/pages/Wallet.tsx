@@ -100,7 +100,7 @@ export default function Wallet() {
   return (
     <div className="min-h-screen bg-canvas text-fg">
       <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-canvas/92 backdrop-blur-md z-20 safe-top border-b border-hairline/[0.07]">
+      <header className="sticky lg:static top-0 bg-canvas/85 backdrop-blur-xl z-20 safe-top border-b border-hairline/[0.07]">
         <div className="px-5 py-3 flex items-center gap-3 lg:max-w-none lg:mx-0 lg:px-0">
           <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface shadow-sm flex items-center justify-center active:scale-95 transition">
             <ArrowLeft size={16} className="text-fg" />

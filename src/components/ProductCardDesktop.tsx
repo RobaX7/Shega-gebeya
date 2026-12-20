@@ -70,7 +70,7 @@ function ProductCardDesktop({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1 [contain:layout_paint]"
+      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1 [contain:layout_paint] cv-auto"
     >
       <div className="relative">
         <ProductImage
@@ -88,7 +88,7 @@ function ProductCardDesktop({
         )}
 
         {product.stock <= 0 ? (
-          <span className="absolute left-3 top-3 rounded-full bg-surface/95 px-2.5 py-1 text-[11px] font-semibold text-fg">
+          <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-semibold text-fg backdrop-blur-sm">
             Sold out
           </span>
         ) : off > 0 ? (
@@ -100,7 +100,7 @@ function ProductCardDesktop({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/95 shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
         >
           <Heart
             size={16}

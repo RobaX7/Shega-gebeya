@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -7,6 +7,20 @@ import { cn } from '@/lib/utils';
  */
 export function HotFlame({ size = 20, className }: { size?: number; className?: string }) {
   const raw = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const ref = useRef<SVGSVGElement>(null);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) setVisible(e.isIntersecting);
+      },
+      { threshold: 0.1 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const outer = `flame-${raw}`;
   const inner = `core-${raw}`;
 
@@ -15,7 +29,9 @@ export function HotFlame({ size = 20, className }: { size?: number; className?: 
       viewBox="0 0 24 24"
       width={size}
       height={size}
+      ref={ref}
       className={cn('hot-flame shrink-0', className)}
+      style={{ animationPlayState: visible ? 'running' : 'paused' }}
       aria-hidden="true"
       focusable="false"
     >

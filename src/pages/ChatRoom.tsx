@@ -1012,7 +1012,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     <div className={embedded ? 'app-screen flex h-full flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
       {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
           left-aligned. The avatar + name open the chat details page. */}
-      <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/90 backdrop-blur-md">
+      <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
         <div className="flex items-center gap-1 px-1.5 py-2">
           <button
             onClick={() => (onClose ? onClose() : nav('/deals'))}
@@ -1740,7 +1740,7 @@ const Composer = memo(function Composer({
   }, [text, inputRef]);
   return (
     <div
-      className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/95 px-2.5 pt-2 backdrop-blur-md"
+      className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
       /* Safe-area padding only while the keyboard is closed: the input bar sits
          directly on the keyboard when it is open. */
       style={{ paddingBottom: keyboardOpen ? 8 : 'calc(8px + env(safe-area-inset-bottom))' }}

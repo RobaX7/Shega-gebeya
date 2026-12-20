@@ -71,7 +71,7 @@ function ProductCard({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface [contain:layout_paint]"
+      className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface [contain:layout_paint] cv-auto"
     >
       <div className="relative">
         {/* Full-bleed artwork: flush to the card's top, left and right edges.
@@ -91,7 +91,7 @@ function ProductCard({
         )}
 
         {product.stock <= 0 ? (
-          <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/95 px-2 py-0.5 text-[10px] font-semibold text-fg">
+          <span className="absolute left-2.5 top-2.5 rounded-full bg-surface/90 px-2 py-0.5 text-[10px] font-semibold text-fg backdrop-blur-sm">
             Sold out
           </span>
         ) : off > 0 ? (
@@ -103,7 +103,7 @@ function ProductCard({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-chip/95 shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+          className="press absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
         >
           <Heart
             size={16}
