@@ -12,7 +12,7 @@ export default function About() {
         <button onClick={() => nav(-1)} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition">
           <ArrowLeft size={20} />
         </button>
-        <h1 className="text-[18px] font-bold text-fg">About MelaSeek</h1>
+        <h1 className="text-[18px] font-bold text-fg">About Shega Gebeya</h1>
       </div>
 
       <div className="px-5 pt-8 flex flex-col items-center max-w-md mx-auto">
@@ -20,10 +20,10 @@ export default function About() {
         {/* Logo & Branding */}
         <div className="relative mb-6">
           <div className="absolute inset-0 bg-accent blur-2xl opacity-20 rounded-full" />
-          <img src="/melaseek-mark.svg" alt="MelaSeek" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-surface bg-surface" />
+          <img src="/melaseek-mark.svg" alt="Shega Gebeya" className="relative w-28 h-28 object-contain rounded-3xl shadow-lg border-4 border-surface bg-surface" />
         </div>
         
-        <h2 className="text-2xl font-extrabold text-fg tracking-tight mb-1">MelaSeek</h2>
+        <h2 className="text-2xl font-extrabold text-fg tracking-tight mb-1">Shega Gebeya</h2>
         <p className="text-[13px] font-bold text-accent bg-accent/10 px-3 py-1 rounded-full mb-6">Version 1.0.0</p>
 
         {/* Tagline */}
@@ -35,7 +35,7 @@ export default function About() {
         {/* Main Text */}
         <div className="w-full space-y-4 text-[14.5px] text-muted leading-relaxed mb-8">
           <p>
-            MelaSeek is an online marketplace designed to make international shopping easier and more accessible for Ethiopians.
+            Shega Gebeya is an online marketplace designed to make international shopping easier and more accessible for Ethiopians.
           </p>
           <p>
             We believe that access to global products and digital services shouldn't be limited by international payment barriers. That's why we make it possible for customers in Ethiopia to purchase international products and subscriptions using Ethiopian Birr (ETB).

@@ -17,7 +17,7 @@ export default function PrivacyPolicy() {
         <p className="text-xs text-faint">Last updated: {new Date().toLocaleDateString()}</p>
         
         <h2 className="text-lg font-bold text-fg">1. Information We Collect</h2>
-        <p>When you use MelaSeek, we collect information you provide directly to us, such as your name, email address, phone number, and Telegram username when you create an account or apply to become a seller. If you make a purchase, we collect transaction details, including the payment method and amount.</p>
+        <p>When you use Shega Gebeya, we collect information you provide directly to us, such as your name, email address, phone number, and Telegram username when you create an account or apply to become a seller. If you make a purchase, we collect transaction details, including the payment method and amount.</p>
 
         <h2 className="text-lg font-bold text-fg">2. How We Use Your Information</h2>
         <p>We use the information we collect to process transactions, deliver digital products, provide customer support, and communicate with you about your orders. If you sign in with Google, we receive your basic profile information (name and email) to create and secure your account.</p>

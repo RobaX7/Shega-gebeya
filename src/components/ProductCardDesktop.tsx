@@ -35,7 +35,7 @@ function ProductCardDesktop({
   const isSmm = !!product.smm_service_id;
   const cleanName = (product.name || '').replace(/\s+/g, ' ').trim();
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
-  const seller = product.brand || (isSmm ? 'Service provider' : 'MelaSeek');
+  const seller = product.brand || (isSmm ? 'Service provider' : 'Shega Gebeya');
 
   // One shared read for every card on the screen, not one request per card.
   useEffect(() => {

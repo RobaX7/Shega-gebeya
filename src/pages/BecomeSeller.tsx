@@ -79,7 +79,7 @@ export default function BecomeSeller() {
           <div className="w-20 h-20 bg-solid rounded-[20px] flex items-center justify-center shadow-float mb-4">
             <Store size={36} className="text-onbrand" />
           </div>
-          <h2 className="text-[24px] font-extrabold text-fg mb-2">Sell on MelaSeek</h2>
+          <h2 className="text-[24px] font-extrabold text-fg mb-2">Sell on Shega Gebeya</h2>
           <p className="text-[14px] text-muted leading-relaxed">
             Join the largest digital marketplace in Ethiopia. Upload courses, books, and files to start earning today.
           </p>
@@ -111,7 +111,7 @@ export default function BecomeSeller() {
               <CheckCircle size={32} className="text-accent" />
             </div>
             <h3 className="text-[20px] font-extrabold text-fg mb-2">You are a Seller!</h3>
-            <p className="text-[14px] text-accent font-medium mb-6">Welcome to the MelaSeek Seller network.</p>
+            <p className="text-[14px] text-accent font-medium mb-6">Welcome to the Shega Gebeya Seller network.</p>
             <button onClick={() => nav('/seller/dashboard')} className="w-full bg-solid text-onbrand py-4 rounded-xl font-bold shadow-lg">
               Go to Seller Dashboard
             </button>

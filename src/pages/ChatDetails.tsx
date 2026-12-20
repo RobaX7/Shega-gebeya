@@ -501,7 +501,7 @@ export default function ChatDetails() {
                             )}
                           </span>
                           <span className="mt-0.5 block truncate text-[11.5px] text-muted">
-                            {m.username ? `@${m.username}` : 'MelaSeek user'}
+                            {m.username ? `@${m.username}` : 'Shega user'}
                           </span>
                         </span>
                       </button>
@@ -594,8 +594,8 @@ export default function ChatDetails() {
               >
                 <Avatar src={memberAvatars[p.id]} name={p.full_name} size={40} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold text-fg">{p.full_name || 'MelaSeek user'}</span>
-                  <span className="block truncate text-[11.5px] text-muted">{p.username ? `@${p.username}` : 'MelaSeek user'}</span>
+                  <span className="block truncate text-[14px] font-semibold text-fg">{p.full_name || 'Shega user'}</span>
+                  <span className="block truncate text-[11.5px] text-muted">{p.username ? `@${p.username}` : 'Shega user'}</span>
                 </span>
                 {already ? <span className="text-[11.5px] text-muted">Added</span> : <UserPlus size={16} className="text-accent" />}
               </button>

@@ -277,11 +277,11 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     (!!otherId && profileSettled && !otherProfile && !profileError && !denormName);
   // A failed read is not a deletion: keep a neutral name (never a blank header)
   // and offer Retry, rather than calling a real person "Deleted account".
-  const headerFallbackName = profileError ? 'MelaSeek user' : '';
+  const headerFallbackName = profileError ? 'Shega user' : '';
   const headerName = isSelfChat
     ? profile?.full_name || 'Saved messages'
     : otherProfile && !otherProfile.is_deleted
-      ? otherProfile.full_name || denormName || 'MelaSeek user'
+      ? otherProfile.full_name || denormName || 'Shega user'
       : denormName || (otherDeleted ? 'Deleted account' : headerFallbackName);
   // The header shows a skeleton until a real name is known — while the
   // conversation row is still loading, while the profile loads, and on a retry.
@@ -692,7 +692,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         const next = { ...prev };
         for (const sid of missing) {
           const p = getCachedProfile(sid);
-          if (p) next[sid] = p.full_name || (p.username ? `@${p.username}` : 'MelaSeek user');
+          if (p) next[sid] = p.full_name || (p.username ? `@${p.username}` : 'Shega user');
         }
         return next;
       });
@@ -920,7 +920,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         ? 'You'
         : isRoom
           ? senderNames[replyTo.sender_id] || 'Member'
-          : headerName || 'MelaSeek user';
+          : headerName || 'Shega user';
     return { name, text: replyTo.content };
   }, [replyTo, user?.id, isRoom, senderNames, headerName]);
 
@@ -958,7 +958,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       getCachedProfile(sid)?.full_name ||
       (isRoom ? senderNames[sid] : null) ||
       headerName ||
-      'MelaSeek user'
+      'Shega user'
     );
   };
 
@@ -1145,7 +1145,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                   ? 'You'
                   : isRoom
                     ? senderNames[sid] || 'Member'
-                    : headerName || 'MelaSeek user';
+                    : headerName || 'Shega user';
 
               return (
                 <div key={msg.id} data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
@@ -1620,7 +1620,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                       {isVerifiedUser(m.username) && <VerifiedBadge size={15} />}
                     </div>
                     <p className="text-[11.5px] text-faint truncate">
-                      {m.username ? `@${m.username}` : 'MelaSeek user'}
+                      {m.username ? `@${m.username}` : 'Shega user'}
                     </p>
                   </div>
                   {m.role === 'owner' && (

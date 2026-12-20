@@ -17,13 +17,13 @@ export default function TermsOfService() {
         <p className="text-xs text-faint">Last updated: {new Date().toLocaleDateString()}</p>
         
         <h2 className="text-lg font-bold text-fg">1. Acceptance of Terms</h2>
-        <p>By accessing or using MelaSeek, you agree to be bound by these Terms of Service. If you do not agree, you may not use the platform.</p>
+        <p>By accessing or using Shega Gebeya, you agree to be bound by these Terms of Service. If you do not agree, you may not use the platform.</p>
 
         <h2 className="text-lg font-bold text-fg">2. Digital Products & Files</h2>
-        <p>MelaSeek is a marketplace for digital files (including documents, e-books, and PDFs). All sales are final unless a file is corrupted or not as described. Buyers may request a refund within 24 hours of purchase. Sellers must upload files no larger than 100MB. Malware, illegal content, or copyrighted material uploaded without permission will result in an immediate ban.</p>
+        <p>Shega Gebeya is a marketplace for digital files (including documents, e-books, and PDFs). All sales are final unless a file is corrupted or not as described. Buyers may request a refund within 24 hours of purchase. Sellers must upload files no larger than 100MB. Malware, illegal content, or copyrighted material uploaded without permission will result in an immediate ban.</p>
 
         <h2 className="text-lg font-bold text-fg">3. Seller Responsibilities</h2>
-        <p>Sellers are solely responsible for the content they upload. New sellers may upload up to 3 products. After their first sale, the limit increases to 10 products. MelaSeek charges a flat 10% commission on all sales. Sellers may request withdrawals with a minimum of 50 ETB.</p>
+        <p>Sellers are solely responsible for the content they upload. New sellers may upload up to 3 products. After their first sale, the limit increases to 10 products. Shega Gebeya charges a flat 10% commission on all sales. Sellers may request withdrawals with a minimum of 50 ETB.</p>
 
         <h2 className="text-lg font-bold text-fg">4. File Archiving & Deletion</h2>
         <p>If a seller deletes a product that has been purchased, it will be archived so existing buyers can still download it. However, <strong>archived files are subject to permanent deletion 30 days after the last recorded sale or download.</strong> Buyers are strongly advised to download their files immediately after purchase.</p>

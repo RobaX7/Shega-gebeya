@@ -382,7 +382,7 @@ export default function SellerDashboard() {
           <div className="bg-surface rounded-[20px] w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex justify-between items-center mb-4 border-b border-hairline/[0.07] pb-4"><div className="flex items-center gap-2"><ShieldCheck size={20} className="text-accent" /><h3 className="text-[18px] font-extrabold text-fg">Terms & Conditions</h3></div><button onClick={() => setModal(null)} className="w-8 h-8 rounded-full bg-surface2 flex items-center justify-center"><X size={16} /></button></div>
             <div className="overflow-y-auto flex-1 pr-2 text-[13px] text-muted space-y-4 leading-relaxed">
-              <p><strong>1. Platform Fees:</strong> MelaSeek charges a flat 10% commission on every sale. The remaining 90% is credited to your seller balance.</p>
+              <p><strong>1. Platform Fees:</strong> Shega Gebeya charges a flat 10% commission on every sale. The remaining 90% is credited to your seller balance.</p>
               <p><strong>2. Digital Products:</strong> You are solely responsible for the files you upload. Max file size is 100MB. Uploading malware or illegal material will result in a ban.</p>
               <p><strong>3. Refunds:</strong> Buyers can request refunds within 24 hours if the file is corrupted. If granted, the amount will be deducted from your balance.</p>
               <p><strong>4. Withdrawals:</strong> Min withdrawal is ETB 50. Payouts are processed to your Telebirr/Bank within 24-48 hours.</p>

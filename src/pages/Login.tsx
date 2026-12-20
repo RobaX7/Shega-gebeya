@@ -45,7 +45,7 @@ export default function Login() {
         setMode('signin');
         return;
       }
-      push('Welcome to MelaSeek', 'success');
+      push('Welcome to Shega Gebeya', 'success');
       nav('/', { replace: true });
     } else {
       const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -97,10 +97,10 @@ export default function Login() {
         <div className="mx-auto w-full max-w-[420px]">
           <header className="flex flex-col items-center text-center">
             <div className="grid h-[104px] w-[104px] place-items-center rounded-[30px] bg-surface shadow-lift ring-1 ring-hairline/[0.06]">
-              <img src="/melaseek-mark.svg" alt="MelaSeek" className="h-[92px] w-[92px] object-contain" />
+              <img src="/melaseek-mark.svg" alt="Shega Gebeya" className="h-[92px] w-[92px] object-contain" />
             </div>
             <h1 className="mt-5 text-[26px] font-semibold leading-tight tracking-tighter text-fg">
-              MelaSeek
+              Shega Gebeya
             </h1>
             <p className="mt-1 text-[14px] font-medium text-muted">
               {mode === 'signin' ? 'Welcome back' : 'Create your account'}
@@ -241,7 +241,7 @@ export default function Login() {
       {/* ================= DESKTOP VIEW ================= */}
       <div className="hidden lg:flex fixed inset-0 z-40 overflow-y-auto bg-canvas">
         <div className="m-auto grid w-full max-w-[1220px] grid-cols-[1.05fr_1fr] gap-6 p-6">
-          {/* Brand photo panel: the MelaSeek buyer artwork with a live text overlay */}
+          {/* Brand photo panel: the Shega Gebeya buyer artwork with a live text overlay */}
           <aside className="relative isolate flex min-h-[640px] flex-col justify-between overflow-hidden rounded-[36px] bg-[#04140e] p-11 text-white">
             <img
               src="/hero-banner.jpg"
@@ -259,7 +259,7 @@ export default function Login() {
                 <img src="/melaseek-mark.svg" alt="" className="h-full w-full object-contain" />
               </span>
               <span className="text-[20px] font-semibold tracking-tight drop-shadow-[0_1px_8px_rgba(4,20,14,0.6)]">
-                MelaSeek
+                Shega Gebeya
               </span>
             </div>
 
@@ -287,7 +287,7 @@ export default function Login() {
               </p>
             </div>
 
-            <p className="relative z-10 text-[12px] text-white/55">© MelaSeek. All rights reserved.</p>
+            <p className="relative z-10 text-[12px] text-white/55">© Shega Gebeya. All rights reserved.</p>
           </aside>
 
           {/* Form panel */}

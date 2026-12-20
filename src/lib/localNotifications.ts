@@ -29,7 +29,7 @@ export async function showLocalNotification(opts: {
           title: opts.title,
           body: opts.body,
           largeBody: opts.body,
-          summaryText: 'MelaSeek',
+          summaryText: 'Shega Gebeya',
           channelId: 'shega-default',
           extra: { notificationId: opts.id }
         }
@@ -70,7 +70,7 @@ export async function ensureNotificationChannel() {
   try {
     await LocalNotifications.createChannel({
       id: 'shega-default',
-      name: 'MelaSeek',
+      name: 'Shega Gebeya',
       description: 'Order updates, broadcasts, and account activity',
       importance: 4,
       visibility: 1,

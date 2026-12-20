@@ -83,7 +83,7 @@ export default function AdminSellerProducts() {
         <span className="text-[11px] font-semibold text-ink-500">{items.length} listings</span>
       </div>
       <p className="text-[11px] text-ink-500 mt-1">
-        Listings uploaded by sellers. MelaSeek's own catalogue lives under Catalogue → Products.
+        Listings uploaded by sellers. Shega's own catalogue lives under Catalogue → Products.
       </p>
 
       <div className="relative mt-3">

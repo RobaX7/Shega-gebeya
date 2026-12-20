@@ -69,7 +69,7 @@ export default function NotificationBridge() {
 
           showLocalNotification({
             id: n.id,
-            title: n.title || 'MelaSeek',
+            title: n.title || 'Shega Gebeya',
             body: n.body || 'You have a new notification'
           });
         }

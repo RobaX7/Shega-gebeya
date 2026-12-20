@@ -20,7 +20,7 @@ export default function AdminProducts() {
       supabase.from('products').select('*').order('created_at', { ascending: false }),
       supabase.from('categories').select('*').order('name')
     ]);
-    // MelaSeek's own catalogue only: seller uploads have their own page under
+    // Shega's own catalogue only: seller uploads have their own page under
     // Sellers so the two never mix in one list.
     setItems((p ?? []).filter((row) => !(row as Product).is_seller_product));
     setCategories(c ?? []);

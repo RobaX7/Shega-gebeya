@@ -20,7 +20,7 @@ type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Full Edit profile screen (replaces the old MelaSeek ID sheet).
+ * Full Edit profile screen (replaces the old Shega ID sheet).
  *
  * The "@" is a fixed prefix outside the input, so it can never sit on top of
  * the first letter. Username rules and the 30-day change window are validated
@@ -92,7 +92,7 @@ export default function EditProfile() {
       }
       const res = data as { available?: boolean; error?: string } | null;
       if (res?.available) { setAvailability('available'); setCheckMessage(null); }
-      else { setAvailability('taken'); setCheckMessage('That MelaSeek ID is taken'); }
+      else { setAvailability('taken'); setCheckMessage('That Shega ID is taken'); }
     }, 420);
 
     return () => { alive = false; window.clearTimeout(t); };
@@ -296,7 +296,7 @@ export default function EditProfile() {
           </label>
 
           <div>
-            <span className="mb-1.5 block text-[12.5px] font-semibold text-fg">MelaSeek ID</span>
+            <span className="mb-1.5 block text-[12.5px] font-semibold text-fg">Shega ID</span>
             <div
               className={cn(
                 'flex h-[52px] items-center rounded-[14px] border bg-surface px-4 transition-colors',
@@ -327,7 +327,7 @@ export default function EditProfile() {
                 availability === 'available' ? 'text-ok' : availability === 'taken' || availability === 'invalid' ? 'text-danger' : 'text-muted'
               )}>
                 {checkMessage
-                  || (availability === 'available' ? 'That MelaSeek ID is available' : 'Lowercase letters, numbers and _, 3–20 characters.')
+                  || (availability === 'available' ? 'That Shega ID is available' : 'Lowercase letters, numbers and _, 3–20 characters.')
                 }
               </p>
             </div>
