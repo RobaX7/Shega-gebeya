@@ -1,11 +1,14 @@
 package com.melaseek.app;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+
+import org.json.JSONObject;
 
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -14,6 +17,9 @@ import com.getcapacitor.BridgeActivity;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
+    /** Screen asked for by a tapped push card, until the web app reads it. */
+    private String pendingPushUrl;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -47,6 +53,34 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new PushBridge(), "SGAndroidPush");
         }
         applySystemBarStyle(true);
+
+        // The app was opened by a push card tap.
+        handlePushTap(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handlePushTap(intent);
+    }
+
+    /**
+     * A tap on a push card opens the screen named in the card (for example a
+     * chat room). The web app gets the address now if it is loaded, and gets
+     * it from consumeLaunchUrl() if it is not loaded yet.
+     */
+    private void handlePushTap(Intent intent) {
+        if (intent == null) return;
+        String url = intent.getStringExtra("url");
+        if (url == null || url.trim().isEmpty()) return;
+        pendingPushUrl = url;
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        String js = "window.dispatchEvent(new CustomEvent('sgPushOpen',{detail:{url:"
+            + JSONObject.quote(url) + "}}));";
+        webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
     /** Light theme = dark icons, dark theme = light icons, for both bars. */
@@ -63,6 +97,14 @@ public class MainActivity extends BridgeActivity {
         public void subscribeToTopic(final String topic) {
             if (topic == null || topic.isEmpty()) return;
             FirebaseMessaging.getInstance().subscribeToTopic(topic);
+        }
+
+        /** The screen from the card that started the app, read once. */
+        @JavascriptInterface
+        public String consumeLaunchUrl() {
+            String url = pendingPushUrl;
+            pendingPushUrl = null;
+            return url;
         }
     }
 

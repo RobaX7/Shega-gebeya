@@ -13,7 +13,10 @@ const TOPIC = 'all';
 /** The small native bridge that subscribes to a Firebase topic (MainActivity). */
 declare global {
   interface Window {
-    SGAndroidPush?: { subscribeToTopic(topic: string): void };
+    SGAndroidPush?: {
+      subscribeToTopic(topic: string): void;
+      consumeLaunchUrl?(): string | null;
+    };
   }
 }
 
@@ -100,6 +103,14 @@ export async function initPush(
     })
   ]);
 
+  // A tap on a card drawn by PushMessagingService (Android). MainActivity sends
+  // the address here while the app is running.
+  const onCardTap = (event: Event) => {
+    const url = (event as CustomEvent<{ url?: string }>).detail?.url;
+    if (url) onOpen({ url });
+  };
+  window.addEventListener('sgPushOpen', onCardTap);
+
   try {
     // "All users" sends go to this topic. The bridge is empty on the web build.
     try {
@@ -111,11 +122,16 @@ export async function initPush(
     // Re-send the token on a new app start (the phone may have rotated it).
     const cached = localStorage.getItem(TOKEN_KEY);
     if (cached) void saveToken(cached, userId);
+
+    // The app was started by a card tap before this page was ready.
+    const launch = window.SGAndroidPush?.consumeLaunchUrl?.();
+    if (launch) onOpen({ url: launch });
   } catch (e) {
     console.warn('[push] not available', e);
   }
 
   return () => {
+    window.removeEventListener('sgPushOpen', onCardTap);
     handles.forEach((h) => {
       h.remove().catch(() => {});
     });
