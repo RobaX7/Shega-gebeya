@@ -132,14 +132,11 @@ function buildMessage(
         ...(msg.image ? { image: msg.image } : {}),
         ...msg.data
       },
+      // No "notification" object at all. If it is here, the Firebase SDK
+      // draws its own card (app name only) and hides the app's card.
       android: {
         priority: 'HIGH',
-        ttl: '3600s',
-        notification: {
-          channel_id: CHANNEL_ID,
-          icon: ICON,
-          color: COLOR
-        }
+        ttl: '3600s'
       }
     }
   };
