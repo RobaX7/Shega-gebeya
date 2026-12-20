@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand green, the same value as the web app brand token. -->
+    <color name="notification_color">#2FBF71</color>
+</resources>

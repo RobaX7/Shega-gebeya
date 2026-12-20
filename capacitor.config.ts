@@ -22,6 +22,11 @@ const config: CapacitorConfig = {
       resize: 'native',
       resizeOnFullScreen: true
     },
+    // In-app (local) notifications use the same white icon and brand color as push.
+    LocalNotifications: {
+      smallIcon: 'ic_notification',
+      iconColor: '#2FBF71'
+    },
     // The splash stays up until the first screen is painted, then fades out.
     SplashScreen: {
       launchShowDuration: 0,

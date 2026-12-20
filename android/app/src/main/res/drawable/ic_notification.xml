@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White MelaSeek mark on a transparent background, for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- upper left arm of the mark -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M112.5,94.5 L511.5,420.3 L511.5,621.7 L246.5,393.7 L246.5,705.3 L112.5,588.5 Z" />
+
+    <!-- upper right arm of the mark -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M911.5,94.5 L511.5,420.3 L511.5,621.7 L777.5,393.7 L777.5,705.3 L911.5,588.5 Z" />
+
+    <!-- lower left tip -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M315.8,547.6 L511.5,715.8 L511.5,929.5 L315.8,759.5 Z" />
+
+    <!-- lower right tip -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M707.2,547.6 L511.5,715.8 L511.5,929.5 L707.2,759.5 Z" />
+</vector>
