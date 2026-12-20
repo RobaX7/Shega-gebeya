@@ -8,6 +8,14 @@ import { ensureNotificationChannel, showLocalNotification } from '@/lib/localNot
 declare const __SG_FCM__: boolean;
 
 const TOKEN_KEY = 'sg_push_token';
+const TOPIC = 'all';
+
+/** The small native bridge that subscribes to a Firebase topic (MainActivity). */
+declare global {
+  interface Window {
+    SGAndroidPush?: { subscribeToTopic(topic: string): void };
+  }
+}
 
 export type PushTapPayload = {
   notificationId?: string;
@@ -50,7 +58,7 @@ async function saveToken(token: string, userId: string | null): Promise<void> {
         token,
         user_id: userId,
         platform: 'android',
-        updated_at: new Date().toISOString()
+        last_seen_at: new Date().toISOString()
       },
       { onConflict: 'token' }
     );
@@ -99,6 +107,12 @@ export async function initPush(
   ]);
 
   try {
+    // "All users" sends go to this topic. The bridge is empty on the web build.
+    try {
+      window.SGAndroidPush?.subscribeToTopic(TOPIC);
+    } catch {
+      /* ignore */
+    }
     await register();
     // Re-send the token on a new app start (the phone may have rotated it).
     const cached = localStorage.getItem(TOKEN_KEY);

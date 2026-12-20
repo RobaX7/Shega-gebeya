@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -43,6 +44,7 @@ public class MainActivity extends BridgeActivity {
 
         if (webView != null) {
             webView.addJavascriptInterface(new ThemeBridge(), "SGAndroidTheme");
+            webView.addJavascriptInterface(new PushBridge(), "SGAndroidPush");
         }
         applySystemBarStyle(true);
     }
@@ -53,6 +55,15 @@ public class MainActivity extends BridgeActivity {
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(lightTheme);
         controller.setAppearanceLightNavigationBars(lightTheme);
+    }
+
+    /** Lets the web app join a Firebase topic for "all users" push messages. */
+    private class PushBridge {
+        @JavascriptInterface
+        public void subscribeToTopic(final String topic) {
+            if (topic == null || topic.isEmpty()) return;
+            FirebaseMessaging.getInstance().subscribeToTopic(topic);
+        }
     }
 
     private class ThemeBridge {

@@ -27,6 +27,7 @@ const AdminSellerProducts = lazy(() => import('@/pages/admin/AdminSellerProducts
 const AdminArchive = lazy(() => import('@/pages/admin/AdminArchive'));
 const AdminLookup = lazy(() => import('@/pages/admin/AdminLookup'));
 const AdminBroadcast = lazy(() => import('@/pages/admin/AdminBroadcast'));
+const AdminPush = lazy(() => import('@/pages/admin/AdminPush'));
 const AdminAppConfig = lazy(() => import('@/pages/admin/AdminAppConfig'));
 const AdminHeroes = lazy(() => import('@/pages/admin/AdminHeroes'));
 const AdminSmmImport = lazy(() => import('@/pages/admin/AdminSmmImport'));
@@ -183,6 +184,7 @@ export default function App() {
               <Route path="smm" element={<AdminSmmImport />} />
               <Route path="toolverio" element={<AdminToolverioImport />} />
               <Route path="broadcast" element={<AdminBroadcast />} />
+              <Route path="push" element={<AdminPush />} />
               <Route path="app-config" element={<AdminAppConfig />} />
               <Route path="heroes" element={<AdminHeroes />} />
               <Route path="products" element={<AdminProducts />} />

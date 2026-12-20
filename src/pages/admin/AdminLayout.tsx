@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Search, Users, Receipt, CreditCard, Wallet, Scale,
   Store, ClipboardList, Package, RotateCcw, Tag, Archive, ShoppingCart,
-  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images
+  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images, BellRing
 } from 'lucide-react';
 
 type Item = { to: string; label: string; icon: typeof Package; end?: boolean };
@@ -70,6 +70,7 @@ const folders: Folder[] = [
       { to: '/admin/smm', label: 'SMM import', icon: ShoppingCart },
       { to: '/admin/toolverio', label: 'Toolverio import', icon: Zap },
       { to: '/admin/broadcast', label: 'Broadcast', icon: Megaphone },
+      { to: '/admin/push', label: 'Push notifications', icon: BellRing },
       { to: '/admin/app-config', label: 'App updates', icon: Settings }
     ]
   }
