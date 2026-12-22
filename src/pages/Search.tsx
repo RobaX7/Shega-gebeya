@@ -15,6 +15,7 @@ import { Screen } from '@/components/ui/Screen';
 import { cn, discountPct } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
 import { publicProducts } from '@/lib/productVisibility';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 type SortKey = 'new' | 'price-asc' | 'price-desc' | 'discount';
 type View = 'grid' | 'list';
@@ -44,6 +45,12 @@ export default function Search() {
   const [sort, setSort] = useState<SortKey>('new');
   const [view, setView] = useState<View>('grid');
   const [sortOpen, setSortOpen] = useState(false);
+  usePageMeta({
+    title: catId ? `${category?.name ?? 'Category'} | MelaSeek` : q.trim() ? `Search: ${q.trim()} | MelaSeek` : 'Search Products | MelaSeek',
+    description: 'Search AI products, game top-ups and digital services on MelaSeek.',
+    canonical: catId ? `https://melaseek.com/search?cat=${catId}` : 'https://melaseek.com/search',
+    robots: 'index, follow',
+  });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 

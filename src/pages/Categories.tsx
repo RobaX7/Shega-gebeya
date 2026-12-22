@@ -7,8 +7,15 @@ import type { Category } from '@/lib/types';
 import { Screen, PageTitle } from '@/components/ui/Screen';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 export default function Categories() {
+  usePageMeta({
+    title: 'Browse Categories | MelaSeek',
+    description: 'Browse all product categories on MelaSeek, the global digital marketplace.',
+    canonical: 'https://melaseek.com/categories',
+    robots: 'index, follow',
+  });
   const [cats, setCats] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

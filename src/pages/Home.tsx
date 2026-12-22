@@ -14,6 +14,7 @@ import HomeHighlightsDesktop from '@/components/home/HomeHighlightsDesktop';
 import PopupNotification from '@/components/PopupNotification';
 import Reveal from '@/components/home/Reveal';
 import useSmoothScroll from '@/hooks/useSmoothScroll';
+import { usePageMeta } from '@/hooks/usePageMeta';
 import OfflineBanner from '@/components/OfflineBanner';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
@@ -64,6 +65,12 @@ export default function Home() {
   useSmoothScroll();
   const nav = useNavigate();
   const { profile } = useAuth();
+  usePageMeta({
+    title: 'MelaSeek | Global Digital Marketplace',
+    description: 'Discover MelaSeek, a global digital marketplace for AI products, game top-ups, digital services and more. Buy worldwide, pay with your wallet.',
+    canonical: 'https://melaseek.com/',
+    robots: 'index, follow',
+  });
 
   const [officialGroups, setOfficialGroups] = useState<Group[]>([]);
   const [sellerGroups, setSellerGroups] = useState<Group[]>([]);

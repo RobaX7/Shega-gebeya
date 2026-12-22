@@ -8,9 +8,16 @@ import { Screen, PageTitle } from '@/components/ui/Screen';
 import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { HotDealsTitle } from '@/components/ui/HotFlame';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 /** Every product an admin marked as a hot deal, in one place. */
 export default function HotDeals() {
+  usePageMeta({
+    title: 'Hot Deals | MelaSeek',
+    description: 'Hot deals and discounted digital products on MelaSeek, the global digital marketplace.',
+    canonical: 'https://melaseek.com/hot-deals',
+    robots: 'index, follow',
+  });
   const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 

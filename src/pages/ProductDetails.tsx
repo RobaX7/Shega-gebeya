@@ -20,6 +20,7 @@ import Segmented from '@/components/ui/Segmented';
 import Skeleton from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
 import { REVIEWS_ENABLED } from '@/lib/features';
+import { usePageMeta } from '@/hooks/usePageMeta';
 import { scrollToTop } from '@/lib/scroll';
 
 type Tab = 'overview' | 'specs' | 'reviews';
@@ -29,8 +30,35 @@ export default function ProductDetails() {
   const nav = useNavigate();
   const { user } = useAuth();
   const { push } = useToast();
-
   const [product, setProduct] = useState<Product | null>(null);
+  const isApproved = !!product && (product as any).approval_status === 'approved' && product.is_active !== false && (product as any).is_banned !== true;
+  usePageMeta({
+    title: product ? `${product.name} | MelaSeek` : 'Product | MelaSeek',
+    description: (product?.description || '').slice(0, 160) || 'Buy digital products on MelaSeek, the global digital marketplace.',
+    canonical: `https://melaseek.com/product/${id}`,
+    robots: isApproved ? 'index, follow' : 'noindex, nofollow',
+    ogImage: product?.thumbnail?.startsWith('http')
+      ? product.thumbnail
+      : (product?.images?.find((x: string) => x?.startsWith('http')) || undefined),
+    jsonLd: product && isApproved ? {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.name,
+      description: product.description || undefined,
+      image: product.thumbnail?.startsWith('http') ? product.thumbnail : (product.images?.find((x: string) => x?.startsWith('http')) || undefined),
+      sku: product.sku || undefined,
+      brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
+      offers: {
+        '@type': 'Offer',
+        price: product.price,
+        priceCurrency: 'ETB',
+        availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        url: `https://melaseek.com/product/${product.id}`,
+      },
+    } : undefined,
+  });
+
+
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
   const [fav, setFav] = useState(false);

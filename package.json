@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "node scripts/gen-sitemap.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "sitemap": "node scripts/gen-sitemap.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.2",

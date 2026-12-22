@@ -4,10 +4,17 @@ import { ArrowLeft, Store, Send, Phone, User, CheckCircle, Clock, Loader2, Spark
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 export default function BecomeSeller() {
   const nav = useNavigate();
   const { user, profile } = useAuth();
+  usePageMeta({
+    title: 'Become a Seller | MelaSeek',
+    description: 'Join MelaSeek as a seller and reach buyers worldwide.',
+    canonical: 'https://melaseek.com/become-seller',
+    robots: 'noindex, follow',
+  });
   const { push } = useToast();
   
   const [loading, setLoading] = useState(true);

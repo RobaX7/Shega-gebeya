@@ -1,9 +1,16 @@
 import { useNavigate } from 'react-router-dom';
+import { usePageMeta } from '@/hooks/usePageMeta';
 import Header from '@/components/Header';
 import { ArrowLeft } from 'lucide-react';
 
 export default function PrivacyPolicy() {
   const nav = useNavigate();
+  usePageMeta({
+    title: 'Privacy Policy | MelaSeek',
+    description: 'How MelaSeek collects, uses and protects your information.',
+    canonical: 'https://melaseek.com/privacy',
+    robots: 'index, follow',
+  });
   return (
     <div className="min-h-screen bg-surface nav-space">
       <Header desktopOnly />

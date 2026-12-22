@@ -1,9 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 import Header from '@/components/Header';
 import { ArrowLeft } from 'lucide-react';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 export default function TermsOfService() {
   const nav = useNavigate();
+  usePageMeta({
+    title: 'Terms of Service | MelaSeek',
+    description: 'Terms of service for using MelaSeek, the global digital marketplace.',
+    canonical: 'https://melaseek.com/terms',
+    robots: 'index, follow',
+  });
   return (
     <div className="min-h-screen bg-surface nav-space">
       <Header desktopOnly />

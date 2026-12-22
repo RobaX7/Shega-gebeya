@@ -1,4 +1,20 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
+Disallow: /login
+Disallow: /checkout
+Disallow: /pay/
+Disallow: /wallet
+Disallow: /orders
+Disallow: /my-products
+Disallow: /favorites
+Disallow: /notifications
+Disallow: /deals
+Disallow: /chat/
+Disallow: /read/
+Disallow: /profile
+Disallow: /become-seller
+Disallow: /seller/
+Disallow: /u/
 
 Sitemap: https://melaseek.com/sitemap.xml

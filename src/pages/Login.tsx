@@ -4,6 +4,7 @@ import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck, Globe
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 type Mode = 'signin' | 'signup';
 
@@ -22,6 +23,12 @@ export default function Login() {
 
   const { push } = useToast();
   const nav = useNavigate();
+  usePageMeta({
+    title: 'Sign in | MelaSeek',
+    description: 'Sign in to your MelaSeek account.',
+    canonical: 'https://melaseek.com/login',
+    robots: 'noindex, follow',
+  });
 
   const submit = async () => {
     setError(null);

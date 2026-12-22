@@ -123,6 +123,24 @@ export default function App() {
   const { user, loading } = useAuth();
   const location = useLocation();
 
+  // Keep search engines out of private/account routes; index public pages.
+  useEffect(() => {
+    const privatePrefixes = [
+      '/login', '/checkout', '/pay/', '/admin', '/read/', '/wallet', '/my-products',
+      '/orders', '/profile', '/favorites', '/notifications', '/deals', '/chat/',
+      '/become-seller', '/seller/', '/u/', '/categories?no'
+    ];
+    const isPrivate = privatePrefixes.some((p) => location.pathname.startsWith(p));
+    const robots = isPrivate ? 'noindex, nofollow' : 'index, follow';
+    let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('name', 'robots');
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', robots);
+  }, [location.pathname]);
+
   if (loading) return <FullScreenLoader />;
 
   const isAdminRoute = location.pathname.startsWith('/admin');

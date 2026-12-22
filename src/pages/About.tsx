@@ -1,8 +1,15 @@
 import { ArrowLeft, Send, Code2, Heart, ShieldCheck, Globe, Lock, Zap, CreditCard } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { usePageMeta } from '@/hooks/usePageMeta';
 
 export default function About() {
   const nav = useNavigate();
+  usePageMeta({
+    title: 'About MelaSeek | Global Digital Marketplace',
+    description: 'MelaSeek is a global digital marketplace for AI products, game top-ups and digital services. Pay your way, shop worldwide.',
+    canonical: 'https://melaseek.com/about',
+    robots: 'index, follow',
+  });
 
   return (
     <div className="min-h-screen bg-canvas nav-space">
