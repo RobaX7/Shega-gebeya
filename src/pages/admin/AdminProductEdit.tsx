@@ -126,10 +126,13 @@ export default function AdminProductEdit() {
       requires_account_id: form.requires_account_id,
       account_id_label: form.requires_account_id ? (form.account_id_label || 'Account ID') : null
     };
+    // Home lists a product only when is_listed is true. Admin-made products
+    // were saved with is_listed = null and never showed in the store.
+    const insertPayload = { ...payload, is_listed: true };
 
     let pid = id;
     if (isNew) {
-      const { data, error } = await supabase.from('products').insert(payload).select('*').single();
+      const { data, error } = await supabase.from('products').insert(insertPayload).select('*').single();
       if (error) { push(error.message, 'error'); setSaving(false); return; }
       pid = data.id;
     } else {
