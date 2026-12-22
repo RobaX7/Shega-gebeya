@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Wallet, Package, TrendingUp, Plus, ArrowUpRight, Loader2, Store, ChevronRight, Clock, CheckCircle2, XCircle, Copy, X, BarChart3, ArrowDownRight, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { birr } from '@/lib/utils';
+import { birr, productSlug } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
 import { useToast } from '@/context/ToastContext';
 import type { Product } from '@/lib/types';
@@ -152,9 +152,9 @@ export default function SellerDashboard() {
     return <span className="text-[10px] font-bold text-warn bg-warn/[var(--status-tint)] px-2 py-0.5 rounded-full">Pending</span>;
   };
 
-  const handleCopyLink = (e: React.MouseEvent, id: string) => {
+  const handleCopyLink = (e: React.MouseEvent, p: any) => {
     e.preventDefault(); e.stopPropagation();
-    navigator.clipboard.writeText(`${window.location.origin}/product/${id}`);
+    navigator.clipboard.writeText(`${window.location.origin}/product/${productSlug(p)}`);
     push('Checkout link copied!', 'success');
   };
 
@@ -290,7 +290,7 @@ export default function SellerDashboard() {
                         {getStatusBadge((p as any).approval_status || 'pending')}
                         
                         {isApproved && (
-                          <button onClick={(e) => handleCopyLink(e, p.id)} className="flex items-center gap-1 text-[10px] font-bold text-info bg-info/[var(--status-tint)] px-2 py-0.5 rounded-full hover:bg-info/20 transition">
+                          <button onClick={(e) => handleCopyLink(e, p)} className="flex items-center gap-1 text-[10px] font-bold text-info bg-info/[var(--status-tint)] px-2 py-0.5 rounded-full hover:bg-info/20 transition">
                             <Copy size={10} /> Link
                           </button>
                         )}

@@ -35,6 +35,7 @@ create table if not exists products (
   name text not null, description text not null default '',
   price numeric(12,2) not null check (price >= 0),
   compare_at_price numeric(12,2) check (compare_at_price is null or compare_at_price >= 0),
+  slug text not null unique,
   category_id uuid references categories(id) on delete set null,
   stock int not null default 0 check (stock >= 0),
   images text[] not null default '{}', thumbnail text, brand text, sku text unique,

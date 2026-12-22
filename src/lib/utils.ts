@@ -95,8 +95,8 @@ export const slugify = (s: string | null | undefined): string => {
   return out || 'product';
 };
 
-export const productSlug = (p: { id: string; name?: string | null }): string =>
-  `${slugify(p.name || 'product')}-${p.id}`;
+export const productSlug = (p: { id: string; name?: string | null; slug?: string | null }): string =>
+  (p.slug && String(p.slug).trim()) ? String(p.slug).trim() : `${slugify(p.name || 'product')}-${p.id}`;
 
 export const productIdFromSlug = (s: string | null | undefined): string => {
   const m = String(s || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);

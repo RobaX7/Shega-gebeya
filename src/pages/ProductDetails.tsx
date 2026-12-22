@@ -27,8 +27,9 @@ type Tab = 'overview' | 'specs' | 'reviews';
 
 export default function ProductDetails() {
   const { id: routeParam } = useParams();
-  const id = productIdFromSlug(routeParam);
   const nav = useNavigate();
+  const [productId, setProductId] = useState<string | null>(null);
+  const id = productId;
   const { user } = useAuth();
   const { push } = useToast();
   const [product, setProduct] = useState<Product | null>(null);
@@ -79,15 +80,29 @@ export default function ProductDetails() {
 
   useEffect(() => {
     scrollToTop();
-  }, [id]);
+  }, [routeParam]);
 
   useEffect(() => {
     (async () => {
-      if (!id) return;
+      if (!routeParam) return;
       setLoading(true);
 
-      const { data } = await supabase.from('products').select('*').eq('id', id).maybeSingle();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(routeParam);
+      const legacyId = isUuid ? routeParam : productIdFromSlug(routeParam);
+      const isLegacy = !isUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(legacyId);
+
+      let query = supabase.from('products').select('*');
+      if (isUuid || isLegacy) query = query.eq('id', legacyId);
+      else query = query.eq('slug', routeParam);
+
+      const { data } = await query.maybeSingle();
       setProduct(data);
+      setProductId(data?.id ?? null);
+
+      // 301-style client redirect to the clean slug URL for old formats.
+      if (data?.slug && routeParam !== data.slug) {
+        nav(`/product/${data.slug}`, { replace: true });
+      }
 
       if (data && user) {
         const { data: f } = await supabase.from('favorites').select('id').eq('user_id', user.id).eq('product_id', data.id).maybeSingle();
@@ -114,7 +129,7 @@ export default function ProductDetails() {
       const { data: revData } = await supabase
         .from('reviews')
         .select('*')
-        .eq('product_id', id)
+        .eq('product_id', data.id)
         .order('created_at', { ascending: false });
 
       if (revData && revData.length > 0) {
@@ -137,7 +152,7 @@ export default function ProductDetails() {
       }
       setReviewLoading(false);
     })();
-  }, [id, user]);
+  }, [routeParam, user]);
 
   const isSmm = !!product?.smm_service_id;
 

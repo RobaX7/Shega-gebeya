@@ -21,7 +21,7 @@ function slugify(s) {
   const out = String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   return out || 'product';
 }
-function productSlug(p) { return `${slugify(p.name || 'product')}-${p.id}`; }
+function productSlug(p) { return (p.slug && String(p.slug).trim()) ? String(p.slug).trim() : `${slugify(p.name || 'product')}-${p.id}`; }
 
 function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -85,7 +85,7 @@ async function fetchProducts() {
   let offset = 0;
   const limit = 1000;
   while (true) {
-    const u = `${URL_BASE}/rest/v1/products?select=id,name,description,price,thumbnail,images,category_id,approval_status,is_active,is_listed&is_active=eq.true&is_listed=eq.true&approval_status=eq.approved&limit=${limit}&offset=${offset}`;
+    const u = `${URL_BASE}/rest/v1/products?select=id,name,slug,description,price,thumbnail,images,category_id,approval_status,is_active,is_listed&is_active=eq.true&is_listed=eq.true&approval_status=eq.approved&limit=${limit}&offset=${offset}`;
     const res = await fetch(u, { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } });
     if (!res.ok) { console.warn('[prerender] fetch failed', res.status); break; }
     const rows = await res.json();
@@ -144,7 +144,18 @@ async function main() {
     writeFile(`product/${slug}`, html);
   }
 
-  console.log(`[prerender] wrote ${staticPages.length} static pages and ${products.length} product pages`);
+  // 301 redirects from old product URL formats to the clean slug URL.
+  const redirectLines = [];
+  for (const prod of products) {
+    const slug = productSlug(prod);
+    const clean = `/product/${slug}`;
+    const oldId = `/product/${prod.id}`;
+    if (oldId !== clean) redirectLines.push(`${oldId} ${clean} 301`);
+    const legacy = `/product/${slugify(prod.name || 'product')}-${prod.id}`;
+    if (legacy !== clean && legacy !== oldId) redirectLines.push(`${legacy} ${clean} 301`);
+  }
+  writeFileSync(resolve(process.cwd(), 'dist', '_redirects'), redirectLines.join('\n') + (redirectLines.length ? '\n' : ''));
+  console.log(`[prerender] wrote ${staticPages.length} static pages, ${products.length} product pages and ${redirectLines.length} redirects`);
 }
 
 main().catch((e) => { console.warn('[prerender] failed:', e?.message || e); process.exit(0); });

@@ -43,6 +43,7 @@ export interface Category {
 export interface Product {
   id: string;
   name: string;
+  slug?: string | null;
   description: string;
   price: number;
   compare_at_price: number | null;

@@ -29,7 +29,7 @@ function slugify(s) {
   return out || 'product';
 }
 function productSlug(p) {
-  return `${slugify(p.name || 'product')}-${p.id}`;
+  return (p.slug && String(p.slug).trim()) ? String(p.slug).trim() : `${slugify(p.name || 'product')}-${p.id}`;
 }
 
 const STATIC = [
@@ -50,7 +50,7 @@ async function fetchProducts() {
   let offset = 0;
   const limit = 1000;
   while (true) {
-    const u = `${URL_BASE}/rest/v1/products?select=id,name,updated_at&is_active=eq.true&is_listed=eq.true&approval_status=eq.approved&limit=${limit}&offset=${offset}`;
+    const u = `${URL_BASE}/rest/v1/products?select=id,name,slug,updated_at&is_active=eq.true&is_listed=eq.true&approval_status=eq.approved&limit=${limit}&offset=${offset}`;
     const res = await fetch(u, {
       headers: { apikey: ANON, Authorization: `Bearer ${ANON}` },
     });

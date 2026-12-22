@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { birr } from '@/lib/utils';
+import { birr, productSlug } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
 import { uploadBlobToR2 } from '@/lib/imageUpload';
 import ImageCropper from '@/components/ui/ImageCropper';
@@ -122,7 +122,7 @@ export default function SellerProductDetail() {
   }, [user, id]);
 
   const copyLink = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/product/${id}`);
+    navigator.clipboard.writeText(`${window.location.origin}/product/${product ? productSlug(product) : id}`);
     push('Checkout link copied!', 'success');
   };
 
