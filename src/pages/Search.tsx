@@ -12,7 +12,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import Sheet from '@/components/ui/Sheet';
 import OfflineBanner from '@/components/OfflineBanner';
 import { Screen } from '@/components/ui/Screen';
-import { cn, discountPct } from '@/lib/utils';
+import { cn, discountPct, productSlug } from '@/lib/utils';
 import { normalizeFileKey } from '@/lib/media';
 import { publicProducts } from '@/lib/productVisibility';
 import { usePageMeta } from '@/hooks/usePageMeta';
@@ -197,7 +197,7 @@ export default function Search() {
   const List = ({ official, sellers }: { official: Product[]; sellers: Product[] }) => (
     <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3">
       {[...official, ...sellers].map((p) => (
-        <Link key={p.id} to={`/product/${p.id}`} className="press card flex items-center gap-3 p-2.5">
+                  <Link key={p.id} to={`/product/${productSlug(p)}`} className="press card flex items-center gap-3 p-2.5">
           <ProductImage
             src={p.thumbnail || p.images?.[0] || null}
             fallbackSrc={p.images?.[0] || null}

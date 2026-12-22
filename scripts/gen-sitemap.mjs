@@ -24,6 +24,14 @@ loadEnv();
 const URL_BASE = process.env.VITE_SUPABASE_URL;
 const ANON = process.env.VITE_SUPABASE_ANON_KEY;
 
+function slugify(s) {
+  const out = String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  return out || 'product';
+}
+function productSlug(p) {
+  return `${slugify(p.name || 'product')}-${p.id}`;
+}
+
 const STATIC = [
   { loc: 'https://melaseek.com/', changefreq: 'daily', priority: '1.0' },
   { loc: 'https://melaseek.com/hot-deals', changefreq: 'daily', priority: '0.8' },
@@ -42,7 +50,7 @@ async function fetchProducts() {
   let offset = 0;
   const limit = 1000;
   while (true) {
-    const u = `${URL_BASE}/rest/v1/products?select=id,updated_at&is_active=eq.true&is_listed=eq.true&limit=${limit}&offset=${offset}`;
+    const u = `${URL_BASE}/rest/v1/products?select=id,name,updated_at&is_active=eq.true&is_listed=eq.true&approval_status=eq.approved&limit=${limit}&offset=${offset}`;
     const res = await fetch(u, {
       headers: { apikey: ANON, Authorization: `Bearer ${ANON}` },
     });
@@ -64,7 +72,7 @@ async function main() {
   for (const p of products) {
     const lastmod = p.updated_at ? `<lastmod>${new Date(p.updated_at).toISOString().slice(0, 10)}</lastmod>` : '';
     urls.push({
-      loc: `https://melaseek.com/product/${p.id}`,
+      loc: `https://melaseek.com/product/${productSlug(p)}`,
       changefreq: 'weekly',
       priority: '0.7',
       extra: lastmod,

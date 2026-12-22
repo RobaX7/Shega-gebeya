@@ -29,6 +29,11 @@ export default function DesktopHero() {
           src={src}
           onError={() => setFailed(true)}
           alt=""
+          width={800}
+          height={440}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
           draggable={false}
           className="pointer-events-none absolute inset-y-0 right-0 h-full w-auto max-w-none select-none"
         />

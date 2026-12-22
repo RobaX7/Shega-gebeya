@@ -7,7 +7,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/ui/Avatar';
 import type { Product } from '@/lib/types';
-import { birr, discountPct, cn } from '@/lib/utils';
+import { birr, discountPct, cn, productSlug, productIdFromSlug } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
@@ -26,7 +26,8 @@ import { scrollToTop } from '@/lib/scroll';
 type Tab = 'overview' | 'specs' | 'reviews';
 
 export default function ProductDetails() {
-  const { id } = useParams();
+  const { id: routeParam } = useParams();
+  const id = productIdFromSlug(routeParam);
   const nav = useNavigate();
   const { user } = useAuth();
   const { push } = useToast();
@@ -35,7 +36,7 @@ export default function ProductDetails() {
   usePageMeta({
     title: product ? `${product.name} | MelaSeek` : 'Product | MelaSeek',
     description: (product?.description || '').slice(0, 160) || 'Buy digital products on MelaSeek, the global digital marketplace.',
-    canonical: `https://melaseek.com/product/${id}`,
+    canonical: `https://melaseek.com/product/${product ? productSlug(product) : routeParam}`,
     robots: isApproved ? 'index, follow' : 'noindex, nofollow',
     ogImage: product?.thumbnail?.startsWith('http')
       ? product.thumbnail
@@ -53,7 +54,7 @@ export default function ProductDetails() {
         price: product.price,
         priceCurrency: 'ETB',
         availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        url: `https://melaseek.com/product/${product.id}`,
+        url: `https://melaseek.com/product/${productSlug(product)}`,
       },
     } : undefined,
   });

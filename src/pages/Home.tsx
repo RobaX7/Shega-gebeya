@@ -25,7 +25,7 @@ import { HotDealsTitle, HotFlame } from '@/components/ui/HotFlame';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Price } from '@/components/ui/Price';
-import { discountPct } from '@/lib/utils';
+import { discountPct, productSlug } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 import { publicProducts } from '@/lib/productVisibility';
 import { cacheAge, readCache, writeCache } from '@/lib/cache';
@@ -470,7 +470,7 @@ export default function Home() {
           {deal && (
             <div className="mt-6 px-5">
               <Link
-                to={`/product/${deal.p.id}`}
+                to={`/product/${productSlug(deal.p)}`}
                 className="press flex items-center gap-3 overflow-hidden rounded-[20px] border border-edge bg-surface p-2.5"
               >
                 <ProductImage

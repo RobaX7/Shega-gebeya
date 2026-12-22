@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import { useEffect, useState, memo } from 'react';
 import { Product } from '@/lib/types';
-import { discountPct, cn } from '@/lib/utils';
+import { discountPct, cn, productSlug } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
@@ -69,7 +69,7 @@ function ProductCard({
 
   return (
     <Link
-      to={`/product/${product.id}`}
+      to={`/product/${productSlug(product)}`}
       aria-label={cleanName}
       className="press product-card relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface [contain:layout_paint] cv-auto"
     >

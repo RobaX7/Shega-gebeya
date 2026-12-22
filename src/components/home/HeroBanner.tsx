@@ -82,6 +82,10 @@ export default function HeroBanner() {
               <img
                 src={s.src}
                 alt={s.label || `Banner ${i + 1}`}
+                width={1200}
+                height={380}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                decoding="async"
                 draggable={false}
                 className="h-full w-full object-cover"
               />

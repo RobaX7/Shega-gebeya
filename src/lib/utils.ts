@@ -84,3 +84,21 @@ export const debounce = <T extends (...a: any[]) => void>(fn: T, ms = 300) => {
   let t: any;
   return (...args: Parameters<T>) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 };
+
+export const slugify = (s: string | null | undefined): string => {
+  const out = String(s || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return out || 'product';
+};
+
+export const productSlug = (p: { id: string; name?: string | null }): string =>
+  `${slugify(p.name || 'product')}-${p.id}`;
+
+export const productIdFromSlug = (s: string | null | undefined): string => {
+  const m = String(s || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  return m ? m[0] : String(s || '');
+};
