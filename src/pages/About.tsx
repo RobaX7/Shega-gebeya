@@ -29,16 +29,16 @@ export default function About() {
         {/* Tagline */}
         <div className="w-full bg-accent/10 border border-accent/20 rounded-2xl p-5 mb-8 text-center shadow-sm">
           <h3 className="text-xl font-extrabold text-accent mb-1">The World Is Yours.</h3>
-          <p className="text-[15px] font-bold text-fg">Pay in Birr.</p>
+          <p className="text-[15px] font-bold text-fg">Shop worldwide.</p>
         </div>
 
         {/* Main Text */}
         <div className="w-full space-y-4 text-[14.5px] text-muted leading-relaxed mb-8">
           <p>
-            MelaSeek is an online marketplace designed to make international shopping easier and more accessible for Ethiopians.
+            MelaSeek is an online marketplace built to make global shopping simple, fast and open to everyone.
           </p>
           <p>
-            We believe that access to global products and digital services shouldn't be limited by international payment barriers. That's why we make it possible for customers in Ethiopia to purchase international products and subscriptions using Ethiopian Birr (ETB).
+            We believe that access to global products and digital services should not depend on where you live or which payment card you hold. That is why we bring international products and subscriptions into one checkout that works for you.
           </p>
           <p>
             From premium digital subscriptions to everyday products, we bring global opportunities closer to you, without the complications of paying in foreign currencies.
@@ -53,8 +53,8 @@ export default function About() {
             <div className="flex gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/12 text-accent"><CreditCard size={18} /></span>
               <div>
-                <h4 className="font-bold text-[14.5px] text-fg">Pay in Ethiopian Birr</h4>
-                <p className="text-[13px] text-muted mt-0.5">Purchase international products and subscriptions conveniently using ETB. No need to worry about accessing international payment cards.</p>
+                <h4 className="font-bold text-[14.5px] text-fg">Pay Your Way</h4>
+                <p className="text-[13px] text-muted mt-0.5">Buy international products and subscriptions with the payment method you already use. No need for an international payment card.</p>
               </div>
             </div>
             
@@ -89,14 +89,14 @@ export default function About() {
           <div className="bg-surface rounded-[20px] p-6 border border-hairline/[0.07]">
             <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Mission</h3>
             <p className="text-[14px] text-muted leading-relaxed">
-              To break down international payment barriers and make global products accessible to everyone in Ethiopia.
+              To remove payment barriers and make global products accessible to everyone, everywhere.
             </p>
           </div>
           
           <div className="bg-surface rounded-[20px] p-6 border border-hairline/[0.07]">
             <h3 className="font-extrabold text-[17px] text-fg mb-2">Our Vision</h3>
             <p className="text-[14px] text-muted leading-relaxed">
-              To become Ethiopia's trusted gateway to the global digital marketplace.
+              To become the world's trusted gateway to the global digital marketplace.
             </p>
           </div>
         </div>
@@ -120,7 +120,7 @@ export default function About() {
         </div>
 
         <div className="mt-2 flex items-center gap-1.5 text-[12px] text-faint font-medium">
-          Made with <Heart size={14} className="text-danger fill-danger" /> in Ethiopia
+          Made with <Heart size={14} className="text-danger fill-danger" /> for the world
         </div>
 
       </div>

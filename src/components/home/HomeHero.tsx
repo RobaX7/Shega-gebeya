@@ -129,7 +129,7 @@ export default function HomeHero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#f5b400] opacity-70" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#f5b400]" />
             </span>
-            Ethiopia&apos;s digital marketplace
+            Global digital marketplace
           </span>
 
           <h1 className="mt-5 text-[clamp(31px,4.6vw,60px)] font-extrabold leading-[1.02] tracking-[-0.035em]">
@@ -148,7 +148,7 @@ export default function HomeHero() {
                 data-hero="line"
                 className="block bg-gradient-to-r from-[#f5b400] via-[#ffd766] to-[#b3e5c6] bg-clip-text text-transparent"
               >
-                Paid in Birr.
+                Delivered instantly.
               </span>
             </span>
           </h1>
@@ -157,8 +157,8 @@ export default function HomeHero() {
             data-hero="sub"
             className="mt-4 max-w-[48ch] text-[13.5px] leading-relaxed text-white/70 lg:mt-5 lg:text-[17px]"
           >
-            AI tools, game top-ups, subscriptions and seller services — check out with
-            Telebirr or CBE and get instant digital delivery.
+            AI tools, game top-ups, subscriptions and seller services — check out in
+            seconds and get instant digital delivery.
           </p>
 
           <div

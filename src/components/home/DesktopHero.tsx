@@ -51,14 +51,14 @@ export default function DesktopHero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#f5b400] opacity-70" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#f5b400]" />
             </span>
-            Ethiopia&apos;s digital marketplace
+            Global digital marketplace
           </span>
 
           <h1 className="mt-3 text-[clamp(32px,3.4vw,50px)] font-extrabold leading-[1.04] tracking-[-0.03em]">
             Everything digital.
             <br />
             <span className="bg-gradient-to-r from-[#f5b400] via-[#ffd766] to-[#b3e5c6] bg-clip-text text-transparent">
-              Paid in Birr.
+              Delivered instantly.
             </span>
           </h1>
 

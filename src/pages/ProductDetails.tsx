@@ -475,7 +475,7 @@ export default function ProductDetails() {
           {/* Location / account row */}
           <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-edge bg-surface px-3.5 py-3">
             <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-              Delivering to Ethiopia · <span className="font-medium text-fg">MelaSeek wallet</span>
+              Delivering to your <span className="font-medium text-fg">MelaSeek wallet</span>
             </p>
             <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
               Update

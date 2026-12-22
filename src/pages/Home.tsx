@@ -353,7 +353,7 @@ export default function Home() {
                   Have something to sell?
                 </h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-white/65">
-                  Reach buyers across Ethiopia. Manage products, orders and payouts from one dashboard.
+                  Reach buyers worldwide. Manage products, orders and payouts from one dashboard.
                 </p>
               </div>
               <Link
@@ -551,7 +551,7 @@ export default function Home() {
                 Have something to sell?
               </h2>
               <p className="mt-1.5 max-w-[42ch] text-[13.5px] leading-relaxed text-muted">
-                Reach buyers across Ethiopia. Manage products, orders and payouts from one dashboard.
+                Reach buyers worldwide. Manage products, orders and payouts from one dashboard.
               </p>
               <Link
                 to="/become-seller"

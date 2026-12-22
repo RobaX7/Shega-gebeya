@@ -81,7 +81,7 @@ export default function BecomeSeller() {
           </div>
           <h2 className="text-[24px] font-extrabold text-fg mb-2">Sell on MelaSeek</h2>
           <p className="text-[14px] text-muted leading-relaxed">
-            Join the largest digital marketplace in Ethiopia. Upload courses, books, and files to start earning today.
+            Join a global digital marketplace. Upload courses, books, and files to start earning today.
           </p>
         </div>
 

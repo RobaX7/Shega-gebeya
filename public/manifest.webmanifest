@@ -1,7 +1,7 @@
 {
   "name": "MelaSeek",
   "short_name": "MelaSeek",
-  "description": "Ethiopia's digital marketplace",
+  "description": "Global digital marketplace for AI tools, top-ups and digital services",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

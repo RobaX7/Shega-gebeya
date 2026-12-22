@@ -30,7 +30,7 @@ export interface HeroSlide {
 
 export const DEFAULT_MOBILE_SLIDES: HeroSlide[] = [
   { src: '/hero-1-shop.webp', to: '/categories', label: 'Shop smarter, live better' },
-  { src: '/hero-2-etb.webp', to: '/search', label: 'Pay with ETB for international subscriptions' },
+  { src: '/hero-2-etb.webp', to: '/search', label: 'Pay for international subscriptions in one place' },
   { src: '/hero-3-track.webp', to: '/orders', label: 'Track your orders and get fast support' }
 ];
 

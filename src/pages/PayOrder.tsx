@@ -39,7 +39,7 @@ const METHOD_LABEL: Record<Method, string> = {
 
 const METHOD_SUBTITLE: Record<Method, string> = {
   telebirr: 'Pay with your Telebirr account',
-  cbe: 'Pay with Commercial Bank of Ethiopia',
+  cbe: 'Pay with a bank transfer',
 };
 
 type Step = 'pick' | 'pay';

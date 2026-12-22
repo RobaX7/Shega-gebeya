@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck, Globe } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
@@ -265,14 +265,8 @@ export default function Login() {
 
             <div className="relative z-10 max-w-[420px]">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04140e]/40 px-3 py-1.5 text-[11.5px] font-medium text-white/85 backdrop-blur">
-                <svg viewBox="0 0 28 28" className="h-4 w-4 overflow-hidden rounded-full" aria-hidden>
-                  <rect width="28" height="9.4" fill="#078930" />
-                  <rect y="9.4" width="28" height="9.3" fill="#fcdd09" />
-                  <rect y="18.7" width="28" height="9.3" fill="#da121a" />
-                  <circle cx="14" cy="14" r="5.4" fill="#0f47af" />
-                  <circle cx="14" cy="14" r="2" fill="#fcdd09" />
-                </svg>
-                Ethiopia’s digital marketplace
+                <Globe size={16} strokeWidth={1.8} aria-hidden />
+                Global digital marketplace
               </span>
 
               <h1 className="mt-4 text-[44px] font-extrabold leading-[1.04] tracking-tight drop-shadow-[0_2px_16px_rgba(4,20,14,0.55)]">
@@ -283,7 +277,7 @@ export default function Login() {
                 </span>
               </h1>
               <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-white/80">
-                AI tools, game top-ups, subscriptions and seller services — paid in Birr.
+                AI tools, game top-ups, subscriptions and seller services — all in one place.
               </p>
             </div>
 
