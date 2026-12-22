@@ -52,7 +52,7 @@ export interface Product {
   thumbnail: string | null;
   brand: string | null;
   seller_id?: string | null;
-  /** Set when a seller uploaded the listing (kept apart from Shega's own catalogue). */
+  /** Set when a seller uploaded the listing (kept apart from MelaSeek's own catalogue). */
   is_seller_product?: boolean | null;
   is_banned?: boolean | null;
   approval_status?: 'pending' | 'approved' | 'rejected' | null;

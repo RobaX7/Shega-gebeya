@@ -28,7 +28,7 @@ export interface SupportContext {
 /**
  * The draft, one detail per line, the way it was typed on the phone:
  *
- *   Hi Shega support 👋
+ *   Hi MelaSeek support 👋
  *   Order: SG-FY9Z-BT27
  *   Issue: 
  *
@@ -36,7 +36,7 @@ export interface SupportContext {
  * the "Issue:" line with the caret after the space and just types.
  */
 export const supportDraft = ({ orderId, product }: SupportContext = {}) => {
-  const lines = ['Hi Shega support 👋'];
+  const lines = ['Hi MelaSeek support 👋'];
   if (orderId) lines.push(`Order: ${orderCode(orderId)}`);
   if (product) lines.push(`Item: ${product.trim()}`);
   lines.push('Issue: ');
@@ -126,7 +126,7 @@ export async function openSupportChat(
   if (!account) {
     throw new Error(
       selfOnly
-        ? 'You are signed in as the Shega support account, so there is no support chat to open.'
+        ? 'You are signed in as the MelaSeek support account, so there is no support chat to open.'
         : "Support chat isn't available right now. Please try again in a moment."
     );
   }

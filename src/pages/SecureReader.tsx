@@ -112,7 +112,7 @@ export default function SecureReader() {
               {/* Watermark overlay */}
               <div className="absolute inset-0 pointer-events-none opacity-10 flex items-center justify-center rotate-[-45deg]">
                 <span className="text-4xl font-bold text-fg uppercase tracking-widest">
-                  Shega Gebeya
+                  MelaSeek
                 </span>
               </div>
             </div>

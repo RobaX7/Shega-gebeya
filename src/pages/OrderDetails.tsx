@@ -161,7 +161,7 @@ export default function OrderDetails() {
   };
 
   const isDigitalOrder = items.length > 0 && items.every(it => !!productsData[it.product_id]?.file_url);
-  const paymentLabel = methodName ?? (order?.payment_txn_id || order?.payment_reference ? 'Transfer' : 'Shega Wallet');
+  const paymentLabel = methodName ?? (order?.payment_txn_id || order?.payment_reference ? 'Transfer' : 'MelaSeek Wallet');
 
   return (
     <div className="min-h-screen bg-canvas pb-[calc(100px+env(safe-area-inset-bottom))]">

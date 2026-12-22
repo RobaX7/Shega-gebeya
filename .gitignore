@@ -10,3 +10,6 @@ android-keys/
 *.keystore
 *.jks
 /freebuff-sites-build/
+
+# icon build venv
+.venv-icons/

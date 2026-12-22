@@ -162,7 +162,7 @@ export default function AdminSmmImport() {
             className="inp"
           />
           <p className="text-[10px] text-ink-500 mt-1">
-            Service costs $2 → Shega Gebeya price = $2 × {1 + markup / 100} = ${(2 * (1 + markup / 100)).toFixed(2)}
+            Service costs $2 → MelaSeek price = $2 × {1 + markup / 100} = ${(2 * (1 + markup / 100)).toFixed(2)}
           </p>
         </label>
       </div>

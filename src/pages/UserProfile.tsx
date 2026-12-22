@@ -195,7 +195,7 @@ export default function UserProfile() {
     );
   }
 
-  const name = person.full_name || 'Shega user';
+  const name = person.full_name || 'MelaSeek user';
   // Server flag first; the official usernames still verify on deployments
   // whose payload predates the column.
   const verified = person.is_verified ?? isVerifiedUser(person.username);

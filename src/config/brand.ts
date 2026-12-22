@@ -1,6 +1,6 @@
 /** Brand name and mark. One source for the wordmark and logo paths. */
 export const BRAND = {
-  name: 'Shega Gebeya',
-  wordmark: { lead: 'Shega', tail: 'Gebeya' },
+  name: 'MelaSeek',
+  wordmark: { lead: 'Mela', tail: 'Seek' },
   mark: '/melaseek-mark.svg'
 } as const;

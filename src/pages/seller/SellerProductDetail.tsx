@@ -251,7 +251,7 @@ export default function SellerProductDetail() {
           </div>
         </div>
 
-        <p className="text-[11px] text-faint mt-2">Shega Gebeya keeps 10% of each sale. The rest is your earnings.</p>
+        <p className="text-[11px] text-faint mt-2">MelaSeek keeps 10% of each sale. The rest is your earnings.</p>
 
         {!statsReady && (
           <p className="text-[11px] text-warn mt-3">Sales detail is not available yet. The database needs the latest update.</p>
