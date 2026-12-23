@@ -100,7 +100,7 @@ async function main() {
   const products = await fetchProducts();
 
   // Static public pages
-  const orgJsonLd = { '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization', '@id': SITE + '/#organization', name: 'MelaSeek', url: SITE + '/', description: 'A global digital marketplace for AI products, game top-ups and digital services.', logo: SITE + '/icon-512.png' }, { '@type': 'WebSite', '@id': SITE + '/#website', name: 'MelaSeek', url: SITE + '/', publisher: { '@id': SITE + '/#organization' }, inLanguage: 'en' }] };
+  const orgJsonLd = { '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization', '@id': SITE + '/#organization', name: 'MelaSeek', url: SITE + '/', description: 'A global digital marketplace for AI products, game top-ups and digital services.', logo: SITE + '/favicon-512.png' }, { '@type': 'WebSite', '@id': SITE + '/#website', name: 'MelaSeek', url: SITE + '/', publisher: { '@id': SITE + '/#organization' }, inLanguage: 'en' }] };
   const staticPages = [
     { route: '', title: 'MelaSeek | Global Digital Marketplace', description: 'Discover MelaSeek, a global digital marketplace for AI products, game top-ups, digital services and more. Buy worldwide, pay with your wallet.', canonical: SITE + '/', robots: 'index, follow', jsonLd: orgJsonLd, body: '<main><h1>MelaSeek | Global Digital Marketplace</h1><p>Discover AI products, game top-ups and digital services. Buy worldwide, pay with your wallet.</p></main>' },
     { route: 'categories', title: 'Browse Categories | MelaSeek', description: 'Browse all product categories on MelaSeek, the global digital marketplace.', canonical: SITE + '/categories', robots: 'index, follow', body: '<main><h1>Browse categories</h1></main>' },
