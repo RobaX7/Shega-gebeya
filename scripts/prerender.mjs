@@ -65,7 +65,7 @@ function buildPage({ title, description, canonical, robots, ogImage, jsonLd, bod
     ${ld}
   </head>
   <body class="bg-canvas text-fg antialiased overscroll-none">
-    <div id="root">${body || ''}</div>
+    <div id="root"><div class="prerender-fallback" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0">${body || ''}</div></div>
   </body>
 </html>
 `;
