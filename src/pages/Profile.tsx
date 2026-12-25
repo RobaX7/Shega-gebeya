@@ -265,7 +265,15 @@ export default function Profile() {
         <div>
           {/* Account details */}
           <div className="card mt-2.5 p-4">
-            <p className="text-[14px] font-semibold text-fg">Account details</p>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[14px] font-semibold text-fg">Account details</p>
+              <Link
+                to="/profile/edit"
+                className="press rounded-full bg-surface2 px-3 py-1 text-[12px] font-semibold text-accent"
+              >
+                Edit
+              </Link>
+            </div>
             <dl className="mt-2 divide-y divide-hairline/[0.07]">
               {detailRows.map((d) => (
                 <div key={d.label} className="flex items-center justify-between gap-4 py-2.5">

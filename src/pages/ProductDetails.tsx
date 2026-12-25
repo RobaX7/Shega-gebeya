@@ -20,6 +20,8 @@ import Segmented from '@/components/ui/Segmented';
 import Skeleton from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
 import { REVIEWS_ENABLED } from '@/lib/features';
+import { isVerifiedUser, SUPPORT_USER_ID } from '@/lib/chat';
+import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { scrollToTop } from '@/lib/scroll';
 
@@ -94,6 +96,7 @@ export default function ProductDetails() {
   const [buyBusy, setBuyBusy] = useState(false);
   const [msgBusy, setMsgBusy] = useState(false);
   const [categoryName, setCategoryName] = useState<string | null>(null);
+  const [seller, setSeller] = useState<{ name: string | null; verified: boolean } | null>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewLoading, setReviewLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('overview');
@@ -184,6 +187,24 @@ export default function ProductDetails() {
 
   const isSmm = !!product?.smm_service_id;
 
+  // The seller's public name and badge, from the one shared profile cache.
+  useEffect(() => {
+    const sellerId = product?.seller_id;
+    if (!sellerId) { setSeller(null); return; }
+    let alive = true;
+    loadProfiles([sellerId]).then(() => {
+      if (!alive) return;
+      const p = getCachedProfile(sellerId);
+      if (p) {
+        setSeller({
+          name: p.full_name || p.username || null,
+          verified: !!(p.is_verified || isVerifiedUser(p.username))
+        });
+      }
+    });
+    return () => { alive = false; };
+  }, [product?.seller_id]);
+
   // Every stored reference is either an https URL or a bare R2 key. Raw keys in
   // an <img src> 404, which is why the master photo used to never appear. Sign
   // them once, master first, the card thumbnail last.
@@ -270,8 +291,9 @@ export default function ProductDetails() {
       nav('/login');
       return;
     }
-    const sellerId = product.seller_id;
-    if (!sellerId) { push('This listing has no seller attached', 'error'); return; }
+    // Imported listings carry no seller row. The support account is always
+    // there, so every product can open a real chat.
+    const sellerId = product.seller_id ?? SUPPORT_USER_ID;
     if (sellerId === user.id) { push('This is your own listing', 'error'); return; }
     setMsgBusy(true);
     const { data, error } = await supabase.rpc('get_or_create_conversation', {
@@ -382,7 +404,9 @@ export default function ProductDetails() {
   const avgRating = reviews.length > 0 ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length : 0;
   const mutedLine = [product.brand, isSmm ? 'SMM service' : 'Digital product', product.validity_days ? `${product.validity_days} days access` : null]
     .filter(Boolean).join(' · ');
-  const sellerName = isSmm ? 'Service provider' : 'MelaSeek';
+  const sellerName = seller?.name || (isSmm ? 'Service provider' : 'MelaSeek');
+  // A listing without its own seller row is sold by the MelaSeek account.
+  const sellerVerified = seller ? seller.verified : true;
   const platform = isSmm ? platformName(product.name, product.smm_type) : null;
 
   return (
@@ -471,7 +495,10 @@ export default function ProductDetails() {
 
         <div className="mt-4 px-5 lg:mt-0 lg:px-0">
           <div className="flex items-center justify-between gap-3">
-            <p className="truncate text-[12.5px] text-muted">{sellerName}</p>
+            <p className="flex min-w-0 items-center gap-1 text-[12.5px] text-muted">
+              <span className="truncate">{sellerName}</span>
+              {sellerVerified && <VerifiedBadge size={13} />}
+            </p>
             {REVIEWS_ENABLED && (reviews.length > 0 ? (
               <div className="flex shrink-0 items-center gap-1">
                 <Star size={12} className="fill-warn text-warn" />

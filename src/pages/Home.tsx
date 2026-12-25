@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Camera, Mic, Search, Store, WifiOff } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Search, Store, WifiOff } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ProductCardDesktop from '@/components/ProductCardDesktop';
 import HScroll from '@/components/HScroll';
@@ -399,8 +399,6 @@ export default function Home() {
             >
               <Search size={17} className="shrink-0 text-faint" />
               <span className="flex-1 truncate text-[14px] text-muted">Search products, brands…</span>
-              <Camera size={17} className="shrink-0 text-muted" />
-              <Mic size={17} className="shrink-0 text-muted" />
             </button>
           </div>
 

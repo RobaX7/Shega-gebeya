@@ -70,12 +70,23 @@ export default function BottomNav() {
 
     fetchUnread();
 
+    // Realtime alone is not enough: a conversation row can be marked read or
+    // unread without a new message, and the socket can drop. Poll as a backup.
+    const poll = window.setInterval(fetchUnread, 20_000);
+
     const channel = supabase.channel('nav-unread-badge')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, fetchUnread)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, fetchUnread)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchUnread(); };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      supabase.removeChannel(channel);
+    };
   }, [user]);
 
   const dealsActive = location.pathname.startsWith('/deals') || location.pathname.startsWith('/chat');

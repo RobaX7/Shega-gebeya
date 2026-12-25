@@ -159,7 +159,9 @@ export default function App() {
         <div id="app-scroll">
           <div className={isAdminRoute ? '' : 'lg:px-8'}>
             <Header showSearch={location.pathname === '/'} hide={!showHeader} />
-            <Suspense fallback={<FullScreenLoader />}>
+            {/* Admin pages load their own chunk. Keep the light panel background
+                instead of dropping a full-screen logo on every tap. */}
+            <Suspense fallback={isAdminRoute ? <div className="min-h-screen bg-canvas" /> : <FullScreenLoader />}>
               <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />

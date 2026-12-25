@@ -66,6 +66,61 @@ export default function AdminPush() {
     setLoading(false);
   };
 
+  // Products added in the last two days. They are offered as ONE suggested
+  // message; nothing is sent to users until the admin approves it here.
+  const [suggestion, setSuggestion] = useState<{ key: string; count: number; title: string; body: string } | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string>(() => {
+    try { return localStorage.getItem('push_suggestion_dismissed') || ''; } catch { return ''; }
+  });
+
+  useEffect(() => {
+    (async () => {
+      const since = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+      const { data } = await supabase
+        .from('products')
+        .select('id, name, created_at')
+        .gte('created_at', since)
+        .eq('is_active', true)
+        .eq('is_listed', true)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      const rows = (data ?? []) as { id: string; name: string }[];
+      if (rows.length === 0) { setSuggestion(null); return; }
+      const names = rows
+        .slice(0, 3)
+        .map((r) => (r.name || 'A product').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      const title = rows.length === 1 ? 'New on MelaSeek' : `New on MelaSeek: ${rows.length} products`;
+      const body = rows.length === 1
+        ? `${names[0]} is now available. Tap to see it.`
+        : `${names.join(', ')}${rows.length > 3 ? ` and ${rows.length - 3} more` : ''}. Tap to browse.`;
+      setSuggestion({ key: rows[0].id, count: rows.length, title, body });
+    })();
+  }, []);
+
+  const dismissSuggestion = () => {
+    if (!suggestion) return;
+    try { localStorage.setItem('push_suggestion_dismissed', suggestion.key); } catch { /* ignore */ }
+    setDismissedKey(suggestion.key);
+  };
+
+  const sendSuggestion = async () => {
+    if (!suggestion || sending) return;
+    if (!window.confirm('Send this ONE notification to all users?')) return;
+    setSending(true);
+    const res = await sendPush({
+      title: suggestion.title,
+      body: suggestion.body,
+      target: 'all',
+      data: { url: '/products' }
+    });
+    setSending(false);
+    if (!res.ok) return push(res.message, 'error');
+    push('Suggestion sent', 'success');
+    dismissSuggestion();
+    load();
+  };
+
   useEffect(() => {
     load();
   }, []);
@@ -138,6 +193,41 @@ export default function AdminPush() {
       <p className="text-[11px] text-ink-500 mt-1">
         Send a real phone notification through Firebase. Only admins can send.
       </p>
+
+      {suggestion && suggestion.key !== dismissedKey && (
+        <div className="mt-4 rounded-2xl border border-brand-200 bg-brand-50 p-4">
+          <p className="flex items-center gap-1.5 text-[12px] font-bold text-brand-700">
+            <AlertTriangle size={13} /> Suggested notification · {suggestion.count}{' '}
+            new {suggestion.count === 1 ? 'product' : 'products'}
+          </p>
+          <p className="mt-2 text-sm font-semibold text-ink-900">{suggestion.title}</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-700">{suggestion.body}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={sendSuggestion}
+              disabled={sending}
+              className="h-9 rounded-full bg-brand-600 px-4 text-xs font-semibold text-white disabled:opacity-60"
+            >
+              {sending ? 'Sending…' : 'Send as one message'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setTitle(suggestion.title); setBody(suggestion.body); }}
+              className="h-9 rounded-full bg-white px-4 text-xs font-semibold text-ink-700 shadow-sm"
+            >
+              Use in the form
+            </button>
+            <button
+              type="button"
+              onClick={dismissSuggestion}
+              className="h-9 rounded-full px-3 text-xs font-semibold text-ink-500"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 bg-white rounded-2xl p-4 shadow-card space-y-3">
         <label className="block">
