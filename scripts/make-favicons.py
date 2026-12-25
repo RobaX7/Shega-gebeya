@@ -5,6 +5,8 @@ whole square canvas, and the M is centred at 65% of the canvas width, so the
 circles of Google and of the browser tabs do not crop it.
 """
 import io
+import os
+import shutil
 import struct
 
 from PIL import Image, ImageDraw
@@ -53,7 +55,8 @@ def draw_mark(size: int) -> Image.Image:
 
 
 def main() -> None:
-    out = "public/"
+    out = "public/icons/"
+    os.makedirs(out, exist_ok=True)
     icons = {
         "favicon-48.png": 48,
         "favicon-192.png": 192,
@@ -79,6 +82,9 @@ def main() -> None:
         offset += len(data)
     with open(out + "favicon.ico", "wb") as f:
         f.write(header + entries + b"".join(payload))
+
+    # Keep /favicon.ico working for clients that ask for it directly.
+    shutil.copyfile(out + "favicon.ico", "public/favicon.ico")
 
     print("icons written: mark width %.1f%% of canvas" % (MARK_SHARE * 100))
 
