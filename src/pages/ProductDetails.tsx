@@ -25,6 +25,28 @@ import { scrollToTop } from '@/lib/scroll';
 
 type Tab = 'overview' | 'specs' | 'reviews';
 
+/** The network an SMM order is delivered on, taken from the product itself. */
+function platformName(name?: string | null, type?: string | null): string | null {
+  const s = `${name || ''} ${type || ''}`.toLowerCase();
+  const table: [RegExp, string][] = [
+    [/tiktok/, 'TikTok'],
+    [/instagram|\big\b|reels/, 'Instagram'],
+    [/youtube|shorts/, 'YouTube'],
+    [/facebook|\bfb\b/, 'Facebook'],
+    [/twitter|\bx\b/, 'X'],
+    [/telegram|t\.me/, 'Telegram'],
+    [/spotify/, 'Spotify'],
+    [/soundcloud/, 'SoundCloud'],
+    [/discord/, 'Discord'],
+    [/twitch/, 'Twitch'],
+    [/linkedin/, 'LinkedIn'],
+    [/snapchat/, 'Snapchat'],
+    [/whatsapp/, 'WhatsApp'],
+  ];
+  for (const [re, label] of table) if (re.test(s)) return label;
+  return null;
+}
+
 export default function ProductDetails() {
   const { id: routeParam } = useParams();
   const nav = useNavigate();
@@ -63,6 +85,8 @@ export default function ProductDetails() {
 
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
+  const [qtyText, setQtyText] = useState('1');
+  const [qtyWarn, setQtyWarn] = useState<string | null>(null);
   const [fav, setFav] = useState(false);
   const [copied, setCopied] = useState(false);
   const [targetLink, setTargetLink] = useState('');
@@ -108,7 +132,11 @@ export default function ProductDetails() {
         const { data: f } = await supabase.from('favorites').select('id').eq('user_id', user.id).eq('product_id', data.id).maybeSingle();
         setFav(!!f);
       }
-      if (data?.smm_service_id && data.smm_min) setQty(Math.max(1, data.smm_min));
+      if (data?.smm_service_id) {
+        const start = data.smm_min ? Math.max(1, data.smm_min) : 1;
+        setQty(start);
+        setQtyText(String(start));
+      }
 
       if (data?.category_id) {
         const { data: cat } = await supabase.from('categories').select('name').eq('id', data.category_id).maybeSingle();
@@ -208,6 +236,33 @@ export default function ProductDetails() {
   const minQty = isSmm && product?.smm_min ? product.smm_min : 1;
   const maxQty = isSmm && product?.smm_max ? product.smm_max : product?.stock ?? 9999;
 
+  // SMM quantities are typed, not stepped: the limits are checked as you type
+  // and again when the field loses focus.
+  const rangeText = `${minQty.toLocaleString()} to ${maxQty.toLocaleString()}`;
+  const onQtyText = (raw: string) => {
+    const clean = raw.replace(/[^0-9]/g, '').slice(0, 9);
+    setQtyText(clean);
+    if (clean === '') { setQtyWarn(null); return; }
+    const v = parseInt(clean, 10);
+    if (v >= minQty && v <= maxQty) {
+      setQty(v);
+      setQtyWarn(null);
+    } else {
+      setQtyWarn(`Enter a quantity from ${rangeText}`);
+    }
+  };
+  const commitQty = () => {
+    const v = parseInt(qtyText, 10);
+    const fixed = Number.isFinite(v) ? Math.min(maxQty, Math.max(minQty, v)) : minQty;
+    setQty(fixed);
+    setQtyText(String(fixed));
+    setQtyWarn(null);
+  };
+  const qtyInRange = (() => {
+    const v = parseInt(qtyText, 10);
+    return Number.isFinite(v) && v >= minQty && v <= maxQty ? v : null;
+  })();
+
   const messageSeller = async () => {
     if (!product) return;
     if (!user) {
@@ -247,8 +302,9 @@ export default function ProductDetails() {
       const err = validateLink();
       if (err) { setLinkError(err); return; }
       setLinkError(null);
+      if (qtyInRange === null) { setQtyWarn(`Enter a quantity from ${rangeText}`); return; }
       setBuyBusy(true);
-      nav(`/checkout?product=${product.id}&qty=${qty}&target=${encodeURIComponent(targetLink.trim())}`);
+      nav(`/checkout?product=${product.id}&qty=${qtyInRange}&target=${encodeURIComponent(targetLink.trim())}`);
       return;
     }
     nav(`/checkout?product=${product.id}&qty=${qty}`);
@@ -327,6 +383,7 @@ export default function ProductDetails() {
   const mutedLine = [product.brand, isSmm ? 'SMM service' : 'Digital product', product.validity_days ? `${product.validity_days} days access` : null]
     .filter(Boolean).join(' · ');
   const sellerName = isSmm ? 'Service provider' : 'MelaSeek';
+  const platform = isSmm ? platformName(product.name, product.smm_type) : null;
 
   return (
     <div className="min-h-screen bg-canvas pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-16">
@@ -464,34 +521,63 @@ export default function ProductDetails() {
               ) : 'Out of stock'}
             </p>
 
-            <div className="mt-2.5 flex items-center justify-between gap-3">
-              <span className="text-[12.5px] font-medium text-muted">Quantity</span>
-              <QtyStepper value={qty} onChange={setQty} min={minQty} max={maxQty} step={isSmm ? 100 : 1} />
-            </div>
-
-            {isSmm && product.smm_min && product.smm_max && (
-              <p className="mt-1 text-[11px] text-faint">
-                Min {product.smm_min.toLocaleString()} · Max {product.smm_max.toLocaleString()}
-              </p>
+            {isSmm ? (
+              <div className="mt-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="smm-qty" className="text-[12.5px] font-semibold text-fg">Quantity</label>
+                  <input
+                    id="smm-qty"
+                    type="number"
+                    inputMode="numeric"
+                    min={minQty}
+                    max={maxQty}
+                    value={qtyText}
+                    onChange={(e) => onQtyText(e.target.value)}
+                    onBlur={commitQty}
+                    aria-describedby="smm-qty-hint"
+                    className="tnum h-11 w-32 rounded-2xl border border-hairline/[0.18] bg-surface2 px-3 text-center text-[16px] font-semibold text-fg outline-none transition [appearance:textfield] focus:border-accent focus:ring-4 focus:ring-accent/15 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+                <p id="smm-qty-hint" className="mt-1 text-[11px] text-faint">
+                  Type the exact amount · Min {minQty.toLocaleString()} · Max {maxQty.toLocaleString()}
+                </p>
+                {qtyWarn && <p className="mt-1 text-[11.5px] font-medium text-danger">{qtyWarn}</p>}
+              </div>
+            ) : (
+              <div className="mt-2.5 flex items-center justify-between gap-3">
+                <span className="text-[12.5px] font-medium text-muted">Quantity</span>
+                <QtyStepper value={qty} onChange={setQty} min={minQty} max={maxQty} />
+              </div>
             )}
 
             {isSmm && (
-              <label className="mt-3 block">
-                <span className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-fg">
-                  <Link2 size={13} className="text-accent" /> Target link
-                </span>
+              <div className="mt-4 rounded-2xl border border-hairline/[0.14] bg-surface p-3.5">
+                <label htmlFor="smm-target" className="flex items-center gap-1.5 text-[13px] font-semibold text-fg">
+                  <Link2 size={14} className="text-accent" /> Target link
+                  <span className="text-[11px] font-medium text-danger">required</span>
+                </label>
                 <input
+                  id="smm-target"
                   type="text"
+                  inputMode="url"
                   value={targetLink}
                   onChange={(e) => { setTargetLink(e.target.value); setLinkError(null); }}
-                  placeholder="https://t.me/yourchannel"
-                  className="inp h-12 rounded-2xl bg-surface2"
+                  placeholder={platform ? `Paste your ${platform} link here` : 'Paste your link here'}
                   autoComplete="off"
                   spellCheck={false}
+                  aria-invalid={!!linkError}
+                  className={cn(
+                    'mt-2 h-12 w-full rounded-xl border-2 bg-surface2 px-4 text-[14px] font-medium text-fg outline-none transition placeholder:font-normal placeholder:text-faint focus:ring-4',
+                    linkError
+                      ? 'border-danger/70 focus:border-danger focus:ring-danger/15'
+                      : 'border-hairline/[0.28] focus:border-accent focus:ring-accent/20'
+                  )}
                 />
-                <span className="mt-1.5 block text-[11px] text-faint">Where the service will be delivered.</span>
-                {linkError && <span className="mt-1 block text-[11.5px] font-medium text-danger">{linkError}</span>}
-              </label>
+                <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                  {platform ? `The ${platform} post, profile or channel that receives this order.` : 'The post, profile or channel that receives this order.'}
+                </p>
+                {linkError && <p className="mt-1 text-[11.5px] font-medium text-danger">{linkError}</p>}
+              </div>
             )}
 
             <div className="mt-3 flex items-baseline justify-between border-t border-hairline/10 pt-3">
@@ -514,16 +600,6 @@ export default function ProductDetails() {
             <InfoTile label="Delivery" value={isSmm ? 'Instantly' : 'Instant'} />
             <InfoTile label="Method" value="In-app" />
             <InfoTile label="Support" value="24 hours" />
-          </div>
-
-          {/* Location / account row */}
-          <div className="mt-2.5 flex items-center gap-2 rounded-[20px] border border-edge bg-surface px-3.5 py-3">
-            <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-              Delivering to your <span className="font-medium text-fg">MelaSeek wallet</span>
-            </p>
-            <button onClick={() => nav('/wallet')} className="press text-[12.5px] font-semibold text-accent">
-              Update
-            </button>
           </div>
 
           {/* Segmented detail tabs */}
