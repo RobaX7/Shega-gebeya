@@ -6,6 +6,12 @@ import type { Product, Category } from '@/lib/types';
 import ProductCard from '@/components/ProductCard';
 import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
+
+/** The same glyph a category uses everywhere else, never a plain folder. */
+function CategoryGlyph({ name, size = 17 }: { name: string; size?: number }) {
+  const Icon = categoryIcon(name);
+  return <Icon size={size} className="text-accent" />;
+}
 import { Price } from '@/components/ui/Price';
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
@@ -278,7 +284,7 @@ export default function Search() {
         {catId && !q && (
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              {subCats.length > 0 ? <Folder size={15} className="text-accent" /> : <Package size={15} className="text-accent" />}
+              <CategoryGlyph name={category?.name ?? ''} size={15} />
               <h1 className="truncate text-[17px] font-semibold tracking-tight text-fg">{category?.name ?? 'Category'}</h1>
             </div>
             {(showResults || loading) && (
@@ -366,7 +372,7 @@ export default function Search() {
                       className="press card flex items-center gap-3 p-3 text-left"
                     >
                       <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-accent/10 text-accent">
-                        {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <Folder size={17} />}
+                        {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <CategoryGlyph name={c.name} />}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-fg">{c.name}</span>
                     </button>
@@ -415,7 +421,7 @@ export default function Search() {
                           className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full text-accent"
                           style={{ background: `rgb(var(--brand) / ${0.08 + (i % 4) * 0.03})` }}
                         >
-                          {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <Folder size={17} />}
+                          {c.image_url ? <img src={c.image_url} alt="" className="h-full w-full object-cover" /> : <CategoryGlyph name={c.name} />}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-fg">{c.name}</span>
                       </button>

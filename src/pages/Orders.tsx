@@ -10,6 +10,7 @@ import Segmented from '@/components/ui/Segmented';
 import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonRow } from '@/components/ui/Skeleton';
 import { Price } from '@/components/ui/Price';
+import ProductImage from '@/components/ui/ProductImage';
 
 type Filter = 'all' | 'pending' | 'paid' | 'delivered';
 
@@ -115,20 +116,24 @@ export default function Orders() {
           <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3">
             {filteredOrders.map((o) => {
               const firstItem = o.order_items?.[0];
-              const productImage = firstItem?.products?.thumbnail || firstItem?.products?.images?.[0];
+              // Stored files are often bare R2 keys; ProductImage signs them
+              // (and falls back to the original file) instead of using them raw.
+              const gallery: string[] = firstItem?.products?.images ?? [];
+              const productImage = firstItem?.products?.thumbnail || gallery[0] || null;
+              const fallbackImage = gallery[0] && gallery[0] !== productImage ? gallery[0] : null;
               return (
                 <Link
                   key={o.id}
                   to={`/orders/${o.id}`}
                   className="press card flex items-center gap-3 p-3"
                 >
-                  <div className="img-bed grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-tile">
-                    {productImage ? (
-                      <img src={productImage} alt="" loading="lazy" className="h-full w-full object-cover object-center" />
-                    ) : (
-                      <Receipt size={20} className="text-faint" />
-                    )}
-                  </div>
+                  <ProductImage
+                    src={productImage}
+                    fallbackSrc={fallbackImage}
+                    icon={Receipt}
+                    rounded="rounded-tile"
+                    className="h-14 w-14 shrink-0"
+                  />
 
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-medium text-faint">

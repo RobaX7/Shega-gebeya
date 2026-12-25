@@ -109,6 +109,36 @@ export default function AdminLayout() {
     setOpenKey(folderForPath(location.pathname));
   }, [location.pathname]);
 
+  // Every admin page is a separate lazy chunk. Loading them once, while the
+  // admin reads the menu, stops the full-screen logo flash on each tap.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setTimeout(() => {
+      void import('./AdminDashboard');
+      void import('./AdminOrders');
+      void import('./AdminUsers');
+      void import('./AdminProducts');
+      void import('./AdminProductEdit');
+      void import('./AdminCategories');
+      void import('./AdminDiscounts');
+      void import('./AdminWallet');
+      void import('./AdminPaymentMethods');
+      void import('./AdminPaymentIssues');
+      void import('./AdminDisputes');
+      void import('./AdminSellerApps');
+      void import('./AdminSellerProducts');
+      void import('./AdminPush');
+      void import('./AdminBroadcast');
+      void import('./AdminAppConfig');
+      void import('./AdminSmmImport');
+      void import('./AdminToolverioImport');
+      void import('./AdminLookup');
+      void import('./AdminHeroes');
+      void import('./AdminArchive');
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
+
   if (!isAdmin) return <Navigate to="/" replace />;
 
   return (
