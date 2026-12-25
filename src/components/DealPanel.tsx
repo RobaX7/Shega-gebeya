@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
-  Wallet, CircleAlert, RefreshCw,
+  Wallet, CircleAlert, RefreshCw, ChevronDown,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -12,7 +12,7 @@ import { offerView } from '@/lib/offerActions';
 import { publicProducts } from '@/lib/productVisibility';
 import TransferPanel from '@/components/TransferPanel';
 import {
-  ASSET_OPTIONS, assetOption, loadTransfer, type AssetType, type TransferRow,
+  ASSET_OPTIONS, assetOption, loadTransfer, type AssetOption, type AssetType, type TransferRow,
 } from '@/lib/transfer';
 import { uploadProductImage } from '@/lib/imageUpload';
 
@@ -109,10 +109,11 @@ export default function DealPanel({
   const [products, setProducts] = useState<Array<{ id: string; name: string; seller_id: string }>>([]);
   const [transfers, setTransfers] = useState<Record<string, TransferRow>>({});
 
-  // Verified transfer composer: an account or asset sale, not a plain deal.
-  const [transferOn, setTransferOn] = useState(false);
-  const [assetType, setAssetType] = useState<AssetType>('telegram_channel');
-  const [assetLabel, setAssetLabel] = useState('');
+  // The chosen product type drives everything: a listed type turns on the
+  // verified transfer, free text or "Other" stays a plain escrow deal.
+  const [assetType, setAssetType] = useState<AssetType | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const transferOn = assetType !== null && assetType !== 'other';
   const [assetRef, setAssetRef] = useState('');
   const [proofNote, setProofNote] = useState('');
   const [proofKey, setProofKey] = useState('');
@@ -250,7 +251,16 @@ export default function DealPanel({
     onOfferClose();
     setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
     setSide(me === sellerId ? 'selling' : 'buying');
-    setTransferOn(false); setAssetLabel(''); setAssetRef(''); setProofNote(''); setProofKey('');
+    setAssetType(null); setPickerOpen(false);
+    setAssetRef(''); setProofNote(''); setProofKey('');
+  };
+
+  // Picking a listed type is the only way to turn the verified transfer on.
+  // "Other (not verified)" turns it off again; typing alone never enables it.
+  const pickAsset = (option: AssetOption) => {
+    setAssetType(option.value);
+    setPickerOpen(false);
+    if (!title.trim() && option.value !== 'other') setTitle(option.label);
   };
 
   const uploadProof = async (file: File) => {
@@ -278,13 +288,9 @@ export default function DealPanel({
       return;
     }
 
-    if (transferOn) {
+    if (transferOn && assetType) {
       if (assetRef.trim().length < 2) {
         push('Add the link or username of the account', 'error');
-        return;
-      }
-      if (assetType === 'other' && assetLabel.trim().length < 2) {
-        push('Say what you are transferring', 'error');
         return;
       }
       if (proofNote.trim().length < 10 && !proofKey) {
@@ -300,7 +306,7 @@ export default function DealPanel({
         p_supersedes: counterOf,
         p_i_am_selling: side === 'selling',
         p_asset_type: assetType,
-        p_asset_label: assetLabel.trim() || null,
+        p_asset_label: null,
         p_asset_ref: assetRef.trim(),
         p_proof_note: proofNote.trim() || null,
         p_proof_url: proofKey || null,
@@ -398,12 +404,67 @@ export default function DealPanel({
               : `You pay — ${peerName || 'the seller'} delivers and the money is held in escrow until you confirm.`}
           </p>
 
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value.slice(0, 120))}
-            placeholder="What are you offering?"
-            className={`${field} mb-2`}
-          />
+          {/* Free typing stays. The arrow opens the verified product types. */}
+          <div className="relative mb-2">
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value.slice(0, 120))}
+              placeholder="What are you offering?"
+              role="combobox"
+              aria-expanded={pickerOpen}
+              aria-controls="offer-asset-list"
+              aria-autocomplete="list"
+              className={`${field} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setPickerOpen((o) => !o)}
+              aria-label="Choose a product type"
+              aria-expanded={pickerOpen}
+              aria-controls="offer-asset-list"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-muted flex items-center justify-center active:scale-95"
+            >
+              <ChevronDown size={16} className={`transition ${pickerOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {pickerOpen && (
+              <div
+                id="offer-asset-list"
+                role="listbox"
+                aria-label="Verified product types"
+                className="absolute left-0 right-0 top-full mt-1 z-30 max-h-64 overflow-y-auto rounded-2xl bg-surface ring-1 ring-hairline/[0.08] shadow-float p-1 sheet-in"
+              >
+                {ASSET_OPTIONS.map((o) => {
+                  const selected = o.value === 'other' ? assetType === 'other' : assetType === o.value;
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => pickAsset(o)}
+                      className={`w-full min-h-9 px-2.5 py-1.5 rounded-xl text-left text-[12.5px] font-semibold flex items-center gap-2 transition ${
+                        selected ? 'text-accent bg-accent/10' : 'text-fg hover:bg-surface2'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                      {o.risk === 'high' && o.value !== 'other' && (
+                        <span className="shrink-0 text-[8.5px] font-extrabold uppercase tracking-wide text-danger bg-danger/[var(--status-tint)] px-1.5 py-0.5 rounded-md">
+                          High risk
+                        </span>
+                      )}
+                      {selected && <Check size={13} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <p className={`mb-2 px-1 text-[10.5px] font-bold flex items-center gap-1 ${transferOn ? 'text-accent' : 'text-muted'}`}>
+            <ShieldCheck size={11} />
+            {transferOn
+              ? `Verified transfer · ${assetOption(assetType).label}`
+              : 'Not verified · normal escrow, no ownership check'}
+          </p>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value.slice(0, 600))}
@@ -447,43 +508,14 @@ export default function DealPanel({
             </select>
           )}
 
-          {/* Verified transfer: accounts, channels, repos and domains are sold
-              with an ownership check and a hand-over check before money moves. */}
-          <button
-            type="button"
-            onClick={() => setTransferOn((on) => !on)}
-            aria-pressed={transferOn}
-            className={`mb-2.5 w-full h-10 rounded-2xl text-[12px] font-bold flex items-center justify-between px-3 transition ${
-              transferOn ? 'bg-accent/12 text-accent ring-1 ring-accent/30' : 'bg-surface2 text-muted'
-            }`}
-          >
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck size={13} /> Verified transfer (account, channel, repo)
-            </span>
-            <span className={`w-8 h-4.5 h-[18px] rounded-full relative transition ${transferOn ? 'bg-solid' : 'bg-surface3'}`}>
-              <span className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-surface transition-all ${transferOn ? 'left-[16px]' : 'left-[2px]'}`} />
-            </span>
-          </button>
-
+          {/* Verified transfer: a listed product type adds the ownership check
+              and the hand-over check before any money moves. */}
           {transferOn && (
             <div className="mb-2.5 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5 space-y-2">
-              <select
-                value={assetType}
-                onChange={(e) => setAssetType(e.target.value as AssetType)}
-                className={`${field} appearance-none`}
-                aria-label="What are you transferring?"
-              >
-                {ASSET_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              {assetType === 'other' && (
-                <input
-                  value={assetLabel}
-                  onChange={(e) => setAssetLabel(e.target.value.slice(0, 60))}
-                  placeholder="What is it? e.g. Minecraft server"
-                  className={field}
-                />
+              {assetOption(assetType).risk === 'high' && (
+                <p className="px-1 text-[10px] font-bold text-danger flex items-center gap-1">
+                  <AlertTriangle size={11} /> High risk · MelaSeek support reviews this by hand
+                </p>
               )}
               <input
                 value={assetRef}
@@ -574,6 +606,9 @@ export default function DealPanel({
             </p>
             {deal.note && <p className="text-[11.5px] text-muted mt-0.5 line-clamp-2">{deal.note}</p>}
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-muted">
+              <span className={`inline-flex items-center gap-1 font-bold ${transfers[deal.id] ? 'text-accent' : 'text-muted'}`}>
+                <ShieldCheck size={9} /> {transfers[deal.id] ? 'Verified transfer' : 'Not verified'}
+              </span>
               {deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
               <span>{isCreator ? `Your offer${peerName ? ` to ${peerName}` : ''}` : `Offer from ${peerName || 'the other person'}`}</span>
             </p>

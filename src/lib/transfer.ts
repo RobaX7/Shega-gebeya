@@ -25,18 +25,22 @@ export interface AssetOption {
   hint: string;
 }
 
+/**
+ * The product picker list, in the order a buyer or seller reads it.
+ * "Other (not verified)" is last: it is a normal escrow deal, not a transfer.
+ */
 export const ASSET_OPTIONS: AssetOption[] = [
   { value: 'telegram_channel', label: 'Telegram channel', method: 'telegram_channel', risk: 'standard', hint: '@channel or t.me/channel' },
   { value: 'telegram_group', label: 'Telegram group', method: 'telegram_group', risk: 'standard', hint: '@group or t.me/group' },
   { value: 'telegram_bot', label: 'Telegram bot', method: 'telegram_bot', risk: 'standard', hint: '@mybot' },
-  { value: 'discord', label: 'Discord server', method: 'discord', risk: 'standard', hint: 'Server id or discord.gg invite' },
-  { value: 'github', label: 'GitHub repository', method: 'github', risk: 'standard', hint: 'github.com/owner/repo' },
-  { value: 'domain', label: 'Domain name', method: 'domain', risk: 'standard', hint: 'example.com' },
   { value: 'youtube', label: 'YouTube channel', method: 'youtube', risk: 'standard', hint: 'youtube.com/@channel' },
   { value: 'tiktok', label: 'TikTok account', method: 'manual', risk: 'high', hint: '@account' },
   { value: 'instagram', label: 'Instagram account', method: 'manual', risk: 'high', hint: '@account' },
   { value: 'game_account', label: 'Game account', method: 'manual', risk: 'high', hint: 'Game, server and account id' },
-  { value: 'other', label: 'Something else (not listed)', method: 'manual', risk: 'high', hint: 'Link or username' },
+  { value: 'github', label: 'GitHub repository', method: 'github', risk: 'standard', hint: 'github.com/owner/repo' },
+  { value: 'domain', label: 'Domain name', method: 'domain', risk: 'standard', hint: 'example.com' },
+  { value: 'discord', label: 'Discord server', method: 'discord', risk: 'standard', hint: 'Server id or discord.gg invite' },
+  { value: 'other', label: 'Other (not verified)', method: 'manual', risk: 'high', hint: 'Link or username' },
 ];
 
 export const assetOption = (value?: string | null): AssetOption =>
