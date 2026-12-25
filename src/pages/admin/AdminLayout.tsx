@@ -35,7 +35,8 @@ const folders: Folder[] = [
       { to: '/admin/payments', label: 'Payment methods', icon: CreditCard },
       { to: '/admin/payment-checks', label: 'Payment checks', icon: ShieldAlert },
       { to: '/admin/wallet', label: 'Wallet requests', icon: Wallet },
-      { to: '/admin/disputes', label: 'Disputes', icon: Scale }
+      { to: '/admin/disputes', label: 'Disputes', icon: Scale },
+      { to: '/admin/transfers', label: 'Verified transfers', icon: ShieldAlert }
     ]
   },
   {
@@ -125,6 +126,7 @@ export default function AdminLayout() {
       void import('./AdminPaymentMethods');
       void import('./AdminPaymentIssues');
       void import('./AdminDisputes');
+      void import('./AdminTransfers');
       void import('./AdminSellerApps');
       void import('./AdminSellerProducts');
       void import('./AdminPush');

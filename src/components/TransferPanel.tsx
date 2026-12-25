@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ShieldCheck, ShieldAlert, Loader2, Check, X, Link2, RefreshCw, Copy, Clock, History,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import {
+  assetOption, METHOD_HELP, STATUS_COPY, deadlineText, domainChallenge,
+  loadIdentities, runTransferCheck, linkOauthIdentity, linkTelegramPayload,
+  mountTelegramLogin, type TransferRow, type IdentityLink,
+} from '@/lib/transfer';
+
+interface Props {
+  dealId: string;
+  transfer: TransferRow;
+  me: string;
+  onChanged: () => void;
+  onDispute: (() => void) | null;
+  canDispute: boolean;
+}
+
+interface AuditRow {
+  id: number;
+  action: string;
+  detail: { reason?: string; note?: string } | null;
+  created_at: string;
+}
+
+const PROVIDERS: Array<{ key: 'telegram' | 'discord' | 'github' | 'google'; label: string }> = [
+  { key: 'telegram', label: 'Telegram' },
+  { key: 'discord', label: 'Discord' },
+  { key: 'github', label: 'GitHub' },
+  { key: 'google', label: 'Google' },
+];
+
+export default function TransferPanel({ dealId, transfer, me, onChanged, onDispute, canDispute }: Props) {
+  const { push } = useToast();
+  const { user } = useAuth();
+  const [triedOauth, setTriedOauth] = useState<string[]>([]);
+  const asset = assetOption(transfer.asset_type);
+  const [links, setLinks] = useState<Record<string, IdentityLink>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(transfer.last_check?.reason ?? null);
+  const [needsToken, setNeedsToken] = useState(false);
+  const [token, setToken] = useState('');
+  const [showLog, setShowLog] = useState(false);
+  const [log, setLog] = useState<AuditRow[]>([]);
+  const tgRef = useRef<HTMLDivElement | null>(null);
+
+  const isSeller = me === transfer.seller_user;
+  const isBuyer = me === transfer.buyer_user;
+  const ownershipDone = !!transfer.ownership_verified_at;
+  const stage = ownershipDone ? 'transfer' : 'ownership';
+
+  const refreshLinks = useCallback(async () => {
+    setLinks(await loadIdentities(me));
+  }, [me]);
+
+  useEffect(() => { void refreshLinks(); }, [refreshLinks]);
+
+  // An OAuth identity that is already attached to the account only needs one
+  // server call to become a transfer identity. Only providers this account
+  // really signed in with are sent, so no failed calls pile up.
+  useEffect(() => {
+    let alive = true;
+    const attached = new Set((user?.identities ?? []).map((i) => i.provider));
+    (async () => {
+      for (const provider of ['discord', 'github', 'google'] as const) {
+        if (!attached.has(provider) || triedOauth.includes(provider)) continue;
+        setTriedOauth((old) => [...old, provider]);
+        await linkOauthIdentity(provider);
+        if (!alive) return;
+      }
+      if (alive) await refreshLinks();
+    })();
+    return () => { alive = false; };
+  }, [refreshLinks, triedOauth, user?.identities]);
+
+  const telegramWidget = () => {
+    const el = tgRef.current;
+    if (!el) return;
+    const mounted = mountTelegramLogin(el, async (payload) => {
+      setBusy('telegram');
+      const res = await linkTelegramPayload(payload);
+      setBusy(null);
+      if (res?.error) { push(res.error, 'error'); return; }
+      push('Telegram linked', 'success');
+      await refreshLinks();
+    });
+    if (!mounted) {
+      el.innerHTML = '';
+    }
+  };
+
+  useEffect(() => {
+    if (!isTradeParticipantNeedTelegram(transfer) || links.telegram) return;
+    telegramWidget();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transfer.id, links.telegram]);
+
+  const check = async () => {
+    setBusy('check');
+    setReason(null);
+    const res = await runTransferCheck(dealId, needsToken ? token.trim() : undefined);
+    setBusy(null);
+    if (res?.error) { setReason(res.error); return; }
+    if (res?.needs_token) { setNeedsToken(true); setReason(res.reason ?? null); return; }
+    setReason(res?.reason ?? null);
+    setNeedsToken(false);
+    setToken('');
+    if (res?.manual) push('Sent to MelaSeek support for review', 'success');
+    else if (res?.passed) push('Check passed', 'success');
+    else push('The check did not pass yet', 'error');
+    await onChanged();
+  };
+
+  const ackRisk = async () => {
+    setBusy('ack');
+    const { data } = await supabase.rpc('ack_transfer_risk', { p_deal: dealId });
+    setBusy(null);
+    const res = data as { error?: string; success?: boolean } | null;
+    if (res?.error) { push(res.error, 'error'); return; }
+    push('Warning accepted', 'success');
+    await onChanged();
+  };
+
+  const loadLog = async () => {
+    const { data } = await supabase
+      .from('transfer_audit')
+      .select('id,action,detail,created_at')
+      .eq('deal_id', dealId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    setLog((data as AuditRow[]) ?? []);
+    setShowLog(true);
+  };
+
+  const copy = async (text: string) => {
+    await navigator.clipboard.writeText(text);
+    push('Copied', 'success');
+  };
+
+  const myAck = isSeller ? transfer.risk_ack_seller : isBuyer ? transfer.risk_ack_buyer : true;
+  const statusText = STATUS_COPY[transfer.status] ?? transfer.status;
+  const deadline =
+    transfer.status === 'review_window' ? transfer.review_deadline
+      : transfer.status === 'transfer_pending' ? transfer.transfer_deadline
+        : ownershipDone ? null : transfer.ownership_deadline;
+
+  const needsIdentity =
+    transfer.method === 'telegram_channel' || transfer.method === 'telegram_group' ? 'telegram'
+      : transfer.method === 'telegram_bot' ? null
+        : transfer.method === 'discord' ? 'discord'
+          : transfer.method === 'github' ? 'github'
+            : transfer.method === 'youtube' ? 'google'
+              : null;
+
+  const canCheck =
+    (stage === 'ownership' && isSeller) || (stage === 'transfer' && isBuyer);
+
+  return (
+    <div className="mt-3 rounded-2xl bg-surface2/70 ring-1 ring-hairline/[0.06] p-3">
+      <div className="flex items-start gap-2">
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+          transfer.risk === 'high' ? 'bg-danger/[var(--status-tint)] text-danger' : 'bg-accent/12 text-accent'
+        }`}>
+          {transfer.risk === 'high' ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] font-bold text-fg truncate">
+            {transfer.asset_type === 'other' ? (transfer.asset_label || 'Custom asset') : asset.label}
+          </p>
+          <p className="text-[11px] text-muted truncate">{transfer.asset_ref}</p>
+        </div>
+        {transfer.risk === 'high' && (
+          <span className="shrink-0 text-[9px] font-extrabold uppercase tracking-wide text-danger bg-danger/[var(--status-tint)] px-1.5 py-0.5 rounded-md">
+            High risk
+          </span>
+        )}
+      </div>
+
+      <p className="mt-2 text-[11.5px] font-bold text-accent">{statusText}</p>
+      {deadline && (
+        <p className="mt-0.5 text-[10.5px] text-muted flex items-center gap-1">
+          <Clock size={10} /> {deadlineText(deadline)}
+        </p>
+      )}
+      <p className="mt-1 text-[10.5px] leading-relaxed text-muted">{METHOD_HELP[transfer.method]}</p>
+
+      {transfer.risk === 'high' && (
+        <div className="mt-2 rounded-xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] p-2.5">
+          <p className="text-[10.5px] leading-relaxed text-danger font-semibold">
+            TikTok, Instagram and game accounts break the rules of those platforms. The account can be banned and the money cannot come back. The review window is longer for these.
+          </p>
+          {!myAck && (
+            <button
+              onClick={ackRisk}
+              disabled={busy === 'ack'}
+              className="mt-2 h-9 px-3 rounded-xl bg-danger-solid text-onink text-[11.5px] font-bold"
+            >
+              {busy === 'ack' ? <Loader2 size={13} className="animate-spin" /> : 'I understand the risk'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {reason && (
+        <p className="mt-2 text-[11px] leading-relaxed text-muted break-words">{reason}</p>
+      )}
+
+      {needsIdentity && !links[needsIdentity] && (
+        <div className="mt-2">
+          {needsIdentity === 'telegram' ? (
+            <div>
+              <div ref={tgRef} className="min-h-[40px]" />
+              <p className="mt-1 text-[10px] text-faint">
+                Link your Telegram account so MelaSeek can check the chat members.
+              </p>
+            </div>
+          ) : (
+            <button
+              onClick={async () => {
+                const provider = needsIdentity === 'google' ? 'google' : needsIdentity === 'github' ? 'github' : 'discord';
+                const auth = supabase.auth as unknown as {
+                  linkIdentity?: (args: { provider: string; options?: { redirectTo?: string } }) => Promise<{ error?: { message: string } | null }>;
+                };
+                if (!auth.linkIdentity) { push('Linking is not available on this build', 'error'); return; }
+                const { error } = await auth.linkIdentity({
+                  provider,
+                  options: { redirectTo: window.location.href },
+                });
+                if (error) push(error.message, 'error');
+              }}
+              className="h-9 px-3 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center gap-1.5"
+            >
+              <Link2 size={13} /> Link {PROVIDERS.find((p) => p.key === needsIdentity)?.label}
+            </button>
+          )}
+        </div>
+      )}
+
+      {transfer.method === 'domain' && stage === 'transfer' && (
+        <div className="mt-2 rounded-xl bg-surface p-2.5">
+          <p className="text-[10px] font-bold text-muted uppercase tracking-wide">Your DNS TXT record</p>
+          <button
+            onClick={() => copy(domainChallenge(transfer.deal_id))}
+            className="mt-1 w-full text-left text-[11px] font-mono text-fg break-all flex items-start gap-1.5"
+          >
+            <Copy size={12} className="shrink-0 mt-0.5 text-muted" />
+            _melaseek-challenge.{transfer.asset_ref.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')} = {domainChallenge(transfer.deal_id)}
+          </button>
+        </div>
+      )}
+
+      {needsToken && (
+        <div className="mt-2">
+          <input
+            value={token}
+            onChange={(e) => setToken(e.target.value.trim())}
+            placeholder="Paste the bot token from BotFather"
+            autoComplete="off"
+            className="w-full h-10 px-3 rounded-xl bg-surface text-fg text-[12px] ring-1 ring-hairline/[0.08] outline-none focus:ring-accent/40"
+          />
+          <p className="mt-1 text-[10px] text-faint">
+            Send the token only. Never send a password or a 2FA code. MelaSeek stores the token encrypted.
+          </p>
+        </div>
+      )}
+
+      {canCheck && (
+        <button
+          onClick={check}
+          disabled={busy === 'check' || (needsToken && !token.trim())}
+          className="mt-2.5 w-full h-10 rounded-xl bg-solid text-onbrand text-[12.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {busy === 'check' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={13} />}
+          {stage === 'ownership' ? 'Verify ownership' : 'Check the transfer'}
+        </button>
+      )}
+
+      {!canCheck && !ownershipDone && isBuyer && (
+        <p className="mt-2 text-[10.5px] text-muted">
+          The seller must prove ownership before you can pay. Money is not taken yet.
+        </p>
+      )}
+      {ownershipDone && stage === 'transfer' && isSeller && (
+        <p className="mt-2 text-[10.5px] text-muted">
+          Hand the account over, remove your own admin or access, then the buyer runs the check.
+        </p>
+      )}
+
+      <div className="mt-2.5 flex items-center gap-2">
+        <button
+          onClick={showLog ? () => setShowLog(false) : loadLog}
+          className="text-[10.5px] font-bold text-muted flex items-center gap-1"
+        >
+          <History size={11} /> {showLog ? 'Hide log' : 'Audit log'}
+        </button>
+        {canDispute && onDispute && (
+          <button
+            onClick={onDispute}
+            className="ml-auto text-[10.5px] font-bold text-danger flex items-center gap-1"
+          >
+            <X size={11} /> Dispute
+          </button>
+        )}
+      </div>
+
+      {showLog && (
+        <div className="mt-2 space-y-1">
+          {log.length === 0 && <p className="text-[10.5px] text-faint">No entries yet.</p>}
+          {log.map((row) => (
+            <div key={row.id} className="flex items-start gap-2 text-[10px]">
+              <Check size={10} className="text-accent shrink-0 mt-1" />
+              <div className="min-w-0">
+                <p className="font-semibold text-fg break-words">{row.action.replace('status:', 'Now: ').replace(/_/g, ' ')}</p>
+                {row.detail?.reason && <p className="text-muted break-words">{row.detail.reason}</p>}
+                {row.detail?.note && <p className="text-muted break-words">{row.detail.note}</p>}
+                <p className="text-faint">{new Date(row.created_at).toLocaleString()}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function isTradeParticipantNeedTelegram(transfer: TransferRow) {
+  return transfer.method === 'telegram_channel' || transfer.method === 'telegram_group';
+}

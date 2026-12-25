@@ -10,6 +10,11 @@ import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 import { offerView } from '@/lib/offerActions';
 import { publicProducts } from '@/lib/productVisibility';
+import TransferPanel from '@/components/TransferPanel';
+import {
+  ASSET_OPTIONS, assetOption, loadTransfer, type AssetType, type TransferRow,
+} from '@/lib/transfer';
+import { uploadProductImage } from '@/lib/imageUpload';
 
 export interface DealRow {
   id: string;
@@ -86,7 +91,7 @@ export default function DealPanel({
   conversationId, me, buyerId, sellerId, peerName, offerOpen, onOfferClose, onOpenOffer,
 }: Props) {
   const { push } = useToast();
-  const { profile, refreshProfile } = useAuth();
+  const { profile, refreshProfile, user } = useAuth();
   const nav = useNavigate();
   const [deals, setDeals] = useState<DealRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,6 +107,16 @@ export default function DealPanel({
   const [counterOf, setCounterOf] = useState<string | null>(null);
   const [side, setSide] = useState<'selling' | 'buying'>(me === sellerId ? 'selling' : 'buying');
   const [products, setProducts] = useState<Array<{ id: string; name: string; seller_id: string }>>([]);
+  const [transfers, setTransfers] = useState<Record<string, TransferRow>>({});
+
+  // Verified transfer composer: an account or asset sale, not a plain deal.
+  const [transferOn, setTransferOn] = useState(false);
+  const [assetType, setAssetType] = useState<AssetType>('telegram_channel');
+  const [assetLabel, setAssetLabel] = useState('');
+  const [assetRef, setAssetRef] = useState('');
+  const [proofNote, setProofNote] = useState('');
+  const [proofKey, setProofKey] = useState('');
+  const [proofBusy, setProofBusy] = useState(false);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -138,6 +153,18 @@ export default function DealPanel({
       .sort((a, b) => ts(b) - ts(a));
 
     setDeals(rows);
+
+    if (rows.length > 0) {
+      const { data: transferRows } = await supabase
+        .from('transfer_offers')
+        .select('*')
+        .in('deal_id', rows.map((r) => r.id));
+      const map: Record<string, TransferRow> = {};
+      for (const row of (transferRows as TransferRow[]) ?? []) map[row.deal_id] = row;
+      setTransfers(map);
+    } else {
+      setTransfers({});
+    }
   }, [conversationId, buyerId, sellerId]);
 
   const scheduleLoad = useCallback(() => {
@@ -150,6 +177,11 @@ export default function DealPanel({
     // Sweep expired offers once when the thread opens (cheap, idempotent).
     supabase.rpc('expire_deal_offers').then(({ error: sweepError }) => {
       if (!sweepError) scheduleLoad();
+    });
+    // Verified-transfer timeouts: hold an unfinished hand-over for support and
+    // pay the seller when the review window ended with no dispute.
+    supabase.rpc('settle_due_transfers').then(({ error: settleError }) => {
+      if (!settleError) scheduleLoad();
     });
     supabase
       .from('products')
@@ -218,6 +250,21 @@ export default function DealPanel({
     onOfferClose();
     setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
     setSide(me === sellerId ? 'selling' : 'buying');
+    setTransferOn(false); setAssetLabel(''); setAssetRef(''); setProofNote(''); setProofKey('');
+  };
+
+  const uploadProof = async (file: File) => {
+    if (!user) return;
+    setProofBusy(true);
+    try {
+      const res = await uploadProductImage(file, user.id);
+      setProofKey(res.fullKey);
+      push('Proof attached', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Upload failed', 'error');
+    } finally {
+      setProofBusy(false);
+    }
   };
 
   const submitOffer = async () => {
@@ -230,6 +277,38 @@ export default function DealPanel({
       push('Enter a price greater than 0', 'error');
       return;
     }
+
+    if (transferOn) {
+      if (assetRef.trim().length < 2) {
+        push('Add the link or username of the account', 'error');
+        return;
+      }
+      if (assetType === 'other' && assetLabel.trim().length < 2) {
+        push('Say what you are transferring', 'error');
+        return;
+      }
+      if (proofNote.trim().length < 10 && !proofKey) {
+        push('Add proof that the owner controls the account', 'error');
+        return;
+      }
+      const ok = await call('create_transfer_offer', {
+        p_conversation: conversationId,
+        p_title: title.trim(),
+        p_amount: value,
+        p_note: note.trim() || null,
+        p_delivery_days: days.trim() ? Number(days) : null,
+        p_supersedes: counterOf,
+        p_i_am_selling: side === 'selling',
+        p_asset_type: assetType,
+        p_asset_label: assetLabel.trim() || null,
+        p_asset_ref: assetRef.trim(),
+        p_proof_note: proofNote.trim() || null,
+        p_proof_url: proofKey || null,
+      }, 'offer');
+      if (ok) resetForm();
+      return;
+    }
+
     const ok = await call('create_deal_offer', {
       p_conversation: conversationId,
       p_title: title.trim(),
@@ -367,6 +446,74 @@ export default function DealPanel({
               ))}
             </select>
           )}
+
+          {/* Verified transfer: accounts, channels, repos and domains are sold
+              with an ownership check and a hand-over check before money moves. */}
+          <button
+            type="button"
+            onClick={() => setTransferOn((on) => !on)}
+            aria-pressed={transferOn}
+            className={`mb-2.5 w-full h-10 rounded-2xl text-[12px] font-bold flex items-center justify-between px-3 transition ${
+              transferOn ? 'bg-accent/12 text-accent ring-1 ring-accent/30' : 'bg-surface2 text-muted'
+            }`}
+          >
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={13} /> Verified transfer (account, channel, repo)
+            </span>
+            <span className={`w-8 h-4.5 h-[18px] rounded-full relative transition ${transferOn ? 'bg-solid' : 'bg-surface3'}`}>
+              <span className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-surface transition-all ${transferOn ? 'left-[16px]' : 'left-[2px]'}`} />
+            </span>
+          </button>
+
+          {transferOn && (
+            <div className="mb-2.5 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5 space-y-2">
+              <select
+                value={assetType}
+                onChange={(e) => setAssetType(e.target.value as AssetType)}
+                className={`${field} appearance-none`}
+                aria-label="What are you transferring?"
+              >
+                {ASSET_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              {assetType === 'other' && (
+                <input
+                  value={assetLabel}
+                  onChange={(e) => setAssetLabel(e.target.value.slice(0, 60))}
+                  placeholder="What is it? e.g. Minecraft server"
+                  className={field}
+                />
+              )}
+              <input
+                value={assetRef}
+                onChange={(e) => setAssetRef(e.target.value.slice(0, 300))}
+                placeholder={assetOption(assetType).hint}
+                className={field}
+              />
+              <textarea
+                value={proofNote}
+                onChange={(e) => setProofNote(e.target.value.slice(0, 1000))}
+                rows={2}
+                placeholder="How can we see you own it? e.g. the recovery email is mine"
+                className={`${field} h-auto resize-none py-2.5 leading-relaxed`}
+              />
+              <label className="flex items-center gap-2 h-10 px-3 rounded-2xl bg-surface text-[11.5px] font-bold text-muted cursor-pointer">
+                {proofBusy ? <Loader2 size={13} className="animate-spin" /> : <Package size={13} />}
+                {proofKey ? 'Proof screenshot attached' : 'Attach a proof screenshot (optional)'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={proofBusy}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadProof(f); e.target.value = ''; }}
+                />
+              </label>
+              <p className="px-1 text-[10px] leading-relaxed text-faint">
+                The seller's ownership is checked before the buyer can pay. Money is held until the hand-over is proven. Never send a password or 2FA code.
+              </p>
+            </div>
+          )}
           <button
             onClick={submitOffer}
             disabled={busy === 'offer'}
@@ -463,6 +610,18 @@ export default function DealPanel({
             </div>
           ))}
         </div>
+
+        {/* Verified transfer state, checks and audit trail for this offer. */}
+        {transfers[deal.id] && (
+          <TransferPanel
+            dealId={deal.id}
+            transfer={transfers[deal.id]}
+            me={me}
+            onChanged={() => { void load(); }}
+            onDispute={() => setDisputeOpen(true)}
+            canDispute={isPayer && ['paid', 'delivered'].includes(deal.status)}
+          />
+        )}
 
         {error && (
           <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger">

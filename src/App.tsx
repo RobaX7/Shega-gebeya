@@ -42,6 +42,7 @@ const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
 const AdminPaymentMethods = lazy(() => import('@/pages/admin/AdminPaymentMethods'));
 const AdminWallet = lazy(() => import('@/pages/admin/AdminWallet'));
 const AdminDisputes = lazy(() => import('@/pages/admin/AdminDisputes'));
+const AdminTransfers = lazy(() => import('@/pages/admin/AdminTransfers'));
 import Favorites from '@/pages/Favorites';
 import HotDeals from '@/pages/HotDeals';
 import Notifications from '@/pages/Notifications';
@@ -218,6 +219,7 @@ export default function App() {
               <Route path="payment-checks" element={<AdminPaymentIssues />} />
               <Route path="wallet" element={<AdminWallet />} />
               <Route path="disputes" element={<AdminDisputes />} />
+              <Route path="transfers" element={<AdminTransfers />} />
             </Route>
             <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
               </Routes>

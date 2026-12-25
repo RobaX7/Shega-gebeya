@@ -1,0 +1,191 @@
+import { supabase } from '@/lib/supabase';
+
+/**
+ * The Verified Transfer catalogue and vocabulary.
+ *
+ * The server owns the real rules (public.transfer_asset_rules). This file only
+ * gives the dropdown its labels, the price of each risk level, and the plain
+ * words for the panel. Keep the two lists in step.
+ */
+export type AssetType =
+  | 'telegram_channel' | 'telegram_group' | 'telegram_bot'
+  | 'youtube' | 'tiktok' | 'instagram' | 'game_account'
+  | 'github' | 'domain' | 'discord' | 'other';
+
+export type VerifyMethod =
+  | 'telegram_channel' | 'telegram_group' | 'telegram_bot'
+  | 'discord' | 'github' | 'domain' | 'youtube' | 'manual';
+
+export interface AssetOption {
+  value: AssetType;
+  label: string;
+  method: VerifyMethod;
+  risk: 'standard' | 'high';
+  /** Placeholder for the link/username field. */
+  hint: string;
+}
+
+export const ASSET_OPTIONS: AssetOption[] = [
+  { value: 'telegram_channel', label: 'Telegram channel', method: 'telegram_channel', risk: 'standard', hint: '@channel or t.me/channel' },
+  { value: 'telegram_group', label: 'Telegram group', method: 'telegram_group', risk: 'standard', hint: '@group or t.me/group' },
+  { value: 'telegram_bot', label: 'Telegram bot', method: 'telegram_bot', risk: 'standard', hint: '@mybot' },
+  { value: 'discord', label: 'Discord server', method: 'discord', risk: 'standard', hint: 'Server id or discord.gg invite' },
+  { value: 'github', label: 'GitHub repository', method: 'github', risk: 'standard', hint: 'github.com/owner/repo' },
+  { value: 'domain', label: 'Domain name', method: 'domain', risk: 'standard', hint: 'example.com' },
+  { value: 'youtube', label: 'YouTube channel', method: 'youtube', risk: 'standard', hint: 'youtube.com/@channel' },
+  { value: 'tiktok', label: 'TikTok account', method: 'manual', risk: 'high', hint: '@account' },
+  { value: 'instagram', label: 'Instagram account', method: 'manual', risk: 'high', hint: '@account' },
+  { value: 'game_account', label: 'Game account', method: 'manual', risk: 'high', hint: 'Game, server and account id' },
+  { value: 'other', label: 'Something else (not listed)', method: 'manual', risk: 'high', hint: 'Link or username' },
+];
+
+export const assetOption = (value?: string | null): AssetOption =>
+  ASSET_OPTIONS.find((o) => o.value === value)
+  ?? { value: 'other', label: 'Something else', method: 'manual', risk: 'high', hint: 'Link or username' };
+
+/** What each check needs from each side, in one line. */
+export const METHOD_HELP: Record<VerifyMethod, string> = {
+  telegram_channel: 'MelaSeek bot must be an admin. It checks that the buyer becomes the creator and the seller is removed as admin.',
+  telegram_group: 'MelaSeek bot must be an admin. It checks that the buyer becomes the creator and the seller is removed as admin.',
+  telegram_bot: 'The buyer revokes the old token in BotFather and submits the new one. MelaSeek checks it with getMe and stores it encrypted.',
+  discord: 'MelaSeek bot must be in the server. It checks the owner id is the buyer and the seller has no admin role.',
+  github: 'Sign in with GitHub. The API must show the buyer as owner and the seller with no access.',
+  domain: 'The buyer adds a DNS TXT code. MelaSeek support also confirms the registrar transfer.',
+  youtube: 'The buyer signs in with Google and support confirms the seller is removed.',
+  manual: 'A code goes in the account profile. MelaSeek support reviews it by hand.',
+};
+
+export const STATUS_COPY: Record<string, string> = {
+  ownership_pending: 'Waiting for ownership proof',
+  ownership_failed: 'Ownership not proven yet',
+  ownership_expired: 'Ownership window closed',
+  ownership_verified: 'Ownership verified — ready to pay',
+  transfer_pending: 'Waiting for the transfer check',
+  transfer_verified: 'Transfer verified',
+  review_window: 'Review window — check it now',
+  released: 'Paid to the seller',
+  refunded: 'Refunded to the buyer',
+  held: 'Held for MelaSeek support',
+  admin_approved: 'Confirmed by MelaSeek support',
+  disputed: 'Disputed — funds frozen',
+};
+
+export interface TransferRow {
+  id: string;
+  deal_id: string;
+  seller_user: string | null;
+  buyer_user: string | null;
+  asset_type: string;
+  asset_label: string | null;
+  asset_ref: string;
+  proof_note: string | null;
+  proof_url: string | null;
+  method: VerifyMethod;
+  risk: 'standard' | 'high';
+  status: string;
+  ownership_deadline: string | null;
+  transfer_deadline: string | null;
+  review_deadline: string | null;
+  ownership_verified_at: string | null;
+  transfer_verified_at: string | null;
+  last_check: { reason?: string; manual?: boolean } | null;
+  last_check_at: string | null;
+  risk_ack_seller: boolean;
+  risk_ack_buyer: boolean;
+  admin_note: string | null;
+}
+
+export interface IdentityLink {
+  provider: 'telegram' | 'discord' | 'github' | 'google';
+  external_id: string;
+  display_name: string | null;
+}
+
+/** Human text for how long a step may take. */
+export function deadlineText(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return 'ended';
+  const hours = Math.floor(ms / 3600000);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h left`;
+  const mins = Math.max(1, Math.floor(ms / 60000));
+  return hours > 0 ? `${hours}h ${mins % 60}m left` : `${mins}m left`;
+}
+
+/** DNS record the buyer must add for a domain transfer. Mirrors the server. */
+export const domainChallenge = (dealId: string) =>
+  `melaseek-transfer=${dealId.replace(/-/g, '').slice(0, 16)}`;
+
+export async function loadTransfer(dealId: string): Promise<TransferRow | null> {
+  const { data } = await supabase
+    .from('transfer_offers')
+    .select('*')
+    .eq('deal_id', dealId)
+    .maybeSingle();
+  return (data as TransferRow | null) ?? null;
+}
+
+export async function loadIdentities(userId: string): Promise<Record<string, IdentityLink>> {
+  const { data } = await supabase
+    .from('transfer_identity_links')
+    .select('provider,external_id,display_name')
+    .eq('user_id', userId);
+  const out: Record<string, IdentityLink> = {};
+  for (const row of (data as IdentityLink[]) ?? []) out[row.provider] = row;
+  return out;
+}
+
+export interface CheckResult {
+  passed?: boolean;
+  manual?: boolean;
+  needs_token?: boolean;
+  stage?: string;
+  reason?: string;
+  error?: string;
+}
+
+/** Ask the server to run the check for the current stage. */
+export async function runTransferCheck(dealId: string, botToken?: string): Promise<CheckResult> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { deal_id: dealId, ...(botToken ? { bot_token: botToken } : {}) },
+  });
+  if (error) return { error: error.message };
+  return (data ?? {}) as CheckResult;
+}
+
+/** Store an OAuth identity (Discord, GitHub, Google) that is already linked. */
+export async function linkOauthIdentity(provider: 'discord' | 'github' | 'google') {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'link_identity', provider },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return data as { success?: boolean; external_id?: string; display_name?: string; error?: string };
+}
+
+export async function linkTelegramPayload(payload: Record<string, string>) {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'telegram_login', payload },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return data as { success?: boolean; external_id?: string; display_name?: string; error?: string };
+}
+
+export const TELEGRAM_BOT_USERNAME = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined) ?? '';
+
+/** Load the Telegram Login Widget once and resolve with the signed payload. */
+export function mountTelegramLogin(container: HTMLElement, onPayload: (payload: Record<string, string>) => void) {
+  if (!TELEGRAM_BOT_USERNAME) return false;
+  container.innerHTML = '';
+  const script = document.createElement('script');
+  script.src = 'https://telegram.org/js/telegram-widget.js?22';
+  script.async = true;
+  script.setAttribute('data-telegram-login', TELEGRAM_BOT_USERNAME);
+  script.setAttribute('data-size', 'medium');
+  script.setAttribute('data-radius', '12');
+  script.setAttribute('data-request-access', 'write');
+  script.setAttribute('data-onauth', '__melaseekTelegramAuth(user)');
+  (window as unknown as Record<string, unknown>).__melaseekTelegramAuth = (user: Record<string, string>) => onPayload(user);
+  container.appendChild(script);
+  return true;
+}

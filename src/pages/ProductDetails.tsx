@@ -13,6 +13,7 @@ import { requireLogin } from '@/lib/requireLogin';
 import { useToast } from '@/context/ToastContext';
 import { Price, QtyStepper } from '@/components/ui/Price';
 import { resolveAllMedia } from '@/lib/media';
+import { galleryRefs } from '@/lib/productImages';
 import { resolveAvatarUrl, loadProfiles, getCachedProfile } from '@/lib/profile';
 import InfoTile from '@/components/ui/InfoTile';
 import GlassButton from '@/components/ui/GlassButton';
@@ -207,13 +208,12 @@ export default function ProductDetails() {
 
   // Every stored reference is either an https URL or a bare R2 key. Raw keys in
   // an <img src> 404, which is why the master photo used to never appear. Sign
-  // them once, master first, the card thumbnail last.
+  // them once. galleryRefs() collapses the 512 thumbnail and the 1024 master of
+  // the same picture, so one upload is one slide, not two.
   useEffect(() => {
     let alive = true;
     if (!product) { setGalleryImages([]); return; }
-    const refs = Array.from(new Set(
-      [...(product.images ?? []), product.thumbnail].filter(Boolean) as string[]
-    ));
+    const refs = galleryRefs(product);
     resolveAllMedia(refs).then((urls) => {
       if (!alive) return;
       setGalleryImages(Array.from(new Set(urls.filter(Boolean) as string[])));
