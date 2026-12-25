@@ -13,6 +13,7 @@ import { publicProducts } from '@/lib/productVisibility';
 import TransferPanel from '@/components/TransferPanel';
 import {
   ASSET_OPTIONS, assetOption, loadTransfer, type AssetOption, type AssetType, type TransferRow,
+  METHOD_HELP,
 } from '@/lib/transfer';
 import { uploadProductImage } from '@/lib/imageUpload';
 
@@ -512,15 +513,22 @@ export default function DealPanel({
               and the hand-over check before any money moves. */}
           {transferOn && (
             <div className="mb-2.5 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5 space-y-2">
+              <p className="px-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
+                <ShieldCheck size={11} /> {assetOption(assetType).label} · {assetOption(assetType).risk === 'high' ? 'High risk' : 'Verified transfer'}
+              </p>
               {assetOption(assetType).risk === 'high' && (
                 <p className="px-1 text-[10px] font-bold text-danger flex items-center gap-1">
                   <AlertTriangle size={11} /> High risk · MelaSeek support reviews this by hand
                 </p>
               )}
+              <p className="px-1 text-[10px] leading-relaxed text-muted">
+                {METHOD_HELP[assetOption(assetType).method]}
+              </p>
               <input
                 value={assetRef}
                 onChange={(e) => setAssetRef(e.target.value.slice(0, 300))}
                 placeholder={assetOption(assetType).hint}
+                aria-label={assetOption(assetType).hint}
                 className={field}
               />
               <textarea
@@ -607,7 +615,9 @@ export default function DealPanel({
             {deal.note && <p className="text-[11.5px] text-muted mt-0.5 line-clamp-2">{deal.note}</p>}
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-muted">
               <span className={`inline-flex items-center gap-1 font-bold ${transfers[deal.id] ? 'text-accent' : 'text-muted'}`}>
-                <ShieldCheck size={9} /> {transfers[deal.id] ? 'Verified transfer' : 'Not verified'}
+                <ShieldCheck size={9} /> {transfers[deal.id]
+                  ? `Verified transfer · ${transfers[deal.id].asset_type === 'other' ? (transfers[deal.id].asset_label || 'Custom asset') : assetOption(transfers[deal.id].asset_type).label}`
+                  : 'Not verified'}
               </span>
               {deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
               <span>{isCreator ? `Your offer${peerName ? ` to ${peerName}` : ''}` : `Offer from ${peerName || 'the other person'}`}</span>
