@@ -1,0 +1,197 @@
+// Telegram bot webhook for MelaSeek ownership proof.
+//
+// Flow
+//   /start CODE      -> show the MelaSeek account, the channel, the warning and
+//                       a Confirm button. Nothing is verified yet.
+//   Confirm (button) -> compare the sender's numeric Telegram id with the
+//                       channel creator's id. Equal = verified. The decision is
+//                       written by public.transfer_verify_finish() only, which
+//                       also enforces single use, the 10 minute life and the
+//                       "one code, one Telegram account" rule.
+//
+// Deploy:  supabase functions deploy telegram-bot --no-verify-jwt
+// Webhook: transfer-verify { action: 'setup_webhook' } (admin only) registers it.
+// Secrets: TELEGRAM_BOT_TOKEN.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import {
+  readChatAdmins, sendMessage, editMessage, answerCallback, webhookSecret, html,
+} from '../_shared/telegram.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const TG_BOT_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+const TG_BOT_USERNAME = Deno.env.get('TELEGRAM_BOT_USERNAME') ?? 'MelaSeek_verify_bot';
+
+const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+const HELP = [
+  '<b>MelaSeek ownership check</b>',
+  '',
+  'Open MelaSeek, press “Verify with Telegram”, then tap the link again.',
+  'You can also copy the code from MelaSeek and send it here as:',
+  '<code>/start ABCD2345</code>',
+].join('\n');
+
+type Update = {
+  message?: { message_id: number; text?: string; chat: { id: number }; from?: { id: number; username?: string; first_name?: string } };
+  callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number } }; from?: { id: number; username?: string; first_name?: string } };
+};
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return new Response('ok');
+
+  // Only Telegram may call this. The secret is derived from the bot token, so
+  // no extra secret has to be stored in two places.
+  const expected = await webhookSecret(TG_BOT_TOKEN);
+  const got = req.headers.get('X-Telegram-Bot-Api-Secret-Token') ?? '';
+  if (!TG_BOT_TOKEN || got !== expected) {
+    return new Response('forbidden', { status: 403 });
+  }
+
+  const update = await req.json().catch(() => null) as Update | null;
+  if (!update) return new Response('ok');
+
+  // ---------------------------------------------------------- /start CODE ----
+  if (update.message?.text) {
+    const text = update.message.text.trim();
+    const chatId = update.message.chat.id;
+    const from = update.message.from;
+    if (!from) return new Response('ok');
+
+    // "/start CODE" from the deep link, or a bare copied code.
+    const match = text.match(/^\/start(?:@\w+)?\s*([A-Za-z0-9]{4,16})?/);
+    const bare = /^[A-Za-z0-9]{6,12}$/.test(text) ? text : null;
+    if (!match && !bare) {
+      await sendMessage(TG_BOT_TOKEN, chatId, HELP);
+      return new Response('ok');
+    }
+    const code = ((match?.[1] ?? bare) ?? '').toUpperCase();
+    if (!code) {
+      await sendMessage(TG_BOT_TOKEN, chatId, HELP);
+      return new Response('ok');
+    }
+
+    const { data } = await admin.rpc('transfer_verify_open', {
+      p_code: code, p_tg_id: from.id,
+    });
+    const opened = data as {
+      ok?: boolean; error?: string; id?: string; role?: string;
+      asset_ref?: string; chat_id?: number | null; chat_title?: string;
+      mela_name?: string; deal_id?: string | null;
+    } | null;
+
+    if (!opened?.ok) {
+      await sendMessage(TG_BOT_TOKEN, chatId, `⚠️ ${html(opened?.error ?? 'This code is not valid.')}`);
+      return new Response('ok');
+    }
+
+    // Resolve the chat now so the message can name the real channel and the
+    // Confirm step has the creator id ready.
+    let chatTitle = opened.chat_title ?? opened.asset_ref ?? 'your channel';
+    let chatIdOnTelegram = opened.chat_id ?? null;
+    if (opened.chat_id) {
+      const facts = await readChatAdmins(TG_BOT_TOKEN, opened.chat_id);
+      if (facts.ok) chatTitle = facts.title ?? chatTitle;
+    }
+
+    const body = [
+      '<b>MelaSeek verification</b>',
+      '',
+      `MelaSeek account: <b>${html(opened.mela_name)}</b>`,
+      `Channel: <b>${html(chatTitle)}</b>`,
+      `You are proving: <b>${opened.role === 'seller' ? 'seller ownership' : 'buyer hand-over'}</b>`,
+      '',
+      '⚠️ <b>Only confirm if YOU started this in MelaSeek.</b>',
+      'If you did not ask for this, close this chat and tell MelaSeek support. Do not press Confirm.',
+      '',
+      `Code: <code>${html(code)}</code> · valid for 10 minutes, one use.`,
+    ].join('\n');
+
+    await sendMessage(TG_BOT_TOKEN, chatId, body, {
+      inline_keyboard: [[{ text: '✅ Confirm', callback_data: `confirm:${code}` }]],
+    });
+    return new Response('ok');
+  }
+
+  // ------------------------------------------------------------- Confirm -----
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const from = cq.from;
+    const data = cq.data ?? '';
+    const msg = cq.message;
+    if (!from || !msg) {
+      await answerCallback(TG_BOT_TOKEN, cq.id, 'This button is too old. Make a new code.');
+      return new Response('ok');
+    }
+    if (!data.startsWith('confirm:')) {
+      await answerCallback(TG_BOT_TOKEN, cq.id, 'Unknown action.');
+      return new Response('ok');
+    }
+    const code = data.slice('confirm:'.length).toUpperCase();
+
+    // Re-open (read only) to get the chat, then read the creator id live.
+    const { data: opened } = await admin.rpc('transfer_verify_open', {
+      p_code: code, p_tg_id: from.id,
+    });
+    const info = opened as {
+      ok?: boolean; error?: string; chat_id?: number | null; chat_title?: string;
+      role?: string; asset_ref?: string; seller_telegram_id?: string | null;
+      deal_id?: string | null;
+    } | null;
+
+    if (!info?.ok) {
+      await answerCallback(TG_BOT_TOKEN, cq.id, info?.error ?? 'This code is not valid.', true);
+      return new Response('ok');
+    }
+
+    const chatRef = info.chat_id ?? info.asset_ref ?? '';
+    const facts = await readChatAdmins(TG_BOT_TOKEN, chatRef);
+    if (!facts.ok) {
+      await answerCallback(TG_BOT_TOKEN, cq.id, facts.error ?? 'The bot cannot read this chat.', true);
+      return new Response('ok');
+    }
+
+    const sellerAdmin = info.role === 'buyer' && info.seller_telegram_id
+      ? facts.adminIds.includes(String(info.seller_telegram_id))
+      : false;
+
+    const { data: done } = await admin.rpc('transfer_verify_finish', {
+      p_code: code,
+      p_tg_id: from.id,
+      p_tg_username: from.username ?? null,
+      p_creator_id: facts.creatorId,
+      p_seller_admin: sellerAdmin,
+      p_chat_id: facts.chatId,
+      p_chat_title: facts.title,
+    });
+    const result = done as { ok?: boolean; error?: string; message?: string } | null;
+
+    if (!result?.ok) {
+      await answerCallback(TG_BOT_TOKEN, cq.id, result?.error ?? 'The check did not pass.', true);
+      await editMessage(
+        TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+        ['<b>MelaSeek verification</b>', '', `❌ ${html(result?.error ?? 'The check did not pass.')}`].join('\n'),
+      );
+      return new Response('ok');
+    }
+
+    await answerCallback(TG_BOT_TOKEN, cq.id, 'Confirmed');
+    await editMessage(
+      TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+      [
+        '<b>MelaSeek verification</b>',
+        '',
+        `✅ ${html(facts.title ?? info.asset_ref ?? 'channel')}`,
+        html(result.message ?? 'Verified. Go back to MelaSeek.'),
+        '',
+        `Telegram id: <code>${from.id}</code>`,
+        'This code cannot be used again.',
+      ].join('\n'),
+    );
+    return new Response('ok');
+  }
+
+  // Retire the webhook of a bot that was replaced.
+  return new Response('ok');
+});

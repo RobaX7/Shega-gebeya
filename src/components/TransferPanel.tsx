@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ShieldCheck, ShieldAlert, Loader2, Check, X, Link2, RefreshCw, Copy, Clock, History,
 } from 'lucide-react';
@@ -7,9 +7,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
   assetOption, METHOD_HELP, STATUS_COPY, deadlineText, domainChallenge,
-  loadIdentities, runTransferCheck, linkOauthIdentity, linkTelegramPayload,
-  mountTelegramLogin, type TransferRow, type IdentityLink,
+  loadIdentities, runTransferCheck, linkOauthIdentity, releaseVerifiedTransfer,
+  type TransferRow, type IdentityLink,
 } from '@/lib/transfer';
+import TelegramVerify from '@/components/TelegramVerify';
 
 interface Props {
   dealId: string;
@@ -46,7 +47,6 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
   const [token, setToken] = useState('');
   const [showLog, setShowLog] = useState(false);
   const [log, setLog] = useState<AuditRow[]>([]);
-  const tgRef = useRef<HTMLDivElement | null>(null);
 
   const isSeller = me === transfer.seller_user;
   const isBuyer = me === transfer.buyer_user;
@@ -76,28 +76,6 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
     })();
     return () => { alive = false; };
   }, [refreshLinks, triedOauth, user?.identities]);
-
-  const telegramWidget = () => {
-    const el = tgRef.current;
-    if (!el) return;
-    const mounted = mountTelegramLogin(el, async (payload) => {
-      setBusy('telegram');
-      const res = await linkTelegramPayload(payload);
-      setBusy(null);
-      if (res?.error) { push(res.error, 'error'); return; }
-      push('Telegram linked', 'success');
-      await refreshLinks();
-    });
-    if (!mounted) {
-      el.innerHTML = '';
-    }
-  };
-
-  useEffect(() => {
-    if (!isTradeParticipantNeedTelegram(transfer) || links.telegram) return;
-    telegramWidget();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transfer.id, links.telegram]);
 
   const check = async () => {
     setBusy('check');
@@ -209,15 +187,17 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
         <p className="mt-2 text-[11px] leading-relaxed text-muted break-words">{reason}</p>
       )}
 
-      {needsIdentity && !links[needsIdentity] && (
+      {needsIdentity && (!links[needsIdentity] || needsIdentity === 'telegram') && (
         <div className="mt-2">
           {needsIdentity === 'telegram' ? (
-            <div>
-              <div ref={tgRef} className="min-h-[40px]" />
-              <p className="mt-1 text-[10px] text-faint">
-                Link your Telegram account so MelaSeek can check the chat members.
-              </p>
-            </div>
+            <TelegramVerify
+              role={isSeller ? 'seller' : 'buyer'}
+              dealId={dealId}
+              assetType={transfer.asset_type}
+              assetRef={transfer.asset_ref}
+              onVerified={async () => { await refreshLinks(); await onChanged(); }}
+              hint="MelaSeek sends you a code. The bot compares your Telegram id with the channel creator."
+            />
           ) : (
             <button
               onClick={async () => {
@@ -276,6 +256,24 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
         >
           {busy === 'check' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={13} />}
           {stage === 'ownership' ? 'Verify ownership' : 'Check the transfer'}
+        </button>
+      )}
+
+      {isBuyer && ['review_window', 'release_due'].includes(transfer.status) && (
+        <button
+          onClick={async () => {
+            setBusy('release');
+            const res = await releaseVerifiedTransfer(dealId);
+            setBusy(null);
+            if (res?.error) { push(res.error, 'error'); setReason(res.error); return; }
+            push(res?.message ?? 'Funds released', 'success');
+            await onChanged();
+          }}
+          disabled={busy === 'release'}
+          className="mt-2.5 w-full h-10 rounded-xl bg-solid text-onbrand text-[12.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {busy === 'release' ? <Loader2 size={14} className="animate-spin" /> : <Check size={13} />}
+          {transfer.status === 'release_due' ? 'Check and release' : 'Check and release now'}
         </button>
       )}
 

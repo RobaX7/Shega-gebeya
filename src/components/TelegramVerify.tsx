@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
+import {
+  startTelegramVerify, verifyCodeStatus, type VerifyStart,
+} from '@/lib/transfer';
+
+interface Props {
+  /** Seller proves the channel; buyer proves the hand-over. */
+  role: 'seller' | 'buyer';
+  /** The offer, when one already exists. */
+  dealId?: string;
+  /** The composer has no offer yet, so it sends the link instead. */
+  assetType?: string;
+  assetRef?: string;
+  /** Called once when the bot confirmed. */
+  onVerified: () => void;
+  /** Short line under the button. */
+  hint?: string;
+  compact?: boolean;
+}
+
+const left = (iso?: string) => {
+  if (!iso) return '';
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'expired';
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  return `${m}:${String(s).padStart(2, '0')}`;
+};
+
+/**
+ * "Verify with Telegram" — a single-use code and a bot message.
+ *
+ * No Telegram Login Widget: it needs the page origin to be the bot's domain,
+ * and the Android app runs on https://localhost. The bot compares the sender's
+ * numeric Telegram id with the channel creator instead.
+ */
+export default function TelegramVerify({
+  role, dealId, assetType, assetRef, onVerified, hint, compact,
+}: Props) {
+  const { push } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [start, setStart] = useState<VerifyStart | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<'pending' | 'opened' | 'used' | 'failed' | 'expired'>('pending');
+  const [reason, setReason] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const done = useRef(false);
+
+  const poll = useCallback(async (id: string) => {
+    const res = await verifyCodeStatus(id);
+    if (res.error) return;
+    if (res.status) setStatus(res.status);
+    if (res.reason) setReason(res.reason);
+    if (res.status === 'used' && !done.current) {
+      done.current = true;
+      push('Telegram confirmed', 'success');
+      onVerified();
+    }
+    if (res.status === 'failed') setError(res.reason || 'The check did not pass.');
+    if (res.status === 'expired') setError('The code expired. Make a new one.');
+  }, [onVerified, push]);
+
+  // One poll loop per live code; stops as soon as it is used or dead.
+  useEffect(() => {
+    if (!start) return;
+    if (status === 'used' || status === 'failed' || status === 'expired') return;
+    const t = window.setInterval(() => {
+      setTick((n) => n + 1);
+      void poll(start.id);
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [start, status, poll]);
+
+  const begin = async () => {
+    setBusy(true);
+    setError(null);
+    setReason(null);
+    done.current = false;
+    const res = await startTelegramVerify({ role, dealId, assetType, assetRef });
+    setBusy(false);
+    if ('error' in res) { setError(res.error); return; }
+    setStart(res);
+    setStatus('pending');
+  };
+
+  // The Android webview has no tabs: open the bot in the Telegram app itself.
+  const openBot = (url: string) => {
+    const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+      .Capacitor?.isNativePlatform?.();
+    if (native) window.open(url, '_system');
+    else window.open(url, '_blank', 'noopener');
+  };
+
+  const copy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      push(`${label} copied`, 'success');
+    } catch {
+      push('Could not copy. Select the text and copy it.', 'error');
+    }
+  };
+
+  const expired = start ? new Date(start.expires_at).getTime() <= Date.now() : false;
+  void tick;
+
+  if (!start) {
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={begin}
+          disabled={busy || !assetRef || assetRef.trim().length < 2}
+          className={`w-full ${compact ? 'h-9' : 'h-10'} rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99] disabled:opacity-50`}
+        >
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
+          {busy ? 'Making a code…' : 'Verify with Telegram'}
+        </button>
+        {error && (
+          <p className="mt-1 px-1 text-[10.5px] leading-relaxed text-danger break-words flex items-start gap-1">
+            <X size={11} className="mt-0.5 shrink-0" /> {error}
+          </p>
+        )}
+        {hint && !error && <p className="mt-1 px-1 text-[10px] leading-relaxed text-faint">{hint}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl bg-surface p-2.5 ring-1 ring-hairline/[0.08]">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-muted">
+        {status === 'used' ? 'Confirmed' : `Code for ${start.chat_title}`}
+      </p>
+
+      {status !== 'used' && (
+        <>
+          <button
+            type="button"
+            onClick={() => copy(start.code, 'Code')}
+            className="mt-1 w-full flex items-center justify-between gap-2 text-left"
+          >
+            <span className="font-mono text-[22px] font-extrabold tracking-[0.18em] text-fg">
+              {start.code}
+            </span>
+            <Copy size={13} className="text-muted shrink-0" />
+          </button>
+
+          <p className="mt-1 text-[10px] text-muted">
+            {expired || status === 'expired'
+              ? 'This code expired. Make a new one.'
+              : `Expires in ${left(start.expires_at)} · one use only`}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => openBot(start.deep_link)}
+            className="mt-2 h-9 w-full rounded-lg bg-solid text-onbrand text-[11.5px] font-bold flex items-center justify-center gap-1.5"
+          >
+            <ExternalLink size={12} /> Open @{start.bot_username}
+          </button>
+          <button
+            type="button"
+            onClick={() => copy(start.manual_command, 'Command')}
+            className="mt-1 w-full text-left text-[10px] leading-relaxed text-faint flex items-start gap-1"
+          >
+            <Copy size={10} className="shrink-0 mt-0.5 text-muted" />
+            <span>
+              No Telegram app? Send <span className="font-mono text-muted">{start.manual_command}</span> to
+              @{start.bot_username}, or copy the command.
+            </span>
+          </button>
+
+          {status === 'opened' && (
+            <p className="mt-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
+              <Loader2 size={10} className="animate-spin" /> Waiting for Confirm in Telegram…
+            </p>
+          )}
+          {status === 'pending' && (
+            <p className="mt-1 text-[10.5px] text-muted">Waiting for you to open the bot…</p>
+          )}
+        </>
+      )}
+
+      {status === 'used' && (
+        <p className="mt-1 text-[11px] font-bold text-accent flex items-center gap-1">
+          <Check size={12} /> Telegram confirmed
+          {reason ? <span className="font-medium text-muted"> · {reason}</span> : null}
+        </p>
+      )}
+
+      {error && (
+        <p className="mt-1 text-[10.5px] leading-relaxed text-danger break-words flex items-start gap-1">
+          <X size={11} className="mt-0.5 shrink-0" /> {error}
+        </p>
+      )}
+
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void poll(start.id)}
+          className="text-[10.5px] font-bold text-accent"
+        >
+          Check now
+        </button>
+        <button
+          type="button"
+          onClick={begin}
+          disabled={busy}
+          className="ml-auto text-[10.5px] font-bold text-muted"
+        >
+          New code
+        </button>
+      </div>
+    </div>
+  );
+}

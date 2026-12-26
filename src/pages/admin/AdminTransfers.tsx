@@ -28,7 +28,7 @@ interface Row extends TransferRow {
   deal: DealRow | null;
 }
 
-const NEEDS_REVIEW = ['held', 'transfer_pending', 'ownership_pending'];
+const NEEDS_REVIEW = ['held', 'transfer_pending', 'ownership_pending', 'disputed', 'release_due'];
 
 export default function AdminTransfers() {
   const { push } = useToast();
@@ -125,8 +125,9 @@ export default function AdminTransfers() {
         const busy = busyId === row.id;
         const wait =
           row.status === 'review_window' ? row.review_deadline
-            : row.status === 'transfer_pending' ? row.transfer_deadline
-              : row.ownership_verified_at ? null : row.ownership_deadline;
+            : row.status === 'release_due' ? row.release_due_at
+              : row.status === 'transfer_pending' ? row.transfer_deadline
+                : row.ownership_verified_at ? null : row.ownership_deadline;
 
         return (
           <div key={row.id} className="bg-surface rounded-2xl ring-1 ring-hairline/10 overflow-hidden">

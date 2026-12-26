@@ -13,9 +13,10 @@ import { publicProducts } from '@/lib/productVisibility';
 import TransferPanel from '@/components/TransferPanel';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
-  linkOauthIdentity, linkTelegramPayload, mountTelegramLogin, TELEGRAM_BOT_USERNAME,
+  linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer,
   type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
 } from '@/lib/transfer';
+import TelegramVerify from '@/components/TelegramVerify';
 
 export interface DealRow {
   id: string;
@@ -123,8 +124,6 @@ export default function DealPanel({
   const [checking, setChecking] = useState(false);
   const [links, setLinks] = useState<Record<string, IdentityLink>>({});
   const [triedOauth, setTriedOauth] = useState<string[]>([]);
-  const [tgWidget, setTgWidget] = useState(false);
-  const tgRef = useRef<HTMLDivElement | null>(null);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -244,21 +243,6 @@ export default function DealPanel({
     return () => { alive = false; };
   }, [offerOpen, refreshLinks, triedOauth, user?.identities]);
 
-  useEffect(() => {
-    const el = tgRef.current;
-    if (!tgWidget || !el || links.telegram) return;
-    const mounted = mountTelegramLogin(el, async (payload) => {
-      setChecking(true);
-      const res = await linkTelegramPayload(payload);
-      setChecking(false);
-      if (res?.error) { push(res.error, 'error'); return; }
-      setTgWidget(false);
-      push('Telegram connected', 'success');
-      await refreshLinks();
-    });
-    if (!mounted) el.innerHTML = '';
-  }, [tgWidget, links.telegram, push, refreshLinks]);
-
   const checkOwnership = async () => {
     if (!assetType || !offerFields) return;
     setChecking(true);
@@ -327,7 +311,7 @@ export default function DealPanel({
     setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
     setSide(me === sellerId ? 'selling' : 'buying');
     setAssetType(null); setPickerOpen(false);
-    setAssetRef(''); setBotToken(''); setCheckResult(null); setTgWidget(false);
+    setAssetRef(''); setBotToken(''); setCheckResult(null);
   };
 
   // Picking a listed type is the only way to turn the verified transfer on.
@@ -587,17 +571,15 @@ export default function DealPanel({
                 className={field}
               />
 
-              {needsCheck && offerFields.identity === 'telegram' && !links.telegram && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setTgWidget(true)}
-                    className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99]"
-                  >
-                    <Link2 size={13} /> Connect Telegram
-                  </button>
-                  {tgWidget && <div ref={tgRef} className="min-h-[40px]" />}
-                </>
+              {needsCheck && offerFields.identity === 'telegram' && (
+                <TelegramVerify
+                  role="seller"
+                  assetType={assetType ?? undefined}
+                  assetRef={assetRef.trim()}
+                  compact
+                  onVerified={() => { void checkOwnership(); }}
+                  hint="MelaSeek gives you a code. The bot checks that you are the channel creator."
+                />
               )}
 
               {needsCheck && links[offerFields.identity ?? ''] && (
@@ -895,7 +877,7 @@ export default function DealPanel({
           {/* Deliver is the seller's (payee's) job, release is the buyer's
               (payer's). Both come from the offer's own roles, never from who
               happened to start the conversation. */}
-          {deal.status === 'paid' && isPayee && (
+          {deal.status === 'paid' && isPayee && !transfers[deal.id] && (
             <button
               onClick={() => call('mark_deal_delivered', { p_deal: deal.id }, 'deliver')}
               disabled={!!busy}
@@ -904,6 +886,12 @@ export default function DealPanel({
               {busy === 'deliver' ? pending() : <ArrowRight size={16} strokeWidth={2.6} />} Mark as delivered
             </button>
           )}
+          {deal.status === 'paid' && isPayee && transfers[deal.id] && (
+            <p className="text-[11.5px] text-muted text-center leading-relaxed px-2 py-1">
+              Hand the account over and remove your own access. The buyer runs the transfer check, and the money
+              releases only after MelaSeek looks at the account again.
+            </p>
+          )}
 
           {deal.status === 'paid' && isPayee && (
             <p className="px-2 text-center text-[10.5px] leading-relaxed text-muted">
@@ -911,7 +899,7 @@ export default function DealPanel({
             </p>
           )}
 
-          {deal.status === 'paid' && isPayer && (
+          {deal.status === 'paid' && isPayer && !transfers[deal.id] && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -933,7 +921,7 @@ export default function DealPanel({
             </>
           )}
 
-          {deal.status === 'delivered' && isPayer && (
+          {deal.status === 'delivered' && isPayer && !transfers[deal.id] && (
             <>
               <button
                 onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
@@ -956,6 +944,25 @@ export default function DealPanel({
             <p className="text-[11.5px] text-muted text-center py-1">
               Waiting for the buyer to confirm and release the funds.
             </p>
+          )}
+
+          {transfers[deal.id] && isPayer && deal.status !== 'disputed' &&
+            ['review_window', 'release_due'].includes(transfers[deal.id].status) && (
+            <button
+              onClick={async () => {
+                setBusy('verify-release');
+                const res = await releaseVerifiedTransfer(deal.id);
+                setBusy(null);
+                if (res?.error) { setError(res.error); push(res.error, 'error'); return; }
+                push(res?.message ?? 'Funds released', 'success');
+                await load();
+              }}
+              disabled={!!busy}
+              className={primary}
+            >
+              {busy === 'verify-release' ? pending() : <ShieldCheck size={16} strokeWidth={2.6} />}
+              Check and release
+            </button>
           )}
 
           {disputed && (

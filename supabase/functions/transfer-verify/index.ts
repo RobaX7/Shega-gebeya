@@ -6,13 +6,20 @@
 //   { deal_id }                        -> run the check for the current stage
 //   { deal_id, bot_token }             -> Telegram-bot token path only
 //   { action: 'link_identity', provider, external_id, display_name }
-//   { action: 'telegram_login', payload }   -> Telegram Login Widget proof
+//   { action: 'start_verify', deal_id | asset_type+asset_ref, role }
+//        -> single-use Telegram bot code (10 min) + t.me deep link
+//   { action: 'verify_status', id }    -> status of the caller's own code
+//   { action: 'release', deal_id }     -> live ownership re-check, then pay
+//   { action: 'setup_webhook' }        -> admin: register the bot webhook
 //   { action: 'usdt', network, txid, address } (feature flagged OFF)
 //
 // Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, DISCORD_BOT_TOKEN,
 // GITHUB_TOKEN, TRANSFER_SECRET (AES key for stored bot tokens).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import {
+  tgCall as tgCallShared, telegramTarget, readChatAdmins, botIsAdmin, webhookSecret, html,
+} from '../_shared/telegram.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -81,26 +88,8 @@ function looksLikePassword(value: string) {
 const trunc = (value: unknown, max = 300) =>
   typeof value === 'string' ? value.slice(0, max) : value;
 
-async function tgCall(method: string, body: Record<string, unknown>, token = TG_BOT_TOKEN) {
-  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => null);
-  return { ok: res.ok && data?.ok === true, data };
-}
-
-/** t.me link, @name, numeric id -> a chat id the Bot API accepts. */
-function telegramTarget(ref: string): string | null {
-  const raw = ref.trim();
-  if (!raw) return null;
-  if (/^-?\d{5,}$/.test(raw)) return raw;
-  const link = raw.match(/t\.me\/(?:joinchat\/)?([A-Za-z0-9_+-]{3,})/i);
-  const name = link ? link[1] : raw.replace(/^@/, '');
-  if (!/^[A-Za-z0-9_]{3,}$/.test(name)) return null;
-  return `@${name}`;
-}
+const tgCall = (method: string, body: Record<string, unknown>, token = TG_BOT_TOKEN) =>
+  tgCallShared(token, method, body);
 
 function discordGuildId(ref: string): string | null {
   const raw = ref.trim();
@@ -141,6 +130,11 @@ async function readIdentity(userId: string, provider: string) {
   return data as { external_id: string; display_name: string | null } | null;
 }
 
+async function isAdminUser(userId: string): Promise<boolean> {
+  const { data } = await admin.rpc('is_admin', { uid: userId });
+  return data === true;
+}
+
 async function saveIdentity(userId: string, provider: string, externalId: string, display: string | null) {
   const { data, error } = await admin.rpc('transfer_link_identity', {
     p_user: userId,
@@ -164,6 +158,8 @@ type Transfer = {
   status: string;
   ownership_verified_at: string | null;
   transfer_verified_at: string | null;
+  asset_chat_id?: number | null;
+  asset_chat_title?: string | null;
 };
 
 /** Same normal form as public.transfer_ref_norm(). */
@@ -187,15 +183,24 @@ const manual = (reason: string) => ({ passed: false, manual: true, reason });
 // -------------------------------------------------------- Telegram checks ---
 async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer', detail: string[]): Promise<boolean> {
   if (!TG_BOT_TOKEN) { detail.push('The MelaSeek Telegram bot is not configured.'); return false; }
-  const target = telegramTarget(t.asset_ref);
+  const target = t.asset_chat_id ? String(t.asset_chat_id) : telegramTarget(t.asset_ref);
   if (!target) { detail.push('That is not a valid Telegram link or @username.'); return false; }
 
   const chat = await tgCall('getChat', { chat_id: target });
   if (!chat.ok) {
-    detail.push('The MelaSeek bot cannot see that chat. Add the bot as an admin first.');
+    detail.push(t.asset_chat_id
+      ? 'That channel was deleted, or the MelaSeek bot was removed from it. Add @MelaSeek_verify_bot as an admin again.'
+      : 'The MelaSeek bot cannot see that chat. Add the bot as an admin first.');
     return false;
   }
   const chatId = chat.data.result.id;
+  const chatTitle = String(chat.data.result.title ?? chat.data.result.username ?? chatId);
+  // Track the chat by id: a renamed channel keeps working.
+  if (t.id) {
+    await admin.from('transfer_offers')
+      .update({ asset_chat_id: chatId, asset_chat_title: chatTitle })
+      .eq('id', t.id).is('asset_chat_id', null);
+  }
   const me = await tgCall('getMe', {});
   const botId = me.data?.result?.id;
 
@@ -557,30 +562,174 @@ Deno.serve(async (req) => {
     return json({ success: true, provider, external_id: externalId, display_name: display || null });
   }
 
-  // ---- Telegram Login Widget proof ----------------------------------------
-  if (action === 'telegram_login') {
+  // ---- start a Telegram bot verification code ------------------------------
+  // The code is single use, lives 10 minutes, and is tied to this MelaSeek
+  // user, the role (seller/buyer) and the offer. Only the bot can confirm it.
+  if (action === 'start_verify') {
     if (!TG_BOT_TOKEN) return json({ error: 'The Telegram bot is not configured' }, 503);
-    const payload = body.payload as Record<string, string> | undefined;
-    if (!payload?.hash || !payload?.id || !payload?.auth_date) {
-      return json({ error: 'Telegram sent an incomplete answer' }, 400);
-    }
-    if (Date.now() / 1000 - Number(payload.auth_date) > 300) {
-      return json({ error: 'That Telegram sign-in is too old. Try again.' }, 400);
-    }
-    const checkString = Object.keys(payload)
-      .filter((k) => k !== 'hash')
-      .sort()
-      .map((k) => `${k}=${payload[k]}`)
-      .join('\n');
-    const secret = await crypto.subtle.digest('SHA-256', enc.encode(TG_BOT_TOKEN));
-    const key = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(checkString)));
-    const hex = [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (hex !== payload.hash) return json({ error: 'The Telegram answer could not be verified' }, 400);
+    const role = body.role === 'buyer' ? 'buyer' : body.role === 'seller' ? 'seller' : '';
+    if (!role) return json({ error: 'Say who is verifying' }, 400);
 
-    const res = await saveIdentity(user.id, 'telegram', payload.id, payload.username ?? null);
-    if (res?.error) return json({ error: res.error }, 400);
-    return json({ success: true, provider: 'telegram', external_id: payload.id, display_name: payload.username ?? null });
+    const dealId = String(body.deal_id ?? '');
+    let assetType = String(body.asset_type ?? '').trim();
+    let assetRef = String(body.asset_ref ?? '').trim();
+    let transferRow: Transfer | null = null;
+
+    if (dealId) {
+      const { data: deal } = await admin.from('deals').select('*').eq('id', dealId).maybeSingle();
+      if (!deal) return json({ error: 'Deal not found' }, 404);
+      if (deal.buyer_id !== user.id && deal.seller_id !== user.id) {
+        return json({ error: 'This is not your deal' }, 403);
+      }
+      const { data: t } = await admin.from('transfer_offers').select('*').eq('deal_id', dealId).maybeSingle();
+      if (!t) return json({ error: 'This offer is not a verified transfer' }, 400);
+      transferRow = t as Transfer;
+      if (transferRow.method !== 'telegram_channel' && transferRow.method !== 'telegram_group') {
+        return json({ error: 'This product type does not use the Telegram bot' }, 400);
+      }
+      if (deal.status === 'disputed') return json({ error: 'This deal is in dispute' }, 409);
+      if (['released', 'refunded', 'cancelled', 'expired'].includes(String(deal.status))) {
+        return json({ error: 'This offer is closed' }, 409);
+      }
+      if (role === 'seller' && transferRow.seller_user !== user.id) {
+        return json({ error: 'Only the seller can verify ownership' }, 403);
+      }
+      if (role === 'buyer' && transferRow.buyer_user !== user.id) {
+        return json({ error: 'Only the buyer can verify the buyer account' }, 403);
+      }
+      if (role === 'seller' && transferRow.ownership_verified_at) {
+        return json({ error: 'Ownership is already verified for this offer.' }, 409);
+      }
+      assetType = transferRow.asset_type;
+      assetRef = transferRow.asset_ref;
+    } else {
+      if (role !== 'seller') return json({ error: 'A buyer code needs an offer' }, 400);
+      if (!['telegram_channel', 'telegram_group'].includes(assetType)) {
+        return json({ error: 'Only Telegram channels and groups use a bot code' }, 400);
+      }
+      if (assetRef.length < 2) return json({ error: 'Add the channel link first' }, 400);
+    }
+
+    const target = transferRow?.asset_chat_id ? String(transferRow.asset_chat_id) : telegramTarget(assetRef);
+    if (!target) return json({ error: 'That is not a valid Telegram link or @username.' }, 400);
+
+    const facts = await readChatAdmins(TG_BOT_TOKEN, target);
+    if (!facts.ok || !facts.chatId) return json({ error: facts.error ?? 'The bot cannot read that chat.' }, 400);
+
+    const me = await tgCall('getMe', {});
+    if (!(await botIsAdmin(TG_BOT_TOKEN, facts.chatId, me.data?.result?.id ?? null))) {
+      return json({ error: 'Add @' + (TG_BOT_USERNAME || 'MelaSeek_verify_bot') + ' as an admin of the channel, then try again.' }, 400);
+    }
+
+    const { data: created } = await admin.rpc('transfer_create_verify_code', {
+      p_user: user.id, p_deal: dealId || null, p_role: role,
+      p_asset_type: assetType, p_asset_ref: assetRef,
+    });
+    const c = created as { id?: string; code?: string; expires_at?: string; error?: string } | null;
+    if (!c?.id || !c?.code) return json({ error: c?.error ?? 'Could not make a code. Try again.' }, 400);
+
+    await admin.rpc('transfer_attach_verify_chat', {
+      p_id: c.id, p_chat: facts.chatId, p_title: facts.title,
+    });
+
+    const bot = TG_BOT_USERNAME || 'MelaSeek_verify_bot';
+    return json({
+      id: c.id,
+      code: c.code,
+      expires_at: c.expires_at,
+      chat_title: facts.title,
+      bot_username: bot,
+      deep_link: `https://t.me/${bot}?start=${c.code}`,
+      manual_command: `/start ${c.code}`,
+    });
+  }
+
+  // ---- poll the caller's own code -----------------------------------------
+  if (action === 'verify_status') {
+    const id = String(body.id ?? '');
+    if (!id) return json({ error: 'Missing code' }, 400);
+    const { data, error } = await asUser.rpc('transfer_verify_status', { p_id: id });
+    if (error) return json({ error: error.message }, 400);
+    return json(data ?? { error: 'Code not found' });
+  }
+
+  // ---- verified release ----------------------------------------------------
+  // Money only moves after a fresh, live look at the channel: the buyer must
+  // be the creator and the seller must have no admin rights. If anything is
+  // uncertain the transfer is held for MelaSeek support instead.
+  if (action === 'release') {
+    const dealId = String(body.deal_id ?? '');
+    if (!dealId) return json({ error: 'Missing deal' }, 400);
+    const { data: deal } = await admin.from('deals').select('*').eq('id', dealId).maybeSingle();
+    if (!deal) return json({ error: 'Deal not found' }, 404);
+    if (deal.buyer_id !== user.id && !(await isAdminUser(user.id))) {
+      return json({ error: 'Only the buyer can release the funds' }, 403);
+    }
+    if (deal.status === 'disputed') return json({ error: 'This deal is in dispute. MelaSeek support decides.' }, 409);
+    if (!['paid', 'delivered'].includes(String(deal.status))) {
+      return json({ error: 'This deal cannot be released right now' }, 409);
+    }
+    const { data: tRow } = await admin.from('transfer_offers').select('*').eq('deal_id', dealId).maybeSingle();
+    if (!tRow) return json({ error: 'This is not a verified transfer' }, 400);
+    const t = tRow as Transfer;
+    if (!['review_window', 'release_due', 'admin_approved'].includes(t.status)) {
+      return json({ error: 'The transfer is not verified yet. The money stays in escrow.' }, 409);
+    }
+    if (t.method === 'telegram_channel' || t.method === 'telegram_group') {
+      const detail: string[] = [];
+      const stillOk = await verifyTelegramChannel(t, 'transfer', detail);
+      if (!stillOk) {
+        // Uncertain: keep the money held for an admin, never release.
+        await admin.rpc('transfer_record_check', {
+          p_deal: dealId, p_stage: 'transfer', p_passed: false,
+          p_detail: { reason: 'Release stopped: ' + detail.join(' '), stage: 'transfer', at: new Date().toISOString() },
+          p_actor: user.id,
+        });
+        await admin.rpc('transfer_record_check', {
+          p_deal: dealId, p_stage: 'bot_token', p_passed: false,
+          p_detail: { reason: 'Release stopped', stage: 'release' }, p_actor: user.id,
+        });
+        await admin.from('transfer_offers').update({ status: 'held', updated_at: new Date().toISOString() }).eq('deal_id', dealId);
+        await admin.from('transfer_audit').insert({
+          deal_id: dealId, actor_id: user.id, action: 'held_for_admin',
+          detail: { reason: 'release re-check failed', detail: detail.join(' ') },
+        });
+        return json({ held: true, error: 'The release check did not pass: ' + detail.join(' ') }, 409);
+      }
+    }
+    const { data, error } = await admin.rpc('transfer_release_verified', {
+      p_deal: dealId, p_actor: user.id,
+      p_note: 'Released after a fresh ownership check',
+    });
+    if (error) return json({ error: error.message }, 400);
+    const res = data as { success?: boolean; error?: string; message?: string; amount?: number } | null;
+    if (res?.error) return json({ error: res.error }, 409);
+    if (res?.success) {
+      await admin.from('transfer_audit').insert({
+        deal_id: dealId, actor_id: user.id, action: 'released_after_recheck',
+        detail: { reason: 'live ownership check passed' },
+      });
+    }
+    return json(res ?? { error: 'Release failed' });
+  }
+
+  // ---- admin: register the bot webhook ------------------------------------
+  if (action === 'setup_webhook') {
+    if (!(await isAdminUser(user.id))) return json({ error: 'Admins only' }, 403);
+    if (!TG_BOT_TOKEN) return json({ error: 'The Telegram bot is not configured' }, 503);
+    const secret = await webhookSecret(TG_BOT_TOKEN);
+    const url = `${SUPABASE_URL}/functions/v1/telegram-bot`;
+    const res = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/setWebhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        secret_token: secret,
+        allowed_updates: ['message', 'callback_query'],
+      }),
+    });
+    const out = await res.json().catch(() => null);
+    return json({ ok: out?.ok === true, description: out?.description ?? null, url });
   }
 
   // ---- USDT on-chain check (feature flagged OFF) ---------------------------

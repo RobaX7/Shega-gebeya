@@ -176,6 +176,7 @@ export const STATUS_COPY: Record<string, string> = {
   transfer_pending: 'Waiting for the transfer check',
   transfer_verified: 'Transfer verified',
   review_window: 'Review window — check it now',
+  release_due: 'Release due — needs a fresh check',
   released: 'Paid to the seller',
   refunded: 'Refunded to the buyer',
   held: 'Held for MelaSeek support',
@@ -206,6 +207,10 @@ export interface TransferRow {
   risk_ack_seller: boolean;
   risk_ack_buyer: boolean;
   admin_note: string | null;
+  asset_chat_id?: number | null;
+  asset_chat_title?: string | null;
+  verified_creator_id?: number | null;
+  release_due_at?: string | null;
 }
 
 export interface IdentityLink {
@@ -276,29 +281,77 @@ export async function linkOauthIdentity(provider: 'discord' | 'github' | 'google
   return data as { success?: boolean; external_id?: string; display_name?: string; error?: string };
 }
 
-export async function linkTelegramPayload(payload: Record<string, string>) {
-  const { data, error } = await supabase.functions.invoke('transfer-verify', {
-    body: { action: 'telegram_login', payload },
-  });
-  if (error) return { error: error.message } as { error: string };
-  return data as { success?: boolean; external_id?: string; display_name?: string; error?: string };
+/** The MelaSeek verification bot. No Login Widget, so no domain setup. */
+export const TELEGRAM_BOT_USERNAME =
+  (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined) || 'MelaSeek_verify_bot';
+
+export interface VerifyStart {
+  id: string;
+  code: string;
+  expires_at: string;
+  chat_title: string;
+  bot_username: string;
+  deep_link: string;
+  manual_command: string;
 }
 
-export const TELEGRAM_BOT_USERNAME = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME as string | undefined) ?? '';
+export interface VerifyStatus {
+  id?: string;
+  status?: 'pending' | 'opened' | 'used' | 'failed' | 'expired';
+  reason?: string | null;
+  expires_at?: string;
+  chat_title?: string;
+  role?: 'seller' | 'buyer';
+  error?: string;
+}
 
-/** Load the Telegram Login Widget once and resolve with the signed payload. */
-export function mountTelegramLogin(container: HTMLElement, onPayload: (payload: Record<string, string>) => void) {
-  if (!TELEGRAM_BOT_USERNAME) return false;
-  container.innerHTML = '';
-  const script = document.createElement('script');
-  script.src = 'https://telegram.org/js/telegram-widget.js?22';
-  script.async = true;
-  script.setAttribute('data-telegram-login', TELEGRAM_BOT_USERNAME);
-  script.setAttribute('data-size', 'medium');
-  script.setAttribute('data-radius', '12');
-  script.setAttribute('data-request-access', 'write');
-  script.setAttribute('data-onauth', '__melaseekTelegramAuth(user)');
-  (window as unknown as Record<string, unknown>).__melaseekTelegramAuth = (user: Record<string, string>) => onPayload(user);
-  container.appendChild(script);
-  return true;
+/**
+ * Ask the server for a single-use code. The server already checked that the
+ * bot can read the chat, so a code never arrives for a chat the bot cannot see.
+ */
+export async function startTelegramVerify(args: {
+  role: 'seller' | 'buyer';
+  dealId?: string;
+  assetType?: string;
+  assetRef?: string;
+}): Promise<VerifyStart | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: {
+      action: 'start_verify',
+      role: args.role,
+      ...(args.dealId ? { deal_id: args.dealId } : {}),
+      ...(args.assetType ? { asset_type: args.assetType } : {}),
+      ...(args.assetRef ? { asset_ref: args.assetRef } : {}),
+    },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return (data ?? { error: 'The server did not answer' }) as VerifyStart | { error: string };
+}
+
+/** Read the state of my own code. Never returns the code. */
+export async function verifyCodeStatus(id: string): Promise<VerifyStatus> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'verify_status', id },
+  });
+  if (error) return { error: error.message };
+  return (data ?? {}) as VerifyStatus;
+}
+
+/**
+ * Buyer release. The server looks at the channel again right before the money
+ * moves. If anything is uncertain the transfer is held for MelaSeek support.
+ */
+export interface ReleaseResult {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  held?: boolean;
+}
+
+export async function releaseVerifiedTransfer(dealId: string): Promise<ReleaseResult> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'release', deal_id: dealId },
+  });
+  if (error) return { error: error.message };
+  return (data ?? {}) as ReleaseResult;
 }
