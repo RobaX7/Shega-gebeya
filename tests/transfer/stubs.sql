@@ -63,6 +63,7 @@ create table public.deals (
   updated_at timestamptz not null default now(),
   delivered_at timestamptz,
   closed_at timestamptz,
+  superseded_by uuid,
   released_at timestamptz,
   refunded_at timestamptz,
   disputed_at timestamptz,

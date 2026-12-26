@@ -15,6 +15,8 @@ import TelegramVerify from '@/components/TelegramVerify';
 interface Props {
   dealId: string;
   transfer: TransferRow;
+  /** The deal row's status: pending means the buyer has not paid yet. */
+  dealStatus?: string;
   me: string;
   onChanged: () => void;
   onDispute: (() => void) | null;
@@ -35,7 +37,7 @@ const PROVIDERS: Array<{ key: 'telegram' | 'discord' | 'github' | 'google'; labe
   { key: 'google', label: 'Google' },
 ];
 
-export default function TransferPanel({ dealId, transfer, me, onChanged, onDispute, canDispute }: Props) {
+export default function TransferPanel({ dealId, transfer, dealStatus, me, onChanged, onDispute, canDispute }: Props) {
   const { push } = useToast();
   const { user } = useAuth();
   const [triedOauth, setTriedOauth] = useState<string[]>([]);
@@ -52,6 +54,14 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
   const isBuyer = me === transfer.buyer_user;
   const ownershipDone = !!transfer.ownership_verified_at;
   const stage = ownershipDone ? 'transfer' : 'ownership';
+  const isTelegram =
+    transfer.method === 'telegram_channel' || transfer.method === 'telegram_group';
+  const prePay = dealStatus === 'pending';
+  const buyerLocked = !!transfer.buyer_locked_at && !!transfer.buyer_telegram_id;
+  const buyerLabel = [
+    transfer.buyer_tg_name,
+    transfer.buyer_tg_username ? `@${transfer.buyer_tg_username}` : null,
+  ].filter(Boolean).join(' · ');
 
   const refreshLinks = useCallback(async () => {
     setLinks(await loadIdentities(me));
@@ -135,7 +145,11 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
               : null;
 
   const canCheck =
-    (stage === 'ownership' && isSeller) || (stage === 'transfer' && isBuyer);
+    (stage === 'ownership' && isSeller) ||
+    (stage === 'transfer' && isBuyer && !prePay);
+  const showTelegramVerify = isTelegram && (
+    (isBuyer && prePay && !buyerLocked) || (isSeller && !ownershipDone)
+  );
 
   return (
     <div className="mt-3 rounded-2xl bg-surface2/70 ring-1 ring-hairline/[0.06] p-3">
@@ -187,7 +201,30 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
         <p className="mt-2 text-[11px] leading-relaxed text-muted break-words">{reason}</p>
       )}
 
-      {needsIdentity && (!links[needsIdentity] || needsIdentity === 'telegram') && (
+      {isTelegram && buyerLocked && (
+        <div className="mt-2 rounded-xl bg-surface p-2.5 ring-1 ring-hairline/[0.06]">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Locked buyer account</p>
+          <p className="mt-0.5 text-[11.5px] font-bold text-fg break-words">
+            {buyerLabel || 'Telegram account'}
+          </p>
+          <p className="text-[10.5px] text-muted break-words">
+            Telegram id {transfer.buyer_telegram_id} · this cannot be changed
+          </p>
+          {isSeller && (
+            <p className="mt-1 text-[10.5px] leading-relaxed text-accent font-semibold">
+              Transfer {transfer.asset_ref} to this exact account. Keep @MelaSeek_verify_bot as an admin.
+            </p>
+          )}
+        </div>
+      )}
+
+      {isTelegram && buyerLocked && (dealStatus === 'paid' || dealStatus === 'delivered') && (
+        <p className="mt-2 text-[10.5px] leading-relaxed text-danger font-semibold">
+          If the MelaSeek bot is removed, the money freezes for support review. It is never paid or refunded automatically.
+        </p>
+      )}
+
+      {(showTelegramVerify || (needsIdentity && needsIdentity !== 'telegram' && !links[needsIdentity])) && (
         <div className="mt-2">
           {needsIdentity === 'telegram' ? (
             <TelegramVerify
@@ -196,7 +233,9 @@ export default function TransferPanel({ dealId, transfer, me, onChanged, onDispu
               assetType={transfer.asset_type}
               assetRef={transfer.asset_ref}
               onVerified={async () => { await refreshLinks(); await onChanged(); }}
-              hint="MelaSeek sends you a code. The bot compares your Telegram id with the channel creator."
+              hint={isSeller
+                ? 'MelaSeek sends you a code. The bot compares your Telegram id with the channel creator.'
+                : 'Join the channel first. MelaSeek checks your membership with getChatMember and locks this Telegram id to the deal.'}
             />
           ) : (
             <button

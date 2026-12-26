@@ -301,6 +301,11 @@ type Transfer = {
   transfer_verified_at: string | null;
   asset_chat_id?: number | null;
   asset_chat_title?: string | null;
+  seller_telegram_id?: number | null;
+  buyer_telegram_id?: number | null;
+  buyer_locked_at?: string | null;
+  buyer_creator_seen_at?: string | null;
+  bot_removed_at?: string | null;
 };
 
 /** Same normal form as public.transfer_ref_norm(). */
@@ -354,6 +359,10 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
   const list = (admins.data.result ?? []) as Array<{ status: string; user: { id: number; username?: string } }>;
   const seller = await readIdentity(t.seller_user, 'telegram');
   const buyer = await readIdentity(t.buyer_user, 'telegram');
+  // The id locked to the deal wins over a later identity link. It cannot be
+  // changed by editing the profile or linking another Telegram account.
+  const sellerId = t.seller_telegram_id ?? seller?.external_id ?? null;
+  const buyerId = t.buyer_telegram_id ?? buyer?.external_id ?? null;
 
   const isAdmin = (id?: string | number) =>
     !!id && list.some((a) => String(a.user.id) === String(id) && (a.status === 'creator' || a.status === 'administrator'));
@@ -361,29 +370,42 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
     !!id && list.some((a) => String(a.user.id) === String(id) && a.status === 'creator');
 
   if (stage === 'ownership') {
-    if (!seller) { detail.push('The seller has not linked a Telegram account yet.'); return false; }
-    if (!isCreator(seller.external_id)) {
+    if (!sellerId) { detail.push('The seller has not linked a Telegram account yet.'); return false; }
+    if (!isCreator(sellerId)) {
       detail.push('The seller is not the creator of that Telegram chat. Ownership is not proven.');
       return false;
     }
-    detail.push(`Seller @${seller.display_name ?? seller.external_id} is the creator.`);
+    detail.push(`Seller @${seller?.display_name ?? sellerId} is the creator.`);
     return true;
   }
 
-  if (!buyer) { detail.push('The buyer has not linked a Telegram account yet.'); return false; }
-  if (botId && String(botId) === String(buyer.external_id)) {
+  if (!buyerId) {
+    detail.push('The buyer has not verified a Telegram account for this deal yet.');
+    return false;
+  }
+  if (botId && String(botId) === String(buyerId)) {
     detail.push('The buyer account cannot be the MelaSeek bot.');
     return false;
   }
-  if (!isCreator(buyer.external_id)) {
-    detail.push('The buyer is not the creator of the chat yet. Finish the transfer first.');
+  if (!isCreator(buyerId)) {
+    detail.push('The locked buyer Telegram account is not the creator of the chat yet. Finish the transfer first.');
     return false;
   }
-  if (seller && isAdmin(seller.external_id)) {
+  if (sellerId && isAdmin(sellerId)) {
     detail.push('The seller is still an administrator of the chat. Remove the seller first.');
     return false;
   }
-  detail.push(`Buyer is now the creator, and the seller has no admin rights.`);
+
+  // Keep the proof for good. This is what the payout rule reads.
+  await admin.from('transfer_offers').update({
+    buyer_creator_seen_at: new Date().toISOString(),
+    verified_creator_id: Number(buyerId),
+  }).eq('deal_id', t.deal_id).is('buyer_creator_seen_at', null);
+  await admin.from('transfer_audit').insert({
+    deal_id: t.deal_id, action: 'buyer_locked_id_seen_as_creator',
+    detail: { buyer_telegram_id: buyerId, chat_id: chatId, at: new Date().toISOString() },
+  });
+  detail.push(`Buyer (Telegram id ${buyerId}) is now the creator, and the seller has no admin rights.`);
   return true;
 }
 
@@ -750,6 +772,12 @@ Deno.serve(async (req) => {
       if (role === 'seller' && transferRow.ownership_verified_at) {
         return json({ error: 'Ownership is already verified for this offer.' }, 409);
       }
+      if (role === 'buyer' && transferRow.buyer_locked_at) {
+        return json({ error: 'The buyer Telegram account is already locked to this deal and cannot be changed.' }, 409);
+      }
+      if (role === 'buyer' && deal.status !== 'pending') {
+        return json({ error: 'The buyer account is locked before payment. This offer already moved on.' }, 409);
+      }
       assetType = transferRow.asset_type;
       assetRef = transferRow.asset_ref;
     } else {
@@ -843,6 +871,14 @@ Deno.serve(async (req) => {
     if (!['review_window', 'release_due', 'admin_approved'].includes(t.status)) {
       return json({ error: 'The transfer is not verified yet. The money stays in escrow.' }, 409);
     }
+    if ((t.method === 'telegram_channel' || t.method === 'telegram_group') && !t.buyer_telegram_id) {
+      await admin.from('transfer_offers').update({ status: 'held', updated_at: new Date().toISOString() }).eq('deal_id', dealId);
+      await admin.from('transfer_audit').insert({
+        deal_id: dealId, actor_id: user.id, action: 'held_no_buyer_lock',
+        detail: { reason: 'No buyer Telegram id is locked to this deal' },
+      });
+      return json({ error: 'No buyer Telegram account is locked to this deal. Support must review it. The money stays in escrow.' }, 409);
+    }
     if (t.method === 'telegram_channel' || t.method === 'telegram_group') {
       const detail: string[] = [];
       const stillOk = await verifyTelegramChannel(t, 'transfer', detail);
@@ -881,6 +917,20 @@ Deno.serve(async (req) => {
     return json(res ?? { error: 'Release failed' });
   }
 
+  // ---- admin: read the webhook state --------------------------------------
+  if (action === 'webhook_info') {
+    const allowed = serviceCall || (user ? await isAdminUser(user.id) : false);
+    if (!allowed) return json({ error: 'Admins only' }, 403);
+    if (!TG_BOT_TOKEN) return json({ error: 'The Telegram bot is not configured' }, 503);
+    const res = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/getWebhookInfo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const out = await res.json().catch(() => null);
+    return json({ ok: out?.ok === true, info: out?.result ?? null });
+  }
+
   // ---- admin: register the bot webhook ------------------------------------
   if (action === 'setup_webhook') {
     const allowed = serviceCall || (user ? await isAdminUser(user.id) : false);
@@ -894,7 +944,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         url,
         secret_token: secret,
-        allowed_updates: ['message', 'callback_query'],
+        allowed_updates: ['message', 'callback_query', 'chat_member', 'my_chat_member'],
       }),
     });
     const out = await res.json().catch(() => null);

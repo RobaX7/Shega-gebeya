@@ -44,6 +44,7 @@ for (const file of [
   'supabase/migrations/20261226030000_telegram_bot_verify.sql',
   'supabase/migrations/20261226040000_transfer_offer_drafts.sql',
   'supabase/migrations/20261226050000_verify_open_fix.sql',
+  'supabase/migrations/20261226060000_buyer_lock_transfer_watch.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -72,12 +73,26 @@ const newCode = async (user, role, type, ref, deal = null) => {
 };
 const finish = async (code, tgId, creatorId, opts = {}) =>
   j((await one(
-    `select public.transfer_verify_finish($1,$2,$3,$4,$5,$6,$7) as r`,
+    `select public.transfer_verify_finish($1,$2,$3,$4,$5,$6,$7,$8,$9) as r`,
     [code, tgId, opts.username ?? null, creatorId,
-      opts.sellerAdmin ?? false, opts.chatId ?? CHAT, opts.title ?? 'Mela Deals'],
+      opts.sellerAdmin ?? false, opts.chatId ?? CHAT, opts.title ?? 'Mela Deals',
+      opts.isMember ?? false, opts.name ?? 'Test User'],
   )).r);
 const open = async (code, tgId) =>
   j((await one(`select public.transfer_verify_open($1,$2) as r`, [code, tgId])).r);
+
+// Buyer verification before payment: open a buyer code and confirm membership.
+const lockBuyer = async (deal, opts = {}) => {
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [BUYER]);
+  const made = await newCode(BUYER, 'buyer', 'telegram_channel', opts.ref ?? '@meladeals', deal);
+  await open(made.code, opts.tgId ?? TG_BUYER);
+  return finish(made.code, opts.tgId ?? TG_BUYER, opts.creatorId ?? TG_SELLER, {
+    isMember: true,
+    username: opts.username ?? 'buyer_user',
+    name: opts.name ?? 'Buyer Name',
+    title: opts.title ?? 'Mela Deals',
+  });
+};
 
 // ------------------------------------------------------- 1. the code itself --
 {
@@ -175,18 +190,28 @@ let deal1;
   check('ownership verification sets the transfer deadline', !!tdl.transfer_deadline,
     String(tdl.transfer_deadline));
 
-  // A second live offer for the same channel must be refused, and it must not
-  // leave an orphan deal behind.
-  const before = (await one(`select count(*)::int as n from public.deals`)).n;
+  // The seller sent the same unpaid channel again: the old offer is replaced,
+  // not left to block "Send offer" forever.
+  const oldDeal = deal1;
   const dup = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Mela Deals again', 900, null, 3, null, true, 'telegram_channel', null,
       '@MELADEALS', 'same channel', null])).r);
-  const after = (await one(`select count(*)::int as n from public.deals`)).n;
-  check('the same channel cannot sit in two live offers',
-    !!dup.error && before === after, `error="${dup.error}" deals ${before}->${after}`);
+  check('a new unpaid offer replaces the seller\'s old unpaid offer',
+    dup.success === true && !!dup.deal_id, JSON.stringify(dup));
+  const oldRow = await one(`select d.status as d_status, t.status as t_status
+    from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [oldDeal]);
+  check('the old offer is closed as superseded',
+    oldRow?.d_status === 'superseded' && oldRow?.t_status === 'superseded',
+    JSON.stringify(oldRow));
+  const liveCount = await one(`select count(*)::int as n from public.transfer_offers
+    where asset_type = 'telegram_channel' and status not in ('released','refunded','cancelled','ownership_expired','superseded')`);
+  check('exactly one live offer remains for the channel',
+    liveCount.n === 1, `${liveCount.n} live`);
+  deal1 = dup.deal_id;
 
   await act(BUYER);
+  await lockBuyer(deal1, { ref: '@MELADEALS', title: 'Mela Deals again' });
   await db.query(`select public.test_pay($1)`, [deal1]);
   const paid = await one(`select d.status as deal_status, t.status as transfer_status, t.transfer_deadline
     from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal1]);
@@ -272,6 +297,7 @@ let deal1;
     [conv, 'Second channel', 500, null, 3, null, true, 'telegram_channel', null,
       '@secondchan', 'proof note', null])).r);
   await act(BUYER);
+  await lockBuyer(made.deal_id, { ref: '@secondchan', title: 'Second channel' });
   await db.query(`select public.test_pay($1)`, [made.deal_id]);
   await rows(`update public.transfer_offers set transfer_deadline = now() - interval '1 minute'
     where deal_id = $1`, [made.deal_id]);
@@ -325,6 +351,7 @@ let deal1;
     [conv, 'Disputed channel', 700, null, 3, null, true, 'telegram_channel', null,
       '@disputech', 'proof note', null])).r);
   await act(BUYER);
+  await lockBuyer(made.deal_id, { ref: '@disputech', title: 'Disputed channel' });
   await db.query(`select public.test_pay($1)`, [made.deal_id]);
   await db.query(`select public.transfer_record_check($1,'transfer',true,'{"reason":"ok"}'::jsonb,$2)`,
     [made.deal_id, BUYER]);
@@ -597,6 +624,98 @@ let deal1;
   const missing = await open('NOSUCHCD', TG_SELLER);
   check('an unknown code says "not valid"',
     missing.ok === false && /not valid/i.test(missing.error ?? ''), missing.error);
+}
+
+// ---------------- 19. buyer lock before pay, live owner watch, safe freeze --
+// The buyer verifies with getChatMember before money moves. The numeric id is
+// locked to the deal and cannot change. The watcher records the live creator,
+// starts the review window when it is the locked buyer, and freezes for an
+// admin when the bot is removed. It never pays and never refunds.
+let lockDeal;
+{
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [BUYER]);
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@buyerlock','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Buyer lock channel', 650, null, 3, null, true, 'telegram_channel', null,
+      '@buyerlock', 'proof', null])).r);
+  lockDeal = made.deal_id;
+  check('the Telegram offer is ready for the buyer to verify',
+    made.success === true && !!lockDeal, JSON.stringify(made));
+
+  await act(BUYER);
+  await throws('payment is blocked before the buyer verifies',
+    () => db.query(`select public.test_pay($1)`, [lockDeal]),
+    'Verify with Telegram before you pay');
+
+  const c1 = await newCode(BUYER, 'buyer', 'telegram_channel', '@buyerlock', lockDeal);
+  await open(c1.code, TG_BUYER);
+  const locked = await finish(c1.code, TG_BUYER, TG_SELLER, {
+    isMember: true, username: 'buyer_user', name: 'Buyer Name', title: 'Buyer Lock',
+  });
+  const row = await one(`select buyer_telegram_id, buyer_tg_username, buyer_locked_at
+    from public.transfer_offers where deal_id = $1`, [lockDeal]);
+  check('getChatMember membership locks the numeric buyer id to the deal',
+    locked.ok === true && locked.locked === true && Number(row.buyer_telegram_id) === TG_BUYER
+      && row.buyer_tg_username === 'buyer_user' && !!row.buyer_locked_at,
+    `ok=${locked.ok} locked=${locked.locked} id=${row.buyer_telegram_id} at=${row.buyer_locked_at}`);
+
+  const c2 = await newCode(BUYER, 'buyer', 'telegram_channel', '@buyerlock', lockDeal);
+  await open(c2.code, TG_STRANGER);
+  const changed = await finish(c2.code, TG_STRANGER, TG_SELLER, { isMember: true, username: 'other' });
+  const still = await one(`select buyer_telegram_id from public.transfer_offers where deal_id = $1`, [lockDeal]);
+  check('the locked buyer id cannot be changed',
+    changed.ok === false && /locked to telegram id/i.test(changed.error ?? '')
+      && Number(still.buyer_telegram_id) === TG_BUYER,
+    `${changed.error} id=${still.buyer_telegram_id}`);
+
+  await act(BUYER);
+  await db.query(`select public.test_pay($1)`, [lockDeal]);
+  const paid = await one(`select status, buyer_telegram_id from public.transfer_offers where deal_id = $1`, [lockDeal]);
+  check('payment works after the buyer lock',
+    paid.status === 'transfer_pending' && Number(paid.buyer_telegram_id) === TG_BUYER,
+    `${paid.status} id=${paid.buyer_telegram_id}`);
+
+  const due = j((await one(`select public.transfer_watch_tick(8) as r`)).r);
+  check('the backup watcher sees the active paid deal',
+    Array.isArray(due) && due.some((d) => d.deal_id === lockDeal),
+    `${Array.isArray(due) ? due.length : 'not array'} due`);
+
+  const watched = j((await one(
+    `select public.transfer_watch_apply($1,$2,$3,$4,$5,$6,$7) as r`,
+    [lockDeal, CHAT, 'Buyer Lock', TG_BUYER, true, 'buyer_user', 'Buyer Name'])).r);
+  const proof = await one(`select status, buyer_creator_seen_at, verified_creator_id
+    from public.transfer_offers where deal_id = $1`, [lockDeal]);
+  const payouts = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action in ('release','refund')`, [lockDeal]);
+  check('the locked buyer seen as creator is recorded and starts the review window',
+    watched.status === 'review_window' && !!proof.buyer_creator_seen_at
+      && Number(proof.verified_creator_id) === TG_BUYER && payouts.n === 0,
+    `status=${watched.status} seen=${proof.buyer_creator_seen_at} payouts=${payouts.n}`);
+
+  await act(SELLER);
+  const freeze = j((await one(
+    `select public.transfer_apply_chat_event('bot_removed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Buyer Lock', TG_SELLER, 'seller_user', 'Seller', 999000111, 'melaseek_bot', 'MelaSeek bot',
+      'administrator', 'kicked', '{}'])).r);
+  const frozen = await one(`select status, bot_removed_at, bot_removed_by
+    from public.transfer_offers where deal_id = $1`, [lockDeal]);
+  const after = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action in ('release','refund')`, [lockDeal]);
+  const event = await one(`select count(*)::int as n from public.transfer_chat_events
+    where deal_id = $1 and event = 'bot_removed'`, [lockDeal]);
+  check('removing the bot freezes the deal, records who did it, and pays nobody',
+    freeze.success === true && frozen.status === 'held' && !!frozen.bot_removed_at
+      && Number(frozen.bot_removed_by) === TG_SELLER && after.n === 0 && event.n === 1,
+    `applied=${freeze.applied} status=${frozen.status} by=${frozen.bot_removed_by} payouts=${after.n} events=${event.n}`);
+
+  await act(BUYER);
+  const release = j((await one(`select public.transfer_release_verified($1,$2,null) as r`,
+    [lockDeal, BUYER])).r);
+  check('a frozen deal cannot be released by the buyer',
+    !!release.error, release.error);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

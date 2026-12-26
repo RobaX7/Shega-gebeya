@@ -211,6 +211,13 @@ export interface TransferRow {
   asset_chat_title?: string | null;
   verified_creator_id?: number | null;
   release_due_at?: string | null;
+  seller_telegram_id?: number | null;
+  buyer_telegram_id?: number | null;
+  buyer_tg_username?: string | null;
+  buyer_tg_name?: string | null;
+  buyer_locked_at?: string | null;
+  buyer_creator_seen_at?: string | null;
+  bot_removed_at?: string | null;
 }
 
 export interface IdentityLink {

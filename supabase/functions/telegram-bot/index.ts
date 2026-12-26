@@ -182,10 +182,47 @@ const WELCOME = [
   'press Confirm. MelaSeek never asks for a password, a login code or a token.',
 ].join('\n');
 
+type TgUser = { id: number; username?: string; first_name?: string; is_bot?: boolean; status?: string };
+type TgChat = { id: number; title?: string; username?: string; type?: string };
+type Member = { user: TgUser; status: string; is_member?: boolean };
 type Update = {
-  message?: { message_id: number; text?: string; chat: { id: number }; from?: { id: number; username?: string; first_name?: string } };
-  callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number } }; from?: { id: number; username?: string; first_name?: string } };
+  message?: { message_id: number; text?: string; chat: TgChat; from?: TgUser };
+  callback_query?: { id: string; data?: string; message?: { message_id: number; chat: TgChat }; from?: TgUser };
+  chat_member?: { chat: TgChat; from?: TgUser; date?: number; old_chat_member?: Member; new_chat_member?: Member };
+  my_chat_member?: { chat: TgChat; from?: TgUser; date?: number; old_chat_member?: Member; new_chat_member?: Member };
 };
+
+const displayName = (u?: TgUser | null) =>
+  [u?.first_name, (u as { last_name?: string } | null)?.last_name].filter(Boolean).join(' ') ||
+  u?.username || null;
+
+/** Store every owner, admin and bot change. The SQL function also freezes a
+ *  paid transfer when the bot lost access. */
+async function applyChatEvent(
+  event: string,
+  chat: TgChat,
+  actor: TgUser | undefined,
+  subject: TgUser | undefined,
+  oldStatus: string | null,
+  newStatus: string | null,
+  raw: unknown,
+) {
+  const { error } = await admin.rpc('transfer_apply_chat_event', {
+    p_event: event,
+    p_chat_id: chat.id,
+    p_chat_title: chat.title ?? chat.username ?? String(chat.id),
+    p_actor_tg_id: actor?.id ?? null,
+    p_actor_username: actor?.username ?? null,
+    p_actor_name: displayName(actor),
+    p_subject_tg_id: subject?.id ?? null,
+    p_subject_username: subject?.username ?? null,
+    p_subject_name: displayName(subject),
+    p_old_status: oldStatus,
+    p_new_status: newStatus,
+    p_raw: raw ?? {},
+  });
+  if (error) console.error(`transfer_apply_chat_event(${event}, ${chat.id}) failed: ${error.message}`);
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
@@ -200,6 +237,44 @@ Deno.serve(async (req) => {
 
   const update = await req.json().catch(() => null) as Update | null;
   if (!update) return new Response('ok');
+
+  // ------------------------------------- owner / admin / bot changes --------
+  // Telegram sends these only when the webhook asks for them. The bot keeps
+  // the log, and a lost bot freezes a paid transfer for an admin.
+  if (update.chat_member || update.my_chat_member) {
+    const my = update.my_chat_member;
+    const cm = update.chat_member;
+    const chat = (my ?? cm)!.chat;
+    const actor = (my ?? cm)!.from;
+    const oldM = (my ?? cm)!.old_chat_member;
+    const newM = (my ?? cm)!.new_chat_member;
+    if (['channel', 'supergroup', 'group'].includes(chat.type ?? '')) {
+      const me = await tgCall(TG_BOT_TOKEN, 'getMe', {});
+      const botId = me.data?.result?.id as number | undefined;
+      const oldStatus = oldM?.status ?? null;
+      const newStatus = newM?.status ?? null;
+      const subject = newM?.user ?? oldM?.user;
+      const subjectIsBot = !!botId && subject?.id === botId;
+      let event = 'member_changed';
+      if (my) {
+        event = ['left', 'kicked'].includes(newStatus ?? '')
+          ? 'bot_removed'
+          : newStatus === 'administrator'
+            ? 'bot_admin'
+            : 'bot_added';
+      } else if (subjectIsBot && !['administrator', 'creator', 'member'].includes(newStatus ?? '')) {
+        event = 'bot_removed';
+      } else if (oldStatus !== 'creator' && newStatus === 'creator') {
+        event = 'owner_changed';
+      } else if (oldStatus === 'creator' && newStatus !== 'creator') {
+        event = 'owner_changed';
+      } else if ((oldStatus === 'administrator') !== (newStatus === 'administrator')) {
+        event = 'admin_changed';
+      }
+      await applyChatEvent(event, chat, actor, subject, oldStatus, newStatus, (my ?? cm));
+    }
+    return new Response('ok');
+  }
 
   // ---------------------------------------------------------- /start CODE ----
   if (update.message?.text) {
@@ -313,6 +388,14 @@ Deno.serve(async (req) => {
       ? facts.adminIds.includes(String(info.seller_telegram_id))
       : false;
 
+    // getChatMember is the membership proof for the buyer before payment.
+    const member = await tgCall(TG_BOT_TOKEN, 'getChatMember', {
+      chat_id: facts.chatId, user_id: from.id,
+    });
+    const memberStatus = member.data?.result?.status as string | undefined;
+    const isMember = ['creator', 'administrator', 'member'].includes(memberStatus ?? '')
+      || (memberStatus === 'restricted' && member.data?.result?.is_member === true);
+
     const { data: done, error: finishError } = await admin.rpc('transfer_verify_finish', {
       p_code: code,
       p_tg_id: from.id,
@@ -321,9 +404,14 @@ Deno.serve(async (req) => {
       p_seller_admin: sellerAdmin,
       p_chat_id: facts.chatId,
       p_chat_title: facts.title,
+      p_is_member: isMember,
+      p_tg_name: displayName(from),
     });
     if (finishError) console.error(`transfer_verify_finish(${code}) failed: ${finishError.message}`);
-    const result = done as { ok?: boolean; error?: string; message?: string } | null;
+    const result = done as {
+      ok?: boolean; error?: string; message?: string; locked?: boolean;
+      username?: string; seller_telegram_id?: string | null;
+    } | null;
 
     if (finishError) {
       await answerCallback(TG_BOT_TOKEN, cq.id,
@@ -348,10 +436,31 @@ Deno.serve(async (req) => {
         `✅ ${html(facts.title ?? info.asset_ref ?? 'channel')}`,
         html(result.message ?? 'Verified. Go back to MelaSeek.'),
         '',
+        `You: ${html(displayName(from) ?? 'Telegram account')}` +
+          (from.username ? ` · @${html(from.username)}` : ''),
         `Telegram id: <code>${from.id}</code>`,
         'This code cannot be used again.',
       ].join('\n'),
     );
+
+    // Tell the seller, in Telegram, exactly who must receive the channel.
+    if (result.locked && result.seller_telegram_id) {
+      await sendMessage(
+        TG_BOT_TOKEN,
+        Number(result.seller_telegram_id),
+        [
+          '<b>Buyer account locked</b>',
+          '',
+          `Channel: <b>${html(facts.title ?? info.asset_ref ?? 'channel')}</b>`,
+          `Transfer it to: <b>${html(displayName(from) ?? 'Buyer')}</b>` +
+            (from.username ? ` · @${html(from.username)}` : ''),
+          `Telegram id: <code>${from.id}</code>`,
+          '',
+          'This exact account is locked to the deal. Do not transfer to anyone else.',
+          'Keep @MelaSeek_verify_bot as an admin. If the bot is removed, the money freezes for support review.',
+        ].join('\n'),
+      );
+    }
     return new Response('ok');
   }
 

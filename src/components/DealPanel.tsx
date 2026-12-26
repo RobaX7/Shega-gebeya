@@ -841,6 +841,12 @@ export default function DealPanel({
   const disputed = deal.status === 'disputed';
   const value = Number(deal.amount);
   const step = stepIndex(deal.status);
+  const transfer = transfers[deal.id];
+  // A Telegram transfer must lock the buyer's numeric id before any money
+  // moves. The server enforces this too; here it stops a dead-end tap.
+  const needsBuyerVerify = !!transfer
+    && (transfer.method === 'telegram_channel' || transfer.method === 'telegram_group')
+    && !transfer.buyer_locked_at;
 
   const primary =
     'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
@@ -921,6 +927,7 @@ export default function DealPanel({
         {transfers[deal.id] && (
           <TransferPanel
             dealId={deal.id}
+            dealStatus={deal.status}
             transfer={transfers[deal.id]}
             me={me}
             onChanged={() => { void load(); }}
@@ -960,12 +967,18 @@ export default function DealPanel({
         <div className="mt-3 space-y-2">
           {can('accept_pay') && (
             <>
+              {needsBuyerVerify && (
+                <p className="text-[10.5px] leading-relaxed text-accent font-semibold text-center px-2">
+                  Verify with Telegram first. The seller will transfer the account to that exact Telegram id.
+                </p>
+              )}
               <button
                 onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
-                disabled={!!busy}
+                disabled={!!busy || needsBuyerVerify}
                 className={primary}
               >
-                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept &amp; pay {birr(value)}
+                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />}
+                {needsBuyerVerify ? 'Verify with Telegram first' : `Accept & pay ${birr(value)}`}
               </button>
               {can('topup') && (
                 <button
