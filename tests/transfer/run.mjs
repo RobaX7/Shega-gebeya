@@ -42,6 +42,7 @@ for (const file of [
   'supabase/migrations/20261226000000_verified_transfer_escrow.sql',
   'supabase/migrations/20261226020000_offer_ownership_precheck.sql',
   'supabase/migrations/20261226030000_telegram_bot_verify.sql',
+  'supabase/migrations/20261226040000_transfer_offer_drafts.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -388,6 +389,119 @@ let deal1;
 
   const codeLeak = await one(`select has_column_privilege('authenticated','public.transfer_verify_codes','code','SELECT') as v`);
   check('the browser cannot read codes from the table', codeLeak.v === false, String(codeLeak.v));
+}
+
+// --------------------- 17. the composer draft survives leaving the app ------
+// The bug: opening Telegram lost the whole offer. These checks prove the draft
+// is on the server, is restored with every field and its code, and is removed
+// only by the person's own Cancel (or by sending the offer).
+{
+  await act(SELLER);
+  const saved = j((await one(
+    `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
+    [conv, 'selling', 'telegram_channel', '@draftchan', 'Mela Draft', 1200,
+      'note one', 4, null, null])).r);
+  check('the composer draft is saved on the server',
+    saved.success === true && !!saved.id, JSON.stringify(saved));
+
+  const row = await one(`select title, amount, note, delivery_days, side, asset_type, asset_ref_norm
+    from public.transfer_offer_drafts where id = $1`, [saved.id]);
+  check('the draft keeps every field',
+    row?.title === 'Mela Draft' && Number(row?.amount) === 1200 && row?.note === 'note one'
+      && row?.delivery_days === 4 && row?.side === 'selling' && row?.asset_ref_norm === '@draftchan',
+    JSON.stringify(row));
+
+  // A second save (a new code, or an edit) updates the same row.
+  const again = j((await one(
+    `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
+    [conv, 'selling', 'telegram_channel', '@DRAFTCHAN', 'Mela Draft 2', 1300, null, 5, null, null])).r);
+  const count = await one(`select count(*)::int as n from public.transfer_offer_drafts
+    where user_id = $1 and conversation_id = $2`, [SELLER, conv]);
+  check('a second save updates the same draft, it makes no duplicate',
+    again.id === saved.id && count.n === 1, `id ${saved.id} -> ${again.id}, rows=${count.n}`);
+
+  await act(BUYER);
+  const theirs = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('the other person sees no draft', theirs === null, JSON.stringify(theirs));
+
+  await act(SELLER);
+  const mine = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('the owner reads the draft back after a reload',
+    mine?.id === saved.id && mine?.asset_ref === '@DRAFTCHAN' && Number(mine?.amount) === 1300,
+    `id=${mine?.id} ref=${mine?.asset_ref} amount=${mine?.amount}`);
+
+  // A code attaches to the draft, and the draft survives it expiring.
+  const code1 = await newCode(SELLER, 'seller', 'telegram_channel', '@DRAFTCHAN');
+  await rows(`select public.transfer_draft_attach_code($1,$2)`, [saved.id, code1.id]);
+  const live = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('the restored draft shows its live code',
+    live?.verification === 'pending' && live?.code === code1.code,
+    `verification=${live?.verification} code=${live?.code}`);
+
+  await rows(`update public.transfer_verify_codes set expires_at = now() - interval '1 minute'
+    where id = $1`, [code1.id]);
+  const dead = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('an expired code keeps the draft and shows it expired',
+    dead?.id === saved.id && dead?.verification === 'expired',
+    `id=${dead?.id} verification=${dead?.verification}`);
+
+  // Clear this run's older codes so the 6-per-10-minutes guard does not block
+  // the new code (that guard has its own checks above).
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  const code2 = await newCode(SELLER, 'seller', 'telegram_channel', '@DRAFTCHAN');
+  await rows(`select public.transfer_draft_attach_code($1,$2)`, [saved.id, code2.id]);
+  const fresh = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('a new code attaches to the same draft',
+    fresh?.id === saved.id && fresh?.verification === 'pending' && fresh?.code === code2.code,
+    `id=${fresh?.id} verification=${fresh?.verification}`);
+
+  await open(code2.code, TG_SELLER);
+  const done = await finish(code2.code, TG_SELLER, TG_SELLER, { title: 'Mela Draft Channel' });
+  const verified = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('a confirmed draft stays, reads used and verified',
+    done.ok === true && verified?.id === saved.id && verified?.verification === 'used'
+      && verified?.verified === true,
+    `confirm=${done.ok} verification=${verified?.verification} verified=${verified?.verified}`);
+
+  // Somebody outside the chat cannot make or read a draft.
+  await act(OTHER);
+  const intruder = j((await one(
+    `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
+    [conv, 'selling', 'telegram_channel', '@nope', 'Nope', 10, null, null, null, null])).r);
+  check('a person outside the chat cannot save a draft',
+    /not your chat/i.test(intruder?.error ?? ''), intruder?.error);
+
+  // Only the person's Cancel removes it.
+  await act(SELLER);
+  const removed = j((await one(`select public.transfer_draft_cancel($1) as r`, [saved.id])).r);
+  const gone = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('my Cancel removes the draft, and the read is then empty',
+    removed.success === true && removed.removed === 1 && gone === null,
+    `removed=${removed.removed} after=${JSON.stringify(gone)}`);
+
+  // Sending the offer turns the draft into the offer.
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@draftsend','telegram_channel',true,'test')`, [SELLER]);
+  const sendDraft = j((await one(
+    `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
+    [conv, 'selling', 'telegram_channel', '@draftsend', 'Send me', 400, null, null, null, null])).r);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Send me', 400, null, null, null, true, 'telegram_channel', null,
+      '@draftsend', null, null])).r);
+  const left = await one(`select count(*)::int as n from public.transfer_offer_drafts where id = $1`,
+    [sendDraft.id]);
+  check('sending the offer turns the draft into the offer',
+    made.success === true && left.n === 0, `offer=${JSON.stringify(made)} drafts=${left.n}`);
+
+  const lock = await one(`select relrowsecurity as rls,
+    (select count(*)::int from pg_policies where schemaname='public' and tablename='transfer_offer_drafts') as p
+    from pg_class where relname='transfer_offer_drafts'`);
+  check('drafts are locked (RLS on, no policy)',
+    lock.rls === true && lock.p === 0, `rls=${lock.rls} policies=${lock.p}`);
+
+  const priv = await one(`select has_table_privilege('authenticated','public.transfer_offer_drafts','SELECT') as v`);
+  check('the browser cannot read draft rows directly', priv.v === false, String(priv.v));
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

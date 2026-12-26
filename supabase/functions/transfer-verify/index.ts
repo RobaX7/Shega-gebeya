@@ -718,6 +718,9 @@ Deno.serve(async (req) => {
     if (!role) return json({ error: 'Say who is verifying' }, 400);
 
     const dealId = String(body.deal_id ?? '');
+    // The composer saves a draft first; its id arrives here so the code is
+    // attached to the draft and can be found again after a reload.
+    const draftId = String(body.draft_id ?? '');
     let assetType = String(body.asset_type ?? '').trim();
     let assetRef = String(body.asset_ref ?? '').trim();
     let transferRow: Transfer | null = null;
@@ -751,6 +754,14 @@ Deno.serve(async (req) => {
       assetRef = transferRow.asset_ref;
     } else {
       if (role !== 'seller') return json({ error: 'A buyer code needs an offer' }, 400);
+      if (draftId) {
+        const { data: draft } = await admin
+          .from('transfer_offer_drafts').select('*').eq('id', draftId).maybeSingle();
+        if (!draft) return json({ error: 'That draft is gone. Press Verify with Telegram again.' }, 404);
+        if (draft.user_id !== user.id) return json({ error: 'That is not your draft' }, 403);
+        assetType = String(draft.asset_type ?? '');
+        assetRef = String(draft.asset_ref ?? '');
+      }
       if (!['telegram_channel', 'telegram_group'].includes(assetType)) {
         return json({ error: 'Only Telegram channels and groups use a bot code' }, 400);
       }
@@ -779,9 +790,16 @@ Deno.serve(async (req) => {
       p_id: c.id, p_chat: facts.chatId, p_title: facts.title,
     });
 
+    // Keep the draft and its code together, so reopening the chat restores the
+    // same panel: same code, same status, same fields.
+    if (draftId) {
+      await admin.rpc('transfer_draft_attach_code', { p_draft: draftId, p_code: c.id });
+    }
+
     const bot = TG_BOT_USERNAME || 'MelaSeek_verify_bot';
     return json({
       id: c.id,
+      draft_id: draftId || null,
       code: c.code,
       expires_at: c.expires_at,
       chat_title: facts.title,

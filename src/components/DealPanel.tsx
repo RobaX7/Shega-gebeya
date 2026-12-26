@@ -14,7 +14,9 @@ import TransferPanel from '@/components/TransferPanel';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
   linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer,
+  loadOfferDraft, saveOfferDraft, cancelOfferDraft, refNorm,
   type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
+  type VerifyStart, type VerifyStatus,
 } from '@/lib/transfer';
 import TelegramVerify from '@/components/TelegramVerify';
 
@@ -125,6 +127,15 @@ export default function DealPanel({
   const [links, setLinks] = useState<Record<string, IdentityLink>>({});
   const [triedOauth, setTriedOauth] = useState<string[]>([]);
 
+  // The composer draft lives on the server, so opening Telegram, closing the
+  // app or reloading the page never loses the fields or the code.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftPass, setDraftPass] = useState<string | null>(null);
+  const [restoredStart, setRestoredStart] = useState<VerifyStart | null>(null);
+  const [restoredStatus, setRestoredStatus] = useState<VerifyStatus['status']>(undefined);
+  const openRef = useRef(onOpenOffer);
+  useEffect(() => { openRef.current = onOpenOffer; });
+
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -213,11 +224,67 @@ export default function DealPanel({
     };
   }, [conversationId, load, sellerId, scheduleLoad]);
 
+  // ---------- restore a saved draft ----------
+  // Runs when the chat opens and again every time the app comes back from
+  // Telegram or the background. It never deletes anything.
+  const loadDraft = useCallback(async () => {
+    if (!user) return;
+    const d = await loadOfferDraft(conversationId);
+    if (!d) {
+      setDraftId(null); setDraftPass(null); setRestoredStart(null); setRestoredStatus(undefined);
+      return;
+    }
+    setDraftId(d.id);
+    setSide(d.side === 'buying' ? 'buying' : 'selling');
+    setAssetType(d.asset_type as AssetType);
+    setAssetRef(d.asset_ref);
+    setTitle(d.title ?? '');
+    setAmount(d.amount != null ? String(d.amount) : '');
+    setNote(d.note ?? '');
+    setDays(d.delivery_days ? String(d.delivery_days) : '');
+    setProductId(d.product_id ?? '');
+    setCounterOf(d.counter_of ?? null);
+    setDraftPass(d.verified ? `${d.asset_type}|${refNorm(d.asset_ref)}` : null);
+    const bot = TELEGRAM_BOT_USERNAME;
+    setRestoredStatus((d.verification as VerifyStatus['status']) ?? undefined);
+    setRestoredStart(d.code ? {
+      id: d.verify_code_id ?? '',
+      code: d.code,
+      expires_at: d.expires_at ?? '',
+      chat_title: d.chat_title ?? d.asset_ref,
+      bot_username: bot,
+      deep_link: `https://t.me/${bot}?start=${d.code}`,
+      manual_command: `/start ${d.code}`,
+    } : null);
+    // A live code means the person is coming back from Telegram: reopen the
+    // composer with the same draft and the same code. Otherwise the saved-draft
+    // bar in the chat offers Continue.
+    if (d.verification === 'pending' || d.verification === 'opened') openRef.current();
+  }, [conversationId, user]);
+
+  useEffect(() => {
+    void loadDraft();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void loadDraft();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+    };
+  }, [loadDraft]);
+
   // ---------- ownership check inside the composer ----------
   const offerFields = assetType ? OFFER_FIELDS[assetType] : null;
   const senderIsSeller = side === 'selling';
   // A pass belongs to one exact link: any edit asks for a new check.
   const needsCheck = !!offerFields?.autoCheck && senderIsSeller;
+  // The saved draft can carry a pass that this session never ran.
+  const ownershipOk = !!checkResult?.passed
+    || (!!assetType && draftPass === `${assetType}|${refNorm(assetRef)}`);
 
   useEffect(() => { setCheckResult(null); }, [assetRef, assetType]);
 
@@ -256,6 +323,20 @@ export default function DealPanel({
     if (res?.error) { setCheckResult({ error: res.error }); return; }
     setCheckResult(res);
   };
+
+  // Save the whole composer before the code is made. Requirement: the offer
+  // must survive opening Telegram, killing the app or losing the network.
+  const ensureDraft = useCallback(async (): Promise<string | null> => {
+    if (draftId) return draftId;
+    if (!assetType) return null;
+    const res = await saveOfferDraft({
+      conversationId, side, assetType, assetRef, title, amount, note,
+      deliveryDays: days, productId, counterOf,
+    });
+    if ('error' in res) { push(res.error, 'error'); return null; }
+    setDraftId(res.id);
+    return res.id;
+  }, [draftId, assetType, conversationId, side, assetRef, title, amount, note, days, productId, counterOf, push]);
 
   const connectOauth = async (provider: 'discord' | 'github') => {
     const auth = supabase.auth as unknown as {
@@ -312,7 +393,30 @@ export default function DealPanel({
     setSide(me === sellerId ? 'selling' : 'buying');
     setAssetType(null); setPickerOpen(false);
     setAssetRef(''); setBotToken(''); setCheckResult(null);
+    setDraftId(null); setDraftPass(null); setRestoredStart(null); setRestoredStatus(undefined);
   };
+
+  // My own Cancel is the only thing that removes a draft (besides sending).
+  const discardDraft = async () => {
+    if (draftId) {
+      const res = await cancelOfferDraft(draftId);
+      if (res.error) { push(res.error, 'error'); return; }
+    }
+    resetForm();
+  };
+
+  // Once a draft exists, edits to the fields are saved too, so a later kill of
+  // the app restores the newest values. A closed composer never deletes it.
+  useEffect(() => {
+    if (!offerOpen || !draftId || !assetType) return;
+    const t = window.setTimeout(() => {
+      void saveOfferDraft({
+        conversationId, side, assetType, assetRef, title, amount, note,
+        deliveryDays: days, productId, counterOf,
+      });
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, [offerOpen, draftId, conversationId, side, assetType, assetRef, title, amount, note, days, productId, counterOf]);
 
   // Picking a listed type is the only way to turn the verified transfer on.
   // "Other (not verified)" turns it off again; typing alone never enables it.
@@ -338,7 +442,7 @@ export default function DealPanel({
         push('Add the link or username of the account', 'error');
         return;
       }
-      if (needsCheck && !checkResult?.passed) {
+      if (needsCheck && !ownershipOk) {
         push('Run the ownership check first', 'error');
         return;
       }
@@ -356,7 +460,12 @@ export default function DealPanel({
         p_proof_note: null,
         p_proof_url: null,
       }, 'offer');
-      if (ok) resetForm();
+      if (ok) {
+        // The trigger already removed the matching draft; this covers any
+        // draft that did not match exactly, so no stale draft is left behind.
+        if (draftId) void cancelOfferDraft(draftId);
+        resetForm();
+      }
       return;
     }
 
@@ -576,6 +685,11 @@ export default function DealPanel({
                   role="seller"
                   assetType={assetType ?? undefined}
                   assetRef={assetRef.trim()}
+                  draftId={draftId}
+                  ensureDraft={ensureDraft}
+                  initial={restoredStart}
+                  initialStatus={restoredStatus}
+                  onDraftId={setDraftId}
                   compact
                   onVerified={() => { void checkOwnership(); }}
                   hint="MelaSeek gives you a code. The bot checks that you are the channel creator."
@@ -639,10 +753,10 @@ export default function DealPanel({
                 </button>
               )}
 
-              {checkResult?.passed && (
+              {ownershipOk && (
                 <p className="px-1 text-[11px] font-bold text-accent flex items-start gap-1">
                   <Check size={12} className="mt-0.5 shrink-0" /> Ownership confirmed
-                  {checkResult.reason ? <span className="font-medium text-muted"> · {checkResult.reason}</span> : null}
+                  {checkResult?.reason ? <span className="font-medium text-muted"> · {checkResult.reason}</span> : null}
                 </p>
               )}
               {!checkResult?.passed && (checkResult?.error || checkResult?.reason) && (
@@ -665,7 +779,7 @@ export default function DealPanel({
           )}
           <button
             onClick={submitOffer}
-            disabled={busy === 'offer' || (needsCheck && !checkResult?.passed)}
+            disabled={busy === 'offer' || (needsCheck && !ownershipOk)}
             className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
           >
             {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
@@ -674,13 +788,49 @@ export default function DealPanel({
           <p className="mt-2 text-center text-[10.5px] text-faint">
             Offers expire after 48 hours. The payer's funds are held in escrow when an offer is accepted.
           </p>
+          {draftId && (
+            <button
+              type="button"
+              onClick={() => void discardDraft()}
+              className="mt-1 w-full text-center text-[10.5px] font-bold text-muted"
+            >
+              Cancel draft
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
+  // A saved draft that is not open right now gets one small bar. Nothing here
+  // deletes it: Continue reopens the composer, Discard is the person's Cancel.
+  const draftBar = draftId ? (
+    <div className="px-3 pt-2">
+      <div className="max-w-3xl mx-auto rounded-2xl bg-surface ring-1 ring-hairline/[0.07] p-2.5 flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-[11.5px] text-muted">
+          <span className="font-bold text-fg">Offer draft saved</span>
+          {assetType ? ` · ${assetOption(assetType).label}` : ''}
+        </p>
+        <button
+          type="button"
+          onClick={onOpenOffer}
+          className="text-[11px] font-bold text-accent shrink-0"
+        >
+          Continue
+        </button>
+        <button
+          type="button"
+          onClick={() => void discardDraft()}
+          className="text-[11px] font-bold text-muted shrink-0"
+        >
+          Discard
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   const deal = deals.find((d) => ACTIVE.includes(d.status));
-  if (!deal) return null;
+  if (!deal) return draftBar;
 
   const myBalance = Number(profile?.balance ?? 0);
   // Roles and buttons come from ONE function fed only by the offer row and my
@@ -700,6 +850,8 @@ export default function DealPanel({
   const pending = () => <Loader2 size={15} className="animate-spin" />;
 
   return (
+    <>
+    {draftBar}
     <div className="px-3 pt-2">
       <div
         className={`max-w-3xl mx-auto rounded-[20px] bg-surface/95 backdrop-blur ring-1 p-3.5 sheet-in ${
@@ -1007,5 +1159,6 @@ export default function DealPanel({
         </p>
       </div>
     </div>
+    </>
   );
 }

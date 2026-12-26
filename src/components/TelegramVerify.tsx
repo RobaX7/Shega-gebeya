@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 import {
-  startTelegramVerify, verifyCodeStatus, type VerifyStart,
+  startTelegramVerify, verifyCodeStatus, type VerifyStart, type VerifyStatus,
 } from '@/lib/transfer';
 
 interface Props {
@@ -13,8 +13,17 @@ interface Props {
   /** The composer has no offer yet, so it sends the link instead. */
   assetType?: string;
   assetRef?: string;
+  /** The saved draft this code belongs to (composer). */
+  draftId?: string | null;
+  /** Save the composer fields first, so closing the app cannot lose them. */
+  ensureDraft?: () => Promise<string | null>;
+  /** A saved draft and its code, when the composer is restored. */
+  initial?: VerifyStart | null;
+  initialStatus?: VerifyStatus['status'];
   /** Called once when the bot confirmed. */
   onVerified: () => void;
+  /** The draft was made, so the composer can keep its id. */
+  onDraftId?: (id: string | null) => void;
   /** Short line under the button. */
   hint?: string;
   compact?: boolean;
@@ -35,20 +44,28 @@ const left = (iso?: string) => {
  * No Telegram Login Widget: it needs the page origin to be the bot's domain,
  * and the Android app runs on https://localhost. The bot compares the sender's
  * numeric Telegram id with the channel creator instead.
+ *
+ * The composer saves a server-side draft before the first code. This panel can
+ * therefore be rebuilt from `initial` after the app is closed or the page
+ * reloads, with the same code and the same status.
  */
 export default function TelegramVerify({
-  role, dealId, assetType, assetRef, onVerified, hint, compact,
+  role, dealId, assetType, assetRef, draftId, ensureDraft,
+  initial, initialStatus, onVerified, onDraftId, hint, compact,
 }: Props) {
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
-  const [start, setStart] = useState<VerifyStart | null>(null);
+  const [start, setStart] = useState<VerifyStart | null>(initial ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<'pending' | 'opened' | 'used' | 'failed' | 'expired'>('pending');
+  const [status, setStatus] = useState<NonNullable<VerifyStatus['status']>>(
+    (initialStatus as NonNullable<VerifyStatus['status']>) ?? 'pending',
+  );
   const [reason, setReason] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const done = useRef(false);
 
   const poll = useCallback(async (id: string) => {
+    if (!id) return;
     const res = await verifyCodeStatus(id);
     if (res.error) return;
     if (res.status) setStatus(res.status);
@@ -62,15 +79,35 @@ export default function TelegramVerify({
     if (res.status === 'expired') setError('The code expired. Make a new one.');
   }, [onVerified, push]);
 
+  // A saved draft arrives after the first render when the chat restores it.
+  useEffect(() => {
+    if (initial && !start) {
+      setStart(initial);
+      setStatus((initialStatus as NonNullable<VerifyStatus['status']>) ?? 'pending');
+    }
+  }, [initial, initialStatus, start]);
+
   // One poll loop per live code; stops as soon as it is used or dead.
+  // Coming back from Telegram polls at once instead of waiting 3 seconds.
   useEffect(() => {
     if (!start) return;
     if (status === 'used' || status === 'failed' || status === 'expired') return;
+    const id = start.id;
+    void poll(id);
     const t = window.setInterval(() => {
       setTick((n) => n + 1);
-      void poll(start.id);
+      void poll(id);
     }, 3000);
-    return () => window.clearInterval(t);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void poll(id);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [start, status, poll]);
 
   const begin = async () => {
@@ -78,11 +115,18 @@ export default function TelegramVerify({
     setError(null);
     setReason(null);
     done.current = false;
-    const res = await startTelegramVerify({ role, dealId, assetType, assetRef });
+    // The draft must exist before the code, so a reload can always find both.
+    let id = draftId ?? null;
+    if (!id && ensureDraft) {
+      id = await ensureDraft();
+      if (!id) { setBusy(false); return; }
+    }
+    const res = await startTelegramVerify({ role, dealId, assetType, assetRef, draftId: id ?? undefined });
     setBusy(false);
     if ('error' in res) { setError(res.error); return; }
     setStart(res);
     setStatus('pending');
+    if (res.draft_id) onDraftId?.(res.draft_id);
   };
 
   // The Android webview has no tabs: open the bot in the Telegram app itself.
@@ -148,7 +192,7 @@ export default function TelegramVerify({
 
           <p className="mt-1 text-[10px] text-muted">
             {expired || status === 'expired'
-              ? 'This code expired. Make a new one.'
+              ? 'This code expired. Make a new one — your draft is saved.'
               : `Expires in ${left(start.expires_at)} · one use only`}
           </p>
 
@@ -189,6 +233,12 @@ export default function TelegramVerify({
         </p>
       )}
 
+      {status === 'failed' && !error && (
+        <p className="mt-1 text-[10.5px] leading-relaxed text-danger break-words">
+          The check did not pass. Your draft is saved. Make a new code and try again.
+        </p>
+      )}
+
       {error && (
         <p className="mt-1 text-[10.5px] leading-relaxed text-danger break-words flex items-start gap-1">
           <X size={11} className="mt-0.5 shrink-0" /> {error}
@@ -209,7 +259,7 @@ export default function TelegramVerify({
           disabled={busy}
           className="ml-auto text-[10.5px] font-bold text-muted"
         >
-          New code
+          {status === 'used' || status === 'pending' || status === 'opened' ? 'New code' : 'Get a new code'}
         </button>
       </div>
     </div>

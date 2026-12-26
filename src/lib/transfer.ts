@@ -293,6 +293,85 @@ export interface VerifyStart {
   bot_username: string;
   deep_link: string;
   manual_command: string;
+  /** The saved draft this code belongs to (composer only). */
+  draft_id?: string | null;
+}
+
+/**
+ * A draft of the offer composer, kept on the server.
+ *
+ * The composer writes this as soon as verification starts, so opening
+ * Telegram, closing the app or reloading the page cannot lose the work.
+ */
+export interface DraftRow {
+  id: string;
+  conversation_id: string;
+  side: 'selling' | 'buying';
+  asset_type: AssetType;
+  asset_ref: string;
+  title: string | null;
+  amount: number | null;
+  note: string | null;
+  delivery_days: number | null;
+  product_id: string | null;
+  counter_of: string | null;
+  verified: boolean;
+  verify_code_id: string | null;
+  code: string | null;
+  expires_at: string | null;
+  chat_title: string | null;
+  verification: 'pending' | 'opened' | 'used' | 'failed' | 'expired' | null;
+  updated_at: string;
+}
+
+export interface DraftInput {
+  conversationId: string;
+  side: 'selling' | 'buying';
+  assetType: string;
+  assetRef: string;
+  title?: string;
+  amount?: string;
+  note?: string;
+  deliveryDays?: string;
+  productId?: string;
+  counterOf?: string | null;
+}
+
+/** Read my own draft in this chat, or null. The other side never sees it. */
+export async function loadOfferDraft(conversationId: string): Promise<DraftRow | null> {
+  const { data, error } = await supabase.rpc('transfer_draft_get', { p_conversation: conversationId });
+  if (error) return null;
+  return (data as DraftRow | null) ?? null;
+}
+
+/** Save (or update) my draft. One draft per chat: the second call updates it. */
+export async function saveOfferDraft(d: DraftInput): Promise<{ id: string } | { error: string }> {
+  const amount = Number(d.amount);
+  const days = Number(d.deliveryDays);
+  const { data, error } = await supabase.rpc('transfer_draft_save', {
+    p_conversation: d.conversationId,
+    p_side: d.side,
+    p_asset_type: d.assetType,
+    p_asset_ref: d.assetRef.trim(),
+    p_title: d.title?.trim() || null,
+    p_amount: Number.isFinite(amount) && amount > 0 ? amount : null,
+    p_note: d.note?.trim() || null,
+    p_delivery_days: Number.isFinite(days) && days > 0 ? Math.floor(days) : null,
+    p_product_id: d.productId || null,
+    p_counter_of: d.counterOf || null,
+  });
+  if (error) return { error: error.message };
+  const res = (data ?? {}) as { id?: string; error?: string };
+  if (res.error) return { error: res.error };
+  if (!res.id) return { error: 'The draft was not saved' };
+  return { id: res.id };
+}
+
+/** My own Cancel. This is the only way a draft is removed, besides sending. */
+export async function cancelOfferDraft(id: string): Promise<{ success?: boolean; error?: string }> {
+  const { data, error } = await supabase.rpc('transfer_draft_cancel', { p_id: id });
+  if (error) return { error: error.message };
+  return (data ?? {}) as { success?: boolean; error?: string };
 }
 
 export interface VerifyStatus {
@@ -314,6 +393,8 @@ export async function startTelegramVerify(args: {
   dealId?: string;
   assetType?: string;
   assetRef?: string;
+  /** The saved composer draft this code is for. */
+  draftId?: string;
 }): Promise<VerifyStart | { error: string }> {
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: {
@@ -322,6 +403,7 @@ export async function startTelegramVerify(args: {
       ...(args.dealId ? { deal_id: args.dealId } : {}),
       ...(args.assetType ? { asset_type: args.assetType } : {}),
       ...(args.assetRef ? { asset_ref: args.assetRef } : {}),
+      ...(args.draftId ? { draft_id: args.draftId } : {}),
     },
   });
   if (error) return { error: error.message } as { error: string };
