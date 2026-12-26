@@ -160,6 +160,10 @@ begin
   null;
 
   perform set_config('shega.deal_rpc', '1', true);
+  -- Production also closes the chat's old pending offer first.
+  update public.deals
+     set status = 'superseded', closed_at = now(), updated_at = now()
+   where conversation_id = p_conversation and status = 'pending';
   insert into public.deals
     (conversation_id, title, amount, note, buyer_id, seller_id, payer_id, payee_id,
      status, created_by, delivery_days)

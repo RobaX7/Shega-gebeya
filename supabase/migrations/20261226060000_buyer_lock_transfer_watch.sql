@@ -1012,7 +1012,7 @@ begin
     -- The seller replacing their own unpaid offer is not an error: the old
     -- offer is closed, then the new one is sent. A funded offer is untouched.
     if v_sender_sells and v_dup.created_by = v_uid
-       and v_dup_deal.status::text = 'pending' then
+       and v_dup_deal.status::text in ('pending', 'superseded') then
       perform set_config('shega.deal_rpc', '1', true);
       update public.deals
          set status = 'superseded', superseded_by = v_deal.id,
@@ -1084,3 +1084,43 @@ $$;
 
 revoke all on function public.create_transfer_offer(uuid, text, numeric, text, int, uuid, boolean, text, text, text, text, text) from public;
 grant execute on function public.create_transfer_offer(uuid, text, numeric, text, int, uuid, boolean, text, text, text, text, text) to authenticated;
+
+-- 12. A superseded deal also closes its transfer row -------------------------
+-- create_deal_offer() supersedes the chat's old pending deal before the new
+-- transfer row is written. Without this branch the old transfer stayed live
+-- and blocked the new offer with "already in an open offer".
+create or replace function public.transfer_sync_deal_status()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if new.status::text is distinct from old.status::text then
+    if new.status::text = 'disputed' then
+      update public.transfer_offers set status = 'disputed', updated_at = now()
+       where deal_id = new.id and status not in ('released', 'refunded');
+    elsif new.status::text = 'superseded' then
+      update public.transfer_offers set status = 'superseded', updated_at = now()
+       where deal_id = new.id and status not in ('released', 'refunded');
+    elsif new.status::text = 'refunded' then
+      insert into public.transfer_audit (deal_id, action, detail)
+      values (new.id, 'refunded', jsonb_build_object('from', old.status));
+      update public.transfer_offers set status = 'refunded', updated_at = now()
+       where deal_id = new.id and status <> 'refunded';
+    elsif new.status::text = 'released' then
+      update public.transfer_offers set status = 'released', updated_at = now()
+       where deal_id = new.id and status <> 'released';
+    elsif new.status::text = 'cancelled' then
+      update public.transfer_offers set status = 'cancelled', updated_at = now()
+       where deal_id = new.id and status not in ('released', 'refunded');
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists transfer_sync_deal_status on public.deals;
+create trigger transfer_sync_deal_status
+  after update on public.deals
+  for each row execute function public.transfer_sync_deal_status();
