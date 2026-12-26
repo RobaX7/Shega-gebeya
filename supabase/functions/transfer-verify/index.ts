@@ -689,9 +689,20 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   const authHeader = req.headers.get('Authorization') ?? '';
-  // The bot webhook registration is a one-off admin task. It may be started
-  // from the dashboard with the service role key instead of a user session.
-  const serviceCall = !!SERVICE_KEY && authHeader === `Bearer ${SERVICE_KEY}`;
+  // The bot webhook registration and the watcher are server tasks. Accept both
+  // the current secret key and a valid legacy service_role JWT (the gateway
+  // already checks the signature when verify_jwt is on).
+  const jwtRole = (() => {
+    try {
+      const part = authHeader.replace(/^Bearer\s+/i, '').split('.')[1] ?? '';
+      const raw = part.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = raw.padEnd(Math.ceil(raw.length / 4) * 4, '=');
+      return JSON.parse(atob(padded))?.role ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  const serviceCall = !!SERVICE_KEY && (authHeader === `Bearer ${SERVICE_KEY}` || jwtRole === 'service_role');
 
   const body = await req.json().catch(() => ({}));
   const action = body.action ?? 'check';

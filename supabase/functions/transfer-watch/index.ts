@@ -66,7 +66,19 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   const auth = req.headers.get('Authorization') ?? '';
-  if (!SERVICE_KEY || auth !== `Bearer ${SERVICE_KEY}`) {
+  // Accept the current secret key and a valid legacy service_role JWT. The
+  // gateway already verified the JWT signature (verify_jwt is on).
+  const jwtRole = (() => {
+    try {
+      const part = auth.replace(/^Bearer\s+/i, '').split('.')[1] ?? '';
+      const raw = part.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = raw.padEnd(Math.ceil(raw.length / 4) * 4, '=');
+      return JSON.parse(atob(padded))?.role ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!SERVICE_KEY || (auth !== `Bearer ${SERVICE_KEY}` && jwtRole !== 'service_role')) {
     return json({ error: 'forbidden' }, 403);
   }
   if (!TG_BOT_TOKEN) return json({ error: 'Telegram bot is not configured' }, 503);
