@@ -22,7 +22,7 @@ interface DealRow {
   created_at: string | null;
 }
 
-type Decision = 'verify_transfer' | 'reject_transfer' | 'release' | 'refund';
+type Decision = 'verify_ownership' | 'verify_transfer' | 'reject_transfer' | 'release' | 'refund';
 
 interface Row extends TransferRow {
   deal: DealRow | null;
@@ -203,6 +203,7 @@ export default function AdminTransfers() {
               <div className="border-t border-hairline/10 p-4 space-y-3 bg-surface2/50">
                 <div className="grid grid-cols-2 gap-2">
                   {([
+                    ['verify_ownership', 'Confirm ownership'],
                     ['verify_transfer', 'Confirm transfer'],
                     ['reject_transfer', 'Not verified'],
                     ['release', 'Pay seller'],

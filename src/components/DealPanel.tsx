@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
-  Wallet, CircleAlert, RefreshCw, ChevronDown,
+  Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -12,10 +12,10 @@ import { offerView } from '@/lib/offerActions';
 import { publicProducts } from '@/lib/productVisibility';
 import TransferPanel from '@/components/TransferPanel';
 import {
-  ASSET_OPTIONS, assetOption, loadTransfer, type AssetOption, type AssetType, type TransferRow,
-  METHOD_HELP,
+  ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
+  linkOauthIdentity, linkTelegramPayload, mountTelegramLogin, TELEGRAM_BOT_USERNAME,
+  type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
 } from '@/lib/transfer';
-import { uploadProductImage } from '@/lib/imageUpload';
 
 export interface DealRow {
   id: string;
@@ -116,9 +116,15 @@ export default function DealPanel({
   const [pickerOpen, setPickerOpen] = useState(false);
   const transferOn = assetType !== null && assetType !== 'other';
   const [assetRef, setAssetRef] = useState('');
-  const [proofNote, setProofNote] = useState('');
-  const [proofKey, setProofKey] = useState('');
-  const [proofBusy, setProofBusy] = useState(false);
+  // Ownership is proven in the composer, so a listed type asks only for the
+  // link, the connected platform, and the check button.
+  const [botToken, setBotToken] = useState('');
+  const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [links, setLinks] = useState<Record<string, IdentityLink>>({});
+  const [triedOauth, setTriedOauth] = useState<string[]>([]);
+  const [tgWidget, setTgWidget] = useState(false);
+  const tgRef = useRef<HTMLDivElement | null>(null);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -208,6 +214,74 @@ export default function DealPanel({
     };
   }, [conversationId, load, sellerId, scheduleLoad]);
 
+  // ---------- ownership check inside the composer ----------
+  const offerFields = assetType ? OFFER_FIELDS[assetType] : null;
+  const senderIsSeller = side === 'selling';
+  // A pass belongs to one exact link: any edit asks for a new check.
+  const needsCheck = !!offerFields?.autoCheck && senderIsSeller;
+
+  useEffect(() => { setCheckResult(null); }, [assetRef, assetType]);
+
+  const refreshLinks = useCallback(async () => {
+    setLinks(await loadIdentities(me));
+  }, [me]);
+
+  useEffect(() => {
+    if (!offerOpen) return;
+    void refreshLinks();
+    // An OAuth account already on this login needs one server call only.
+    const attached = new Set((user?.identities ?? []).map((i) => i.provider));
+    let alive = true;
+    (async () => {
+      for (const provider of ['discord', 'github'] as const) {
+        if (!attached.has(provider) || triedOauth.includes(provider)) continue;
+        setTriedOauth((old) => [...old, provider]);
+        await linkOauthIdentity(provider);
+        if (!alive) return;
+      }
+      if (alive) await refreshLinks();
+    })();
+    return () => { alive = false; };
+  }, [offerOpen, refreshLinks, triedOauth, user?.identities]);
+
+  useEffect(() => {
+    const el = tgRef.current;
+    if (!tgWidget || !el || links.telegram) return;
+    const mounted = mountTelegramLogin(el, async (payload) => {
+      setChecking(true);
+      const res = await linkTelegramPayload(payload);
+      setChecking(false);
+      if (res?.error) { push(res.error, 'error'); return; }
+      setTgWidget(false);
+      push('Telegram connected', 'success');
+      await refreshLinks();
+    });
+    if (!mounted) el.innerHTML = '';
+  }, [tgWidget, links.telegram, push, refreshLinks]);
+
+  const checkOwnership = async () => {
+    if (!assetType || !offerFields) return;
+    setChecking(true);
+    setCheckResult(null);
+    const res = await runOwnershipPrecheck(
+      assetType,
+      assetRef.trim(),
+      offerFields.botToken ? botToken.trim() : undefined,
+    );
+    setChecking(false);
+    if (res?.error) { setCheckResult({ error: res.error }); return; }
+    setCheckResult(res);
+  };
+
+  const connectOauth = async (provider: 'discord' | 'github') => {
+    const auth = supabase.auth as unknown as {
+      linkIdentity?: (args: { provider: string; options?: { redirectTo?: string } }) => Promise<{ error?: { message: string } | null }>;
+    };
+    if (!auth.linkIdentity) { push('Linking is not available on this build', 'error'); return; }
+    const { error } = await auth.linkIdentity({ provider, options: { redirectTo: window.location.href } });
+    if (error) push(error.message, 'error');
+  };
+
   const call = async (fn: string, args: Record<string, unknown>, label: string) => {
     setBusy(label);
     setError(null);
@@ -253,7 +327,7 @@ export default function DealPanel({
     setTitle(''); setAmount(''); setNote(''); setDays(''); setProductId(''); setCounterOf(null);
     setSide(me === sellerId ? 'selling' : 'buying');
     setAssetType(null); setPickerOpen(false);
-    setAssetRef(''); setProofNote(''); setProofKey('');
+    setAssetRef(''); setBotToken(''); setCheckResult(null); setTgWidget(false);
   };
 
   // Picking a listed type is the only way to turn the verified transfer on.
@@ -262,20 +336,6 @@ export default function DealPanel({
     setAssetType(option.value);
     setPickerOpen(false);
     if (!title.trim() && option.value !== 'other') setTitle(option.label);
-  };
-
-  const uploadProof = async (file: File) => {
-    if (!user) return;
-    setProofBusy(true);
-    try {
-      const res = await uploadProductImage(file, user.id);
-      setProofKey(res.fullKey);
-      push('Proof attached', 'success');
-    } catch (err) {
-      push(err instanceof Error ? err.message : 'Upload failed', 'error');
-    } finally {
-      setProofBusy(false);
-    }
   };
 
   const submitOffer = async () => {
@@ -294,8 +354,8 @@ export default function DealPanel({
         push('Add the link or username of the account', 'error');
         return;
       }
-      if (proofNote.trim().length < 10 && !proofKey) {
-        push('Add proof that the owner controls the account', 'error');
+      if (needsCheck && !checkResult?.passed) {
+        push('Run the ownership check first', 'error');
         return;
       }
       const ok = await call('create_transfer_offer', {
@@ -309,8 +369,8 @@ export default function DealPanel({
         p_asset_type: assetType,
         p_asset_label: null,
         p_asset_ref: assetRef.trim(),
-        p_proof_note: proofNote.trim() || null,
-        p_proof_url: proofKey || null,
+        p_proof_note: null,
+        p_proof_url: null,
       }, 'offer');
       if (ok) resetForm();
       return;
@@ -509,54 +569,121 @@ export default function DealPanel({
             </select>
           )}
 
-          {/* Verified transfer: a listed product type adds the ownership check
-              and the hand-over check before any money moves. */}
-          {transferOn && (
+          {/* Only the fields this type's check uses. The pass comes from the
+              server, never from this screen. */}
+          {transferOn && assetType && offerFields && (
             <div className="mb-2.5 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5 space-y-2">
-              <p className="px-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
-                <ShieldCheck size={11} /> {assetOption(assetType).label} · {assetOption(assetType).risk === 'high' ? 'High risk' : 'Verified transfer'}
-              </p>
               {assetOption(assetType).risk === 'high' && (
                 <p className="px-1 text-[10px] font-bold text-danger flex items-center gap-1">
                   <AlertTriangle size={11} /> High risk · MelaSeek support reviews this by hand
                 </p>
               )}
-              <p className="px-1 text-[10px] leading-relaxed text-muted">
-                {METHOD_HELP[assetOption(assetType).method]}
-              </p>
+              <p className="px-1 text-[10px] leading-relaxed text-muted">{offerFields.refHelp}</p>
               <input
                 value={assetRef}
                 onChange={(e) => setAssetRef(e.target.value.slice(0, 300))}
-                placeholder={assetOption(assetType).hint}
-                aria-label={assetOption(assetType).hint}
+                placeholder={offerFields.refLabel}
+                aria-label={offerFields.refLabel}
                 className={field}
               />
-              <textarea
-                value={proofNote}
-                onChange={(e) => setProofNote(e.target.value.slice(0, 1000))}
-                rows={2}
-                placeholder="How can we see you own it? e.g. the recovery email is mine"
-                className={`${field} h-auto resize-none py-2.5 leading-relaxed`}
-              />
-              <label className="flex items-center gap-2 h-10 px-3 rounded-2xl bg-surface text-[11.5px] font-bold text-muted cursor-pointer">
-                {proofBusy ? <Loader2 size={13} className="animate-spin" /> : <Package size={13} />}
-                {proofKey ? 'Proof screenshot attached' : 'Attach a proof screenshot (optional)'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  disabled={proofBusy}
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadProof(f); e.target.value = ''; }}
-                />
-              </label>
-              <p className="px-1 text-[10px] leading-relaxed text-faint">
-                The seller's ownership is checked before the buyer can pay. Money is held until the hand-over is proven. Never send a password or 2FA code.
-              </p>
+
+              {needsCheck && offerFields.identity === 'telegram' && !links.telegram && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setTgWidget(true)}
+                    className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                  >
+                    <Link2 size={13} /> Connect Telegram
+                  </button>
+                  {tgWidget && <div ref={tgRef} className="min-h-[40px]" />}
+                </>
+              )}
+
+              {needsCheck && links[offerFields.identity ?? ''] && (
+                <p className="px-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
+                  <Check size={11} /> {offerFields.identity === 'telegram' ? 'Telegram' : offerFields.identity === 'discord' ? 'Discord' : 'GitHub'} connected
+                  {links[offerFields.identity ?? ''].display_name
+                    ? ` · ${offerFields.identity === 'telegram' ? '@' : ''}${links[offerFields.identity ?? ''].display_name}`
+                    : ''}
+                </p>
+              )}
+
+              {needsCheck && (offerFields.identity === 'discord' || offerFields.identity === 'github') && !links[offerFields.identity] && (
+                <button
+                  type="button"
+                  onClick={() => connectOauth(offerFields.identity as 'discord' | 'github')}
+                  className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                >
+                  <Link2 size={13} /> Connect {offerFields.identity === 'discord' ? 'Discord' : 'GitHub'}
+                </button>
+              )}
+
+              {(assetType === 'telegram_channel' || assetType === 'telegram_group') && (
+                <a
+                  href={`https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup=true`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
+                >
+                  <Plus size={13} /> Add @{TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'} as admin
+                </a>
+              )}
+
+              {needsCheck && offerFields.botToken && (
+                <>
+                  <input
+                    value={botToken}
+                    onChange={(e) => { setBotToken(e.target.value.trim()); setCheckResult(null); }}
+                    placeholder="Bot token from BotFather"
+                    autoComplete="off"
+                    className={field}
+                  />
+                  <p className="px-1 text-[10px] leading-relaxed text-faint">
+                    Send the token only. Never send a password or 2FA code.
+                  </p>
+                </>
+              )}
+
+              {needsCheck && (
+                <button
+                  type="button"
+                  onClick={checkOwnership}
+                  disabled={checking || assetRef.trim().length < 2 || (!!offerFields.botToken && botToken.length < 20)}
+                  className="w-full h-10 rounded-xl bg-solid text-onbrand text-[12.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
+                >
+                  {checking ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={13} />}
+                  {checking ? 'Checking…' : 'Check ownership'}
+                </button>
+              )}
+
+              {checkResult?.passed && (
+                <p className="px-1 text-[11px] font-bold text-accent flex items-start gap-1">
+                  <Check size={12} className="mt-0.5 shrink-0" /> Ownership confirmed
+                  {checkResult.reason ? <span className="font-medium text-muted"> · {checkResult.reason}</span> : null}
+                </p>
+              )}
+              {!checkResult?.passed && (checkResult?.error || checkResult?.reason) && (
+                <p className="px-1 text-[10.5px] leading-relaxed text-muted break-words flex items-start gap-1">
+                  <CircleAlert size={11} className="mt-0.5 shrink-0" /> {checkResult.error || checkResult.reason}
+                </p>
+              )}
+
+              {offerFields.autoCheck && !senderIsSeller && (
+                <p className="px-1 text-[10px] leading-relaxed text-muted">
+                  The seller proves ownership before you can pay. You are not charged yet.
+                </p>
+              )}
+              {!offerFields.autoCheck && (
+                <p className="px-1 text-[10px] leading-relaxed text-muted">
+                  MelaSeek support confirms ownership and the hand-over by hand. Money stays in escrow until then.
+                </p>
+              )}
             </div>
           )}
           <button
             onClick={submitOffer}
-            disabled={busy === 'offer'}
+            disabled={busy === 'offer' || (needsCheck && !checkResult?.passed)}
             className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
           >
             {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}

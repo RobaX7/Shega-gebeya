@@ -166,6 +166,10 @@ type Transfer = {
   transfer_verified_at: string | null;
 };
 
+/** Same normal form as public.transfer_ref_norm(). */
+const refNorm = (ref: string) =>
+  ref.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+
 const fail = (reason: string, extra: Record<string, unknown> = {}) => ({
   passed: false,
   manual: false,
@@ -598,6 +602,114 @@ Deno.serve(async (req) => {
       if (error) return json({ error: 'That transaction id was already used.' }, 409);
     }
     return json(result);
+  }
+
+  // ---- ownership check before the offer is sent ---------------------------
+  // The seller proves the account in the composer, so "Send offer" can stay
+  // disabled until the server confirms it. No money is involved here.
+  if (action === 'precheck') {
+    const assetType = String(body.asset_type ?? '').trim();
+    const assetRef = String(body.asset_ref ?? '').trim();
+    if (assetRef.length < 2) return json({ passed: false, reason: 'Add the link or username first.' });
+    if (assetRef.length > 300) return json({ passed: false, reason: 'That link is too long.' });
+
+    const { data: rules } = await admin.rpc('transfer_asset_rules', { p_asset: assetType });
+    if (!rules) return json({ error: 'Choose the product type first' }, 400);
+
+    const method = String((rules as { method: string }).method);
+    const pre = {
+      id: '',
+      deal_id: '',
+      seller_user: user.id,
+      buyer_user: user.id,
+      asset_type: assetType,
+      asset_ref: assetRef,
+      method,
+      risk: String((rules as { risk: string }).risk),
+      status: 'ownership_pending',
+      ownership_verified_at: null,
+      transfer_verified_at: null,
+    } as Transfer;
+
+    const detail: string[] = [];
+    let outcome = fail('Nothing checked');
+    let ciphertext: string | null = null;
+
+    try {
+      switch (method) {
+        case 'telegram_channel':
+        case 'telegram_group': {
+          const ok = await verifyTelegramChannel(pre, 'ownership', detail);
+          outcome = ok ? pass(detail.join(' ')) : fail(detail.join(' '));
+          break;
+        }
+        case 'telegram_bot': {
+          const token = String(body.bot_token ?? '').trim();
+          if (!token) {
+            return json({
+              needs_token: true,
+              passed: false,
+              reason: 'Paste the bot token from BotFather so MelaSeek can check the bot.',
+            });
+          }
+          if (looksLikePassword(token)) {
+            outcome = fail('Send the bot token only. Never send a password or 2FA code.');
+            break;
+          }
+          const me = await tgCall('getMe', {}, token);
+          if (!me.ok) { outcome = fail('Telegram rejected that token.'); break; }
+          const bot = me.data.result as { id: number; username?: string };
+          const expected = telegramTarget(assetRef);
+          if (expected?.startsWith('@') && bot.username &&
+              expected.slice(1).toLowerCase() !== bot.username.toLowerCase()) {
+            outcome = fail(`That token belongs to @${bot.username}, not to ${expected}.`);
+            break;
+          }
+          detail.push(`Token works: this is the bot @${bot.username ?? bot.id}.`);
+          ciphertext = await encryptSecret(token);
+          outcome = pass(detail.join(' '));
+          break;
+        }
+        case 'discord': {
+          const ok = await verifyDiscord(pre, 'ownership', detail);
+          outcome = ok ? pass(detail.join(' ')) : fail(detail.join(' '));
+          break;
+        }
+        case 'github': {
+          const ok = await verifyGithub(pre, 'ownership', detail);
+          outcome = ok ? pass(detail.join(' ')) : fail(detail.join(' '));
+          break;
+        }
+        case 'domain': {
+          outcome = manual('Domain ownership is checked by MelaSeek support at the registrar.');
+          break;
+        }
+        case 'youtube':
+          outcome = manual('YouTube is confirmed by MelaSeek support: sign in with Google and support checks the channel.');
+          break;
+        default:
+          outcome = manual('MelaSeek support reviews this account by hand.');
+      }
+    } catch (err) {
+      console.error('[transfer-verify] precheck failed', err);
+      outcome = fail('The check could not finish. Try again in a moment.');
+    }
+
+    // A manual result never counts as a pass.
+    if (!outcome.manual) {
+      const { error } = await admin.from('transfer_prechecks').insert({
+        user_id: user.id,
+        asset_type: assetType,
+        asset_ref: refNorm(assetRef),
+        method,
+        passed: outcome.passed,
+        reason: outcome.reason,
+        ciphertext,
+      });
+      if (error) console.error('[transfer-verify] precheck save failed', error.message);
+    }
+
+    return json({ passed: outcome.passed, manual: outcome.manual, reason: outcome.reason, method });
   }
 
   // ---- ownership / transfer check -----------------------------------------

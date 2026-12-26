@@ -59,6 +59,115 @@ export const METHOD_HELP: Record<VerifyMethod, string> = {
   manual: 'A code goes in the account profile. MelaSeek support reviews it by hand.',
 };
 
+/**
+ * What the offer composer must ask for, per product type.
+ * Only the fields the verification really uses are shown.
+ */
+export interface OfferFields {
+  /** Placeholder for the only field the check needs (the link). */
+  refLabel: string;
+  /** One short line about how ownership is proven. */
+  refHelp: string;
+  /** Platform the seller must connect before the check can run. */
+  identity: 'telegram' | 'discord' | 'github' | null;
+  /** The server gives a pass or a fail, so "Send offer" waits for it. */
+  autoCheck: boolean;
+  /** The check needs a bot token from BotFather. */
+  botToken?: boolean;
+}
+
+export const OFFER_FIELDS: Record<AssetType, OfferFields> = {
+  telegram_channel: {
+    refLabel: '@channel or t.me/channel',
+    refHelp: 'The MelaSeek bot must be an admin of the channel. It confirms you are the creator.',
+    identity: 'telegram',
+    autoCheck: true,
+  },
+  telegram_group: {
+    refLabel: '@group or t.me/group',
+    refHelp: 'The MelaSeek bot must be an admin of the group. It confirms you are the creator.',
+    identity: 'telegram',
+    autoCheck: true,
+  },
+  telegram_bot: {
+    refLabel: '@mybot',
+    refHelp: 'Paste the bot token from BotFather. MelaSeek checks the bot and keeps the token encrypted.',
+    identity: null,
+    autoCheck: true,
+    botToken: true,
+  },
+  discord: {
+    refLabel: 'Server id or discord.gg invite',
+    refHelp: 'The MelaSeek bot must be in the server. It confirms you are the owner.',
+    identity: 'discord',
+    autoCheck: true,
+  },
+  github: {
+    refLabel: 'github.com/owner/repo',
+    refHelp: 'Sign in with GitHub. The API confirms you own the repository.',
+    identity: 'github',
+    autoCheck: true,
+  },
+  domain: {
+    refLabel: 'example.com',
+    refHelp: 'MelaSeek support checks the registrar. The buyer adds a DNS code later.',
+    identity: null,
+    autoCheck: false,
+  },
+  youtube: {
+    refLabel: 'youtube.com/@channel',
+    refHelp: 'MelaSeek support checks the channel and that you are removed at hand-over.',
+    identity: null,
+    autoCheck: false,
+  },
+  tiktok: {
+    refLabel: '@account',
+    refHelp: 'Support reviews this by hand. TikTok can ban the account.',
+    identity: null,
+    autoCheck: false,
+  },
+  instagram: {
+    refLabel: '@account',
+    refHelp: 'Support reviews this by hand. Instagram can ban the account.',
+    identity: null,
+    autoCheck: false,
+  },
+  game_account: {
+    refLabel: 'Game, server and account id',
+    refHelp: 'Support reviews this by hand. The game can ban the account.',
+    identity: null,
+    autoCheck: false,
+  },
+  other: {
+    refLabel: 'Link or username',
+    refHelp: 'Normal escrow. No ownership check.',
+    identity: null,
+    autoCheck: false,
+  },
+};
+
+/** The same normal form the server uses (public.transfer_ref_norm). */
+export const refNorm = (ref: string) =>
+  ref.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+
+/** Run the ownership check before the offer exists. Server side only. */
+export async function runOwnershipPrecheck(
+  assetType: string,
+  assetRef: string,
+  botToken?: string,
+): Promise<CheckResult> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: {
+      action: 'precheck',
+      asset_type: assetType,
+      asset_ref: assetRef,
+      ...(botToken ? { bot_token: botToken } : {}),
+    },
+  });
+  if (error) return { error: error.message };
+  return (data ?? {}) as CheckResult;
+}
+
 export const STATUS_COPY: Record<string, string> = {
   ownership_pending: 'Waiting for ownership proof',
   ownership_failed: 'Ownership not proven yet',
