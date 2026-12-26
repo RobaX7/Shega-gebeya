@@ -27,9 +27,12 @@ language sql stable as $$
   select exists (select 1 from public.is_admin_map where user_id = uid)
 $$;
 
+-- Column names follow production exactly (full_name, username). A stub with a
+-- column production does not have hid a 42703 error in the bot path once.
 create table public.profiles (
   id uuid primary key,
-  display_name text,
+  full_name text,
+  username text,
   balance numeric default 0,
   locked_balance numeric default 0,
   withdrawable_balance numeric default 0

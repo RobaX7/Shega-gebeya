@@ -127,14 +127,23 @@ export default function TelegramVerify({
     setStart(res);
     setStatus('pending');
     if (res.draft_id) onDraftId?.(res.draft_id);
+    // The tap that asked for the code is the tap that opens the bot.
+    openBot(res.deep_link);
   };
 
-  // The Android webview has no tabs: open the bot in the Telegram app itself.
+  // One tap: go straight to https://t.me/<bot>?start=CODE.
+  // The Android webview has no tabs, so it asks the app to hand the link over.
+  // A browser may block a window opened after a request; then the same tab
+  // follows the link, and the back button returns to the saved draft.
   const openBot = (url: string) => {
     const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
       .Capacitor?.isNativePlatform?.();
-    if (native) window.open(url, '_system');
-    else window.open(url, '_blank', 'noopener');
+    if (native) {
+      window.open(url, '_system');
+      return;
+    }
+    const win = window.open(url, '_blank');
+    if (!win) window.location.href = url;
   };
 
   const copy = async (text: string, label: string) => {
@@ -161,6 +170,11 @@ export default function TelegramVerify({
           {busy ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
           {busy ? 'Making a code…' : 'Verify with Telegram'}
         </button>
+        {!error && !hint && (
+          <p className="mt-1 px-1 text-[10px] leading-relaxed text-faint">
+            Opens Telegram with your code. One tap.
+          </p>
+        )}
         {error && (
           <p className="mt-1 px-1 text-[10.5px] leading-relaxed text-danger break-words flex items-start gap-1">
             <X size={11} className="mt-0.5 shrink-0" /> {error}

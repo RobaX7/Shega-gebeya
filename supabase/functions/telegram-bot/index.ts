@@ -165,12 +165,21 @@ const TG_BOT_USERNAME = Deno.env.get('TELEGRAM_BOT_USERNAME') ?? 'MelaSeek_verif
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-const HELP = [
-  '<b>MelaSeek ownership check</b>',
+// A plain /start gets a welcome, never an "invalid code" answer.
+const WELCOME = [
+  '👋 <b>Welcome to MelaSeek.</b>',
   '',
-  'Open MelaSeek, press “Verify with Telegram”, then tap the link again.',
-  'You can also copy the code from MelaSeek and send it here as:',
-  '<code>/start ABCD2345</code>',
+  'This bot proves that you own a Telegram channel or group. It also proves',
+  'the buyer took control of it after the transfer.',
+  '',
+  '<b>How it works</b>',
+  '1. Open MelaSeek and press “Verify with Telegram”.',
+  '2. Telegram opens here with your code. If it does not, send the code as',
+  '   <code>/start CODE</code>.',
+  '3. Check the account and the channel, then press ✅ Confirm.',
+  '',
+  'A code works for 10 minutes and only one time. Nothing is proved until you',
+  'press Confirm. MelaSeek never asks for a password, a login code or a token.',
 ].join('\n');
 
 type Update = {
@@ -200,19 +209,19 @@ Deno.serve(async (req) => {
     if (!from) return new Response('ok');
 
     // "/start CODE" from the deep link, or a bare copied code.
-    const match = text.match(/^\/start(?:@\w+)?\s*([A-Za-z0-9]{4,16})?/);
+    const match = text.match(/^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]{4,64}))?\s*$/);
     const bare = /^[A-Za-z0-9]{6,12}$/.test(text) ? text : null;
     if (!match && !bare) {
-      await sendMessage(TG_BOT_TOKEN, chatId, HELP);
+      await sendMessage(TG_BOT_TOKEN, chatId, WELCOME);
       return new Response('ok');
     }
     const code = ((match?.[1] ?? bare) ?? '').toUpperCase();
     if (!code) {
-      await sendMessage(TG_BOT_TOKEN, chatId, HELP);
+      await sendMessage(TG_BOT_TOKEN, chatId, WELCOME);
       return new Response('ok');
     }
 
-    const { data } = await admin.rpc('transfer_verify_open', {
+    const { data, error } = await admin.rpc('transfer_verify_open', {
       p_code: code, p_tg_id: from.id,
     });
     const opened = data as {
@@ -221,6 +230,13 @@ Deno.serve(async (req) => {
       mela_name?: string; deal_id?: string | null;
     } | null;
 
+    // A server fault is not a bad code. Say so, and keep the detail in the log.
+    if (error) {
+      console.error(`transfer_verify_open(${code}) failed: ${error.message}`);
+      await sendMessage(TG_BOT_TOKEN, chatId,
+        '⚠️ MelaSeek cannot check codes right now. Your code is still saved. Try again in a minute.');
+      return new Response('ok');
+    }
     if (!opened?.ok) {
       await sendMessage(TG_BOT_TOKEN, chatId, `⚠️ ${html(opened?.error ?? 'This code is not valid.')}`);
       return new Response('ok');
@@ -271,9 +287,10 @@ Deno.serve(async (req) => {
     const code = data.slice('confirm:'.length).toUpperCase();
 
     // Re-open (read only) to get the chat, then read the creator id live.
-    const { data: opened } = await admin.rpc('transfer_verify_open', {
+    const { data: opened, error: openError } = await admin.rpc('transfer_verify_open', {
       p_code: code, p_tg_id: from.id,
     });
+    if (openError) console.error(`transfer_verify_open(${code}) failed: ${openError.message}`);
     const info = opened as {
       ok?: boolean; error?: string; chat_id?: number | null; chat_title?: string;
       role?: string; asset_ref?: string; seller_telegram_id?: string | null;
@@ -296,7 +313,7 @@ Deno.serve(async (req) => {
       ? facts.adminIds.includes(String(info.seller_telegram_id))
       : false;
 
-    const { data: done } = await admin.rpc('transfer_verify_finish', {
+    const { data: done, error: finishError } = await admin.rpc('transfer_verify_finish', {
       p_code: code,
       p_tg_id: from.id,
       p_tg_username: from.username ?? null,
@@ -305,8 +322,14 @@ Deno.serve(async (req) => {
       p_chat_id: facts.chatId,
       p_chat_title: facts.title,
     });
+    if (finishError) console.error(`transfer_verify_finish(${code}) failed: ${finishError.message}`);
     const result = done as { ok?: boolean; error?: string; message?: string } | null;
 
+    if (finishError) {
+      await answerCallback(TG_BOT_TOKEN, cq.id,
+        'MelaSeek cannot finish the check right now. Try again in a minute.', true);
+      return new Response('ok');
+    }
     if (!result?.ok) {
       await answerCallback(TG_BOT_TOKEN, cq.id, result?.error ?? 'The check did not pass.', true);
       await editMessage(

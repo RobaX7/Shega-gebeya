@@ -43,6 +43,7 @@ for (const file of [
   'supabase/migrations/20261226020000_offer_ownership_precheck.sql',
   'supabase/migrations/20261226030000_telegram_bot_verify.sql',
   'supabase/migrations/20261226040000_transfer_offer_drafts.sql',
+  'supabase/migrations/20261226050000_verify_open_fix.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -58,7 +59,7 @@ const TG_BUYER = 5002;
 const TG_STRANGER = 5003;
 const CHAT = 111222333;
 
-await rows(`insert into public.profiles (id, display_name) values
+await rows(`insert into public.profiles (id, full_name) values
   ('${SELLER}', 'Mela Seller'), ('${BUYER}', 'Mela Buyer'), ('${OTHER}', 'Mela Other')`);
 await rows(`insert into public.is_admin_map (user_id) values ('${ADMIN}')`);
 const conv = (await one(`insert into public.conversations (buyer_id, seller_id)
@@ -378,6 +379,8 @@ let deal1;
 
 // -------------------------------- 16. own code status, nobody else's -------
 {
+  // Reuse keeps an older live code alive now, so start this check clean.
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
   const made = await newCode(SELLER, 'seller', 'telegram_channel', '@meladeals');
   await act(SELLER);
   const mine = j((await one(`select public.transfer_verify_status($1) as r`, [made.id])).r);
@@ -502,6 +505,98 @@ let deal1;
 
   const priv = await one(`select has_table_privilege('authenticated','public.transfer_offer_drafts','SELECT') as v`);
   check('the browser cannot read draft rows directly', priv.v === false, String(priv.v));
+}
+
+// ------------- 18. a real code opens, a live code is reused, errors are clear -
+// The production report: the bot answered "This code is not valid" for a code
+// that existed and was still live. transfer_verify_open read
+// profiles.display_name, which does not exist, so it raised 42703 and rolled
+// back. The stub used to carry display_name too, which hid it. These checks
+// would fail on the old code.
+{
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  await act(SELLER);
+  const first = await newCode(SELLER, 'seller', 'telegram_channel', '@eun_official');
+  check('a code is made for the channel', !!first.code && first.success === true, first.code);
+
+  let opened = null;
+  let threw = null;
+  try {
+    opened = await open(first.code, TG_SELLER);
+  } catch (err) {
+    threw = err;
+  }
+  check('a real code opens (no SQL error)',
+    !threw && opened?.ok === true,
+    threw ? String(threw.message).slice(0, 160) : JSON.stringify(opened).slice(0, 140));
+  check('the bot shows the person name from the profile',
+    opened?.mela_name === 'Mela Seller', String(opened?.mela_name));
+  const afterOpen = await one(`select status, opened_at from public.transfer_verify_codes where code = $1`,
+    [first.code]);
+  check('opening writes the opened state (it was rolled back before)',
+    afterOpen.status === 'opened' && !!afterOpen.opened_at, `${afterOpen.status} at ${afterOpen.opened_at}`);
+
+  // Coming back to the panel must return the same live code.
+  const again = await newCode(SELLER, 'seller', 'telegram_channel', '@EUN_OFFICIAL');
+  check('reopening reuses the live code instead of replacing it',
+    again.code === first.code && again.reused === true,
+    `${first.code} -> ${again.code} reused=${again.reused}`);
+  const live = await one(`select count(*)::int as n from public.transfer_verify_codes
+    where user_id = $1 and status in ('pending', 'opened')`, [SELLER]);
+  check('a reopen leaves exactly one live code', live.n === 1, `${live.n} live`);
+  const sameStart = await one(`select extract(epoch from (expires_at - created_at))::int as s
+    from public.transfer_verify_codes where code = $1`, [first.code]);
+  check('the reused code keeps its original 10 minutes',
+    sameStart.s === 600, `${sameStart.s} seconds`);
+
+  // Another channel is a different code for the same person.
+  const second = await newCode(SELLER, 'seller', 'telegram_channel', '@otherchan');
+  const oldRow = await one(`select status, reason from public.transfer_verify_codes where code = $1`,
+    [first.code]);
+  check('a different channel makes a new code',
+    !!second.code && second.code !== first.code, `${first.code} / ${second.code}`);
+  check('the earlier code is closed as replaced',
+    oldRow.status === 'expired' && /replaced/i.test(oldRow.reason ?? ''),
+    `${oldRow.status}: ${oldRow.reason}`);
+  const replaced = await open(first.code, TG_STRANGER);
+  check('a replaced code says "replaced"',
+    replaced.ok === false && /replaced/i.test(replaced.error ?? ''), replaced.error);
+
+  // Already used.
+  await act(SELLER);
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  const once = await newCode(SELLER, 'seller', 'telegram_channel', '@oncechan');
+  await open(once.code, TG_SELLER);
+  const used = await finish(once.code, TG_SELLER, TG_SELLER, { title: '@oncechan' });
+  const reused = await open(once.code, TG_SELLER);
+  check('a used code says "already used"',
+    used.ok === true && reused.ok === false && /already used/i.test(reused.error ?? ''),
+    reused.error);
+
+  // Expired by time.
+  await act(SELLER);
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  const dead = await newCode(SELLER, 'seller', 'telegram_channel', '@deadchan');
+  await rows(`update public.transfer_verify_codes set expires_at = now() - interval '1 minute'
+    where code = $1`, [dead.code]);
+  const expired = await open(dead.code, TG_SELLER);
+  check('an expired code says "expired"',
+    expired.ok === false && /expired/i.test(expired.error ?? ''), expired.error);
+
+  // Cancelled with the draft.
+  await act(SELLER);
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  const cancelled = await newCode(SELLER, 'seller', 'telegram_channel', '@cancelchan');
+  await rows(`update public.transfer_verify_codes
+    set status = 'expired', reason = 'draft cancelled' where code = $1`, [cancelled.code]);
+  const deadByCancel = await open(cancelled.code, TG_SELLER);
+  check('a cancelled code says "cancelled"',
+    deadByCancel.ok === false && /cancelled/i.test(deadByCancel.error ?? ''), deadByCancel.error);
+
+  // A code that never existed.
+  const missing = await open('NOSUCHCD', TG_SELLER);
+  check('an unknown code says "not valid"',
+    missing.ok === false && /not valid/i.test(missing.error ?? ''), missing.error);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

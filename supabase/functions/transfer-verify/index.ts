@@ -779,12 +779,15 @@ Deno.serve(async (req) => {
       return json({ error: 'Add @' + (TG_BOT_USERNAME || 'MelaSeek_verify_bot') + ' as an admin of the channel, then try again.' }, 400);
     }
 
-    const { data: created } = await admin.rpc('transfer_create_verify_code', {
+    const { data: created, error: codeError } = await admin.rpc('transfer_create_verify_code', {
       p_user: user.id, p_deal: dealId || null, p_role: role,
       p_asset_type: assetType, p_asset_ref: assetRef,
     });
+    // Keep the real fault in the log: "Could not make a code" alone hid a SQL
+    // error for hours once.
+    if (codeError) console.error(`transfer_create_verify_code failed: ${codeError.message}`);
     const c = created as { id?: string; code?: string; expires_at?: string; error?: string } | null;
-    if (!c?.id || !c?.code) return json({ error: c?.error ?? 'Could not make a code. Try again.' }, 400);
+    if (!c?.id || !c?.code) return json({ error: c?.error ?? codeError?.message ?? 'Could not make a code. Try again.' }, 400);
 
     await admin.rpc('transfer_attach_verify_chat', {
       p_id: c.id, p_chat: facts.chatId, p_title: facts.title,
