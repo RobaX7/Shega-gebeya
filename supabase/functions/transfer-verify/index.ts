@@ -713,7 +713,7 @@ Deno.serve(async (req) => {
   });
   const { data: userData } = await asUser.auth.getUser();
   const user = userData?.user;
-  if (!user && !(action === 'setup_webhook' && serviceCall)) {
+  if (!user && !((action === 'setup_webhook' || action === 'webhook_info') && serviceCall)) {
     return json({ error: 'Please sign in' }, 401);
   }
 
