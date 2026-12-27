@@ -682,6 +682,40 @@ async function verifyUsdt(network: 'trc20' | 'bep20', txid: string, address: str
 // ---------------------------------------------------------------- handler ---
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+
+  // ---- channel photo proxy ------------------------------------------------
+  // The browser gets a clean URL with a deal id. The bot token stays here: the
+  // download link is built and used on the server only.
+  if (req.method === 'GET') {
+    const url = new URL(req.url);
+    if (url.searchParams.get('action') !== 'chat_photo') {
+      return json({ error: 'Method not allowed' }, 405);
+    }
+    const dealId = String(url.searchParams.get('deal_id') ?? '');
+    const { data: row } = await admin
+      .from('transfer_offers')
+      .select('asset_chat_id, asset_ref, method')
+      .eq('deal_id', dealId)
+      .maybeSingle();
+    const target = row?.asset_chat_id ? String(row.asset_chat_id) : telegramTarget(String(row?.asset_ref ?? ''));
+    if (!TG_BOT_TOKEN || !target) return json({ error: 'No photo' }, 404);
+    const chat = await tgCall('getChat', { chat_id: target });
+    const fileId = chat.data?.result?.photo?.big_file_id as string | undefined;
+    if (!fileId) return json({ error: 'No photo' }, 404);
+    const file = await tgCall('getFile', { file_id: fileId });
+    const path = file.data?.result?.file_path as string | undefined;
+    if (!path) return json({ error: 'No photo' }, 404);
+    const img = await fetch(`https://api.telegram.org/file/bot${TG_BOT_TOKEN}/${path}`);
+    if (!img.ok) return json({ error: 'No photo' }, 404);
+    return new Response(img.body, {
+      headers: {
+        ...CORS,
+        'Content-Type': img.headers.get('Content-Type') ?? 'image/jpeg',
+        'Cache-Control': 'public, max-age=3600',
+      },
+    });
+  }
+
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   const authHeader = req.headers.get('Authorization') ?? '';
@@ -736,6 +770,45 @@ Deno.serve(async (req) => {
     const res = await saveIdentity(user.id, provider, externalId, display || null);
     if (res?.error) return json({ error: res.error }, 400);
     return json({ success: true, provider, external_id: externalId, display_name: display || null });
+  }
+
+  // ---- channel card: name, open link, photo, membership -------------------
+  // The photo is a URL to this same function with a deal id. No bot token and
+  // no Telegram file link ever reaches the browser.
+  if (action === 'chat_info') {
+    const dealId = String(body.deal_id ?? '');
+    const { data: deal } = await admin.from('deals').select('*').eq('id', dealId).maybeSingle();
+    if (!deal) return json({ error: 'Deal not found' }, 404);
+    if (deal.buyer_id !== user.id && deal.seller_id !== user.id) {
+      return json({ error: 'This is not your deal' }, 403);
+    }
+    const { data: row } = await admin.from('transfer_offers').select('*').eq('deal_id', dealId).maybeSingle();
+    if (!row) return json({ error: 'This is not a verified transfer' }, 400);
+    const target = row.asset_chat_id ? String(row.asset_chat_id) : telegramTarget(String(row.asset_ref ?? ''));
+    const facts = target ? await readChatAdmins(TG_BOT_TOKEN, target) : null;
+    const link = facts?.username
+      ? `https://t.me/${facts.username}`
+      : facts?.chatId
+        ? `https://t.me/c/${String(facts.chatId).replace(/^-100/, '')}`
+        : String(row.asset_ref ?? '');
+    const isBuyer = deal.buyer_id === user.id;
+    const tgId = isBuyer ? row.buyer_telegram_id : row.seller_telegram_id;
+    let joined = false;
+    if (facts?.chatId && tgId) {
+      const member = await tgCall('getChatMember', { chat_id: facts.chatId, user_id: Number(tgId) });
+      const status = member.data?.result?.status as string | undefined;
+      joined = ['creator', 'administrator', 'member'].includes(status ?? '')
+        || (status === 'restricted' && member.data?.result?.is_member === true);
+    }
+    return json({
+      title: facts?.title ?? row.asset_chat_title ?? row.asset_ref,
+      link,
+      photo_url: `${SUPABASE_URL}/functions/v1/transfer-verify?action=chat_photo&deal_id=${dealId}`,
+      joined,
+      buyer_locked: !!row.buyer_locked_at,
+      buyer_telegram_id: row.buyer_telegram_id,
+      buyer_tg_username: row.buyer_tg_username,
+    });
   }
 
   // ---- start a Telegram bot verification code ------------------------------

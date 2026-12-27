@@ -626,28 +626,11 @@ export default function DealPanel({
             placeholder="Describe it (optional)"
             className={`${field} mb-2 h-auto resize-none py-2.5 leading-relaxed`}
           />
-          <div className="mb-2 flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <input
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                inputMode="decimal"
-                placeholder="Price"
-                className={`${field} pr-12 tabular-nums`}
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
-            </div>
-            <div className="relative min-w-0 flex-1">
-              <input
-                value={days}
-                onChange={(e) => setDays(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
-                inputMode="numeric"
-                placeholder="Delivery"
-                className={`${field} pr-11 tabular-nums`}
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">days</span>
-            </div>
-          </div>
+          {transferOn && (
+            <p className="mb-2 px-1 text-[10.5px] font-bold text-muted flex items-center gap-1">
+              <ShieldCheck size={11} /> Transfer within 24 hours after payment. If the deadline is missed, MelaSeek freezes the deal for review.
+            </p>
+          )}
           {sideProducts.length > 0 && (
             <select
               value={productId}
@@ -777,6 +760,17 @@ export default function DealPanel({
               )}
             </div>
           )}
+          {/* Price comes after the ownership check: one step at a time. */}
+          <div className="mb-2 relative">
+            <input
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+              inputMode="decimal"
+              placeholder={transferOn ? 'Price after the check' : 'Price'}
+              className={`${field} pr-12 tabular-nums`}
+            />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
+          </div>
           <button
             onClick={submitOffer}
             disabled={busy === 'offer' || (needsCheck && !ownershipOk)}
@@ -829,8 +823,10 @@ export default function DealPanel({
     </div>
   ) : null;
 
-  const deal = deals.find((d) => ACTIVE.includes(d.status));
+  // A finished deal keeps its card. The chat must never lose its history.
+  const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
   if (!deal) return draftBar;
+  const closed = !ACTIVE.includes(deal.status);
 
   const myBalance = Number(profile?.balance ?? 0);
   // Roles and buttons come from ONE function fed only by the offer row and my
@@ -886,7 +882,9 @@ export default function DealPanel({
                   ? `Verified transfer · ${transfers[deal.id].asset_type === 'other' ? (transfers[deal.id].asset_label || 'Custom asset') : assetOption(transfers[deal.id].asset_type).label}`
                   : 'Not verified'}
               </span>
-              {deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
+              {transfers[deal.id]
+                ? <span>Transfer within 24 hours after payment</span>
+                : deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
               <span>{isCreator ? `Your offer${peerName ? ` to ${peerName}` : ''}` : `Offer from ${peerName || 'the other person'}`}</span>
             </p>
             <p className="mt-0.5 text-[11px] font-bold text-fg">
@@ -900,6 +898,50 @@ export default function DealPanel({
             </p>
           </div>
         </div>
+
+        {/* The finished deal keeps every fact: ids, both accounts, times. */}
+        {closed && (
+          <div className="mt-2.5 rounded-xl bg-surface p-2.5 ring-1 ring-hairline/[0.06] space-y-0.5">
+            <p className="text-[10px] text-muted break-words">
+              Deal ID <span className="font-mono text-fg">{deal.id}</span>
+            </p>
+            <p className="text-[10px] text-muted break-words">
+              Channel <span className="font-semibold text-fg">{transfer?.asset_chat_title || transfer?.asset_ref || deal.title || '—'}</span>
+              {transfer?.asset_ref && transfer.asset_chat_title ? ` · ${transfer.asset_ref}` : ''}
+            </p>
+            <p className="text-[10px] text-muted">Price <span className="font-semibold text-fg">{birr(value)}</span></p>
+            <p className="text-[10px] text-muted break-words">
+              Buyer <span className="font-semibold text-fg">{deal.buyer_id === me ? 'You' : deal.buyer_id.slice(0, 8)}</span>
+              {transfer?.buyer_telegram_id ? ` · Telegram id ${transfer.buyer_telegram_id}` : ''}
+              {transfer?.buyer_tg_username ? ` · @${transfer.buyer_tg_username}` : ''}
+            </p>
+            <p className="text-[10px] text-muted break-words">
+              Seller <span className="font-semibold text-fg">{deal.seller_id === me ? 'You' : deal.seller_id.slice(0, 8)}</span>
+              {transfer?.seller_telegram_id ? ` · Telegram id ${transfer.seller_telegram_id}` : ''}
+            </p>
+            <p className="text-[10px] text-muted">
+              Status <span className="font-semibold text-fg">{LABEL[deal.status] ?? deal.status}</span>
+            </p>
+            <p className="text-[10px] text-muted">
+              Offer sent <span className="text-fg">{new Date(deal.created_at).toLocaleString()}</span>
+            </p>
+            {transfer?.ownership_verified_at && (
+              <p className="text-[10px] text-muted">
+                Ownership verified <span className="text-fg">{new Date(transfer.ownership_verified_at).toLocaleString()}</span>
+              </p>
+            )}
+            {transfer?.transfer_verified_at && (
+              <p className="text-[10px] text-muted">
+                Transfer verified <span className="text-fg">{new Date(transfer.transfer_verified_at).toLocaleString()}</span>
+              </p>
+            )}
+            {transfer?.review_started_at && (
+              <p className="text-[10px] text-muted">
+                Review started <span className="text-fg">{new Date(transfer.review_started_at).toLocaleString()}</span>
+              </p>
+            )}
+          </div>
+        )}
 
         {/* progress */}
         <div className="mt-3 flex items-center gap-1">

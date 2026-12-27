@@ -224,6 +224,112 @@ async function applyChatEvent(
   if (error) console.error(`transfer_apply_chat_event(${event}, ${chat.id}) failed: ${error.message}`);
 }
 
+/** The newest paid deal for this chat whose locked buyer is the creator. */
+async function verifiedDeal(chatId: number, creatorId: number) {
+  const { data } = await admin.from('transfer_offers')
+    .select('deal_id,asset_ref,asset_chat_title,buyer_telegram_id,seller_telegram_id,buyer_creator_seen_at,status')
+    .eq('asset_chat_id', chatId)
+    .eq('buyer_telegram_id', creatorId)
+    .not('buyer_creator_seen_at', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data as {
+    deal_id: string; asset_ref: string; asset_chat_title: string | null;
+    buyer_telegram_id: number; seller_telegram_id: number | null;
+  } | null;
+}
+
+/** Tell both sides, in Telegram, that the owner change was recorded. */
+async function notifyTransferVerified(chatId: number, creatorId: number) {
+  const notice = await verifiedDeal(chatId, creatorId);
+  if (!notice) return;
+  const title = notice.asset_chat_title ?? notice.asset_ref;
+  await sendMessage(TG_BOT_TOKEN, notice.buyer_telegram_id, [
+    '<b>Transfer verified ✅</b>', '',
+    `You are now the owner of <b>${html(title)}</b>.`,
+    'The review window is open. The money is not paid yet.',
+    'Open MelaSeek to see the deadline.',
+  ].join('\n'));
+  if (notice.seller_telegram_id) {
+    await sendMessage(TG_BOT_TOKEN, notice.seller_telegram_id, [
+      '<b>Transfer verified by MelaSeek ✅</b>', '',
+      `The buyer is now the owner of <b>${html(title)}</b>.`,
+      'The review window is open. The money stays in escrow until it ends.',
+    ].join('\n'));
+  }
+}
+
+/** Send a buyer's one-use code to the lock step. Used when the buyer joins. */
+async function finishCode(
+  code: string,
+  from: TgUser,
+  facts: ChatFacts,
+  isMember: boolean,
+) {
+  const { data, error } = await admin.rpc('transfer_verify_finish', {
+    p_code: code,
+    p_tg_id: from.id,
+    p_tg_username: from.username ?? null,
+    p_creator_id: facts.creatorId,
+    p_seller_admin: false,
+    p_chat_id: facts.chatId,
+    p_chat_title: facts.title,
+    p_is_member: isMember,
+    p_tg_name: displayName(from),
+  });
+  if (error) {
+    console.error(`transfer_verify_finish(${code}) failed: ${error.message}`);
+    return null;
+  }
+  return data as {
+    ok?: boolean; error?: string; message?: string; locked?: boolean;
+    seller_telegram_id?: string | null;
+  } | null;
+}
+
+/** A buyer who joins the channel is locked by itself: no tap needed. */
+async function autoLockBuyer(chatId: number, user: TgUser | undefined) {
+  if (!user || user.is_bot) return;
+  const { data } = await admin.from('transfer_verify_codes')
+    .select('code')
+    .eq('chat_id', chatId)
+    .eq('tg_user_id', user.id)
+    .eq('role', 'buyer')
+    .in('status', ['pending', 'opened'])
+    .gt('expires_at', new Date().toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (!data) return;
+  const facts = await readChatAdmins(TG_BOT_TOKEN, chatId);
+  if (!facts.ok) return;
+  const member = await tgCall(TG_BOT_TOKEN, 'getChatMember', {
+    chat_id: chatId, user_id: user.id,
+  });
+  const status = member.data?.result?.status as string | undefined;
+  const joined = ['creator', 'administrator', 'member'].includes(status ?? '')
+    || (status === 'restricted' && member.data?.result?.is_member === true);
+  if (!joined) return;
+  const done = await finishCode(data.code, user, facts, true);
+  if (!done?.ok) return;
+  await sendMessage(TG_BOT_TOKEN, user.id, [
+    '<b>Joined ✓</b>', '',
+    `Your Telegram account is now locked to <b>${html(facts.title ?? String(chatId))}</b>.`,
+    'Go back to MelaSeek. Accept the offer and pay into escrow.',
+  ].join('\n'));
+  if (done.seller_telegram_id) {
+    await sendMessage(TG_BOT_TOKEN, Number(done.seller_telegram_id), [
+      '<b>Buyer accepted and joined</b>', '',
+      `Channel: <b>${html(facts.title ?? String(chatId))}</b>`,
+      `Transfer it to: <b>${html(displayName(user) ?? 'Buyer')}</b>` +
+        (user.username ? ` · @${html(user.username)}` : ''),
+      `Telegram id: <code>${user.id}</code>`,
+      '',
+      'After the buyer pays, transfer the channel to this exact account within 24 hours.',
+    ].join('\n'));
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok');
 
@@ -272,6 +378,14 @@ Deno.serve(async (req) => {
         event = 'admin_changed';
       }
       await applyChatEvent(event, chat, actor, subject, oldStatus, newStatus, (my ?? cm));
+      // The owner change is checked at once, not on a tap and not 15 s later.
+      if (event === 'owner_changed' && newStatus === 'creator' && subject && !subject.is_bot) {
+        await notifyTransferVerified(chat.id, subject.id);
+      } else if (!my && !subjectIsBot &&
+                 ['member', 'administrator', 'creator'].includes(newStatus ?? '')) {
+        // The buyer joined: lock the account and say "Joined ✓".
+        await autoLockBuyer(chat.id, subject);
+      }
     }
     return new Response('ok');
   }
@@ -326,6 +440,54 @@ Deno.serve(async (req) => {
       if (facts.ok) chatTitle = facts.title ?? chatTitle;
     }
 
+    // Buyer before payment: joining the channel is the proof. Lock the id at
+    // once when the account is already a member. Otherwise give one Join
+    // button, and the chat_member update locks it when the buyer joins.
+    if (opened.role === 'buyer' && opened.chat_id) {
+      const joinFacts = await readChatAdmins(TG_BOT_TOKEN, opened.chat_id);
+      if (!joinFacts.ok) {
+        await sendMessage(TG_BOT_TOKEN, chatId,
+          `⚠️ ${html(joinFacts.error ?? 'The bot cannot read the channel. Add it as an admin first.')}`);
+        return new Response('ok');
+      }
+      const member = await tgCall(TG_BOT_TOKEN, 'getChatMember', {
+        chat_id: joinFacts.chatId, user_id: from.id,
+      });
+      const status = member.data?.result?.status as string | undefined;
+      const joined = ['creator', 'administrator', 'member'].includes(status ?? '')
+        || (status === 'restricted' && member.data?.result?.is_member === true);
+      if (joined) {
+        const locked = await finishCode(code, from, joinFacts, true);
+        if (!locked?.ok) {
+          await sendMessage(TG_BOT_TOKEN, chatId,
+            `⚠️ ${html(locked?.error ?? 'MelaSeek cannot finish the check right now. Try again in a minute.')}`);
+          return new Response('ok');
+        }
+        await sendMessage(TG_BOT_TOKEN, chatId, [
+          '<b>Joined ✓</b>', '',
+          `Your Telegram account is now locked to <b>${html(joinFacts.title ?? chatTitle)}</b>.`,
+          'Go back to MelaSeek. Accept the offer and pay into escrow.',
+        ].join('\n'));
+        return new Response('ok');
+      }
+      const link = joinFacts.username
+        ? `https://t.me/${joinFacts.username}`
+        : `https://t.me/c/${String(joinFacts.chatId).replace(/^-100/, '')}`;
+      await sendMessage(TG_BOT_TOKEN, chatId, [
+        '<b>Join the channel first</b>', '',
+        `Channel: <b>${html(joinFacts.title ?? chatTitle)}</b>`,
+        '',
+        'Press Join. When you are in, MelaSeek locks this Telegram account by itself.',
+        'The seller must transfer the channel to this exact account.',
+      ].join('\n'), {
+        inline_keyboard: [
+          [{ text: 'Join channel', url: link }],
+          [{ text: '✅ I joined', callback_data: `joined:${code}` }],
+        ],
+      });
+      return new Response('ok');
+    }
+
     const body = [
       '<b>MelaSeek verification</b>',
       '',
@@ -349,7 +511,9 @@ Deno.serve(async (req) => {
   if (update.callback_query) {
     const cq = update.callback_query;
     const from = cq.from;
-    const data = cq.data ?? '';
+    const raw = cq.data ?? '';
+    // "I joined" is the same check as Confirm: read the member list live.
+    const data = raw.startsWith('joined:') ? `confirm:${raw.slice('joined:'.length)}` : raw;
     const msg = cq.message;
     if (!from || !msg) {
       await answerCallback(TG_BOT_TOKEN, cq.id, 'This button is too old. Make a new code.');

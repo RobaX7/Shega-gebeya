@@ -8,7 +8,7 @@ import { useToast } from '@/context/ToastContext';
 import {
   assetOption, METHOD_HELP, STATUS_COPY, deadlineText, domainChallenge,
   loadIdentities, runTransferCheck, linkOauthIdentity, releaseVerifiedTransfer,
-  type TransferRow, type IdentityLink,
+  loadChatInfo, type ChatInfo, type TransferRow, type IdentityLink,
 } from '@/lib/transfer';
 import TelegramVerify from '@/components/TelegramVerify';
 
@@ -49,6 +49,7 @@ export default function TransferPanel({ dealId, transfer, dealStatus, me, onChan
   const [token, setToken] = useState('');
   const [showLog, setShowLog] = useState(false);
   const [log, setLog] = useState<AuditRow[]>([]);
+  const [chat, setChat] = useState<ChatInfo | null>(null);
 
   const isSeller = me === transfer.seller_user;
   const isBuyer = me === transfer.buyer_user;
@@ -68,6 +69,17 @@ export default function TransferPanel({ dealId, transfer, dealStatus, me, onChan
   }, [me]);
 
   useEffect(() => { void refreshLinks(); }, [refreshLinks]);
+
+  // Channel name, photo, open link and live membership. The photo URL is a
+  // server proxy, so the bot token is never in the page.
+  const tgChannel =
+    transfer.method === 'telegram_channel' || transfer.method === 'telegram_group';
+  useEffect(() => {
+    if (!tgChannel) return;
+    let alive = true;
+    void loadChatInfo(dealId).then((info) => { if (alive) setChat(info); });
+    return () => { alive = false; };
+  }, [dealId, tgChannel, transfer.status, transfer.buyer_locked_at]);
 
   // An OAuth identity that is already attached to the account only needs one
   // server call to become a transfer identity. Only providers this account
@@ -191,6 +203,63 @@ export default function TransferPanel({ dealId, transfer, dealStatus, me, onChan
         </p>
       )}
       <p className="mt-1 text-[10.5px] leading-relaxed text-muted">{METHOD_HELP[transfer.method]}</p>
+
+      {isTelegram && chat?.title && (
+        <div className="mt-2 rounded-xl bg-surface p-2.5 ring-1 ring-hairline/[0.06]">
+          <div className="flex items-center gap-2.5">
+            {chat.photo_url ? (
+              <img
+                src={chat.photo_url}
+                alt={chat.title}
+                loading="lazy"
+                className="w-11 h-11 rounded-full object-cover shrink-0 bg-surface2"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full shrink-0 bg-surface2 text-muted flex items-center justify-center text-[13px] font-bold">
+                {chat.title.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-bold text-fg truncate">{chat.title}</p>
+              <p className="text-[10.5px] text-muted truncate">
+                {transfer.method === 'telegram_group' ? 'Telegram group' : 'Telegram channel'}
+              </p>
+            </div>
+            {chat.joined && (
+              <span className="shrink-0 text-[10.5px] font-bold text-accent flex items-center gap-1">
+                <Check size={11} strokeWidth={3} /> Joined ✓
+              </span>
+            )}
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            {chat.link && (
+              <a
+                href={chat.link}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 h-9 rounded-xl bg-surface2 text-fg text-[11.5px] font-bold flex items-center justify-center gap-1.5"
+              >
+                Open in Telegram
+              </a>
+            )}
+            {isBuyer && prePay && !buyerLocked && chat.link && (
+              <a
+                href={chat.link}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 h-9 rounded-xl bg-solid text-onbrand text-[11.5px] font-bold flex items-center justify-center gap-1.5"
+              >
+                Join
+              </a>
+            )}
+          </div>
+          {isBuyer && prePay && !buyerLocked && (
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-accent font-semibold">
+              Join the channel, then press Verify with Telegram. MelaSeek locks your Telegram account by itself.
+            </p>
+          )}
+        </div>
+      )}
 
       {transfer.risk === 'high' && (
         <div className="mt-2 rounded-xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] p-2.5">

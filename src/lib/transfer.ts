@@ -202,6 +202,7 @@ export interface TransferRow {
   review_deadline: string | null;
   ownership_verified_at: string | null;
   transfer_verified_at: string | null;
+  review_started_at: string | null;
   last_check: { reason?: string; manual?: boolean } | null;
   last_check_at: string | null;
   risk_ack_seller: boolean;
@@ -259,6 +260,26 @@ export async function loadIdentities(userId: string): Promise<Record<string, Ide
   const out: Record<string, IdentityLink> = {};
   for (const row of (data as IdentityLink[]) ?? []) out[row.provider] = row;
   return out;
+}
+
+export interface ChatInfo {
+  title: string;
+  link: string;
+  photo_url: string;
+  joined: boolean;
+  buyer_locked: boolean;
+  buyer_telegram_id?: number | null;
+  buyer_tg_username?: string | null;
+  error?: string;
+}
+
+/** Channel name, open link, photo and live membership for this deal. */
+export async function loadChatInfo(dealId: string): Promise<ChatInfo> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'chat_info', deal_id: dealId },
+  });
+  if (error) return { title: '', link: '', photo_url: '', joined: false, buyer_locked: false, error: error.message };
+  return (data ?? { error: 'The server did not answer' }) as ChatInfo;
 }
 
 export interface CheckResult {

@@ -149,6 +149,42 @@ Deno.serve(async (req) => {
     await sleep(300);
   }
 
+  // One Telegram message to the seller: the buyer paid and joined. It is sent
+  // once, after the money is in escrow, and never again.
+  const { data: noticeRows } = await admin.rpc('transfer_paid_notice_take', { p_limit: 8 });
+  const notices = (Array.isArray(noticeRows) ? noticeRows : []) as Array<{
+    deal_id: string; asset_ref: string; asset_chat_title: string | null;
+    seller_telegram_id: number | null; buyer_telegram_id: number; buyer_tg_username: string | null;
+  }>;
+  let noticed = 0;
+  for (const n of notices) {
+    if (!n.seller_telegram_id) {
+      await admin.rpc('transfer_paid_notice_done', { p_deal: n.deal_id });
+      continue;
+    }
+    const title = String(n.asset_chat_title ?? n.asset_ref).replace(/[<>&]/g, '');
+    const who = n.buyer_tg_username ? `@${n.buyer_tg_username}` : `Telegram id ${n.buyer_telegram_id}`;
+    const sent = await tg('sendMessage', {
+      chat_id: n.seller_telegram_id,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      text: [
+        '<b>Buyer accepted, paid and joined</b>', '',
+        `Channel: <b>${title}</b>`,
+        `Transfer ownership to: <b>${who}</b>`,
+        `Telegram id: <code>${n.buyer_telegram_id}</code>`,
+        '',
+        'Transfer within 24 hours. Keep @MelaSeek_verify_bot as an admin.',
+        'MelaSeek checks the owner change by itself. Do not press anything.',
+      ].join('\n'),
+    });
+    if (sent.ok) {
+      await admin.rpc('transfer_paid_notice_done', { p_deal: n.deal_id });
+      noticed += 1;
+    }
+    await sleep(300);
+  }
+
   return json({
     ok: true,
     bot: BOT_USERNAME,
@@ -156,5 +192,6 @@ Deno.serve(async (req) => {
     checked,
     frozen,
     buyer_seen_as_creator: buyerSeen,
+    seller_notices: noticed,
   });
 });

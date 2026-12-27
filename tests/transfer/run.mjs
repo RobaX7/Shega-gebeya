@@ -46,6 +46,7 @@ for (const file of [
   'supabase/migrations/20261226050000_verify_open_fix.sql',
   'supabase/migrations/20261226060000_buyer_lock_transfer_watch.sql',
   'supabase/migrations/20261227090000_transfer_creator_only.sql',
+  'supabase/migrations/20261227093000_auto_verify_history.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -756,6 +757,84 @@ let lockDeal;
     done.ok === true && st.transfer_status === 'review_window' && st.deal_status === 'delivered'
       && !!st.buyer_creator_seen_at && !!st.review_deadline && paidOut.n === 0,
     `ok=${done.ok} transfer=${st.transfer_status} deal=${st.deal_status} payouts=${paidOut.n} error=${done.error ?? ''}`);
+}
+
+// ---------------- 21. owner change is recorded before the bot is removed ----
+// The transfer event is the proof. It is written first, it starts the review
+// window once, and a bot removal one moment later only freezes the money.
+{
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@orderfirst','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Order first channel', 800, null, null, null, true, 'telegram_channel', null,
+      '@orderfirst', 'proof', null])).r);
+  const deal = made.deal_id;
+
+  await act(BUYER);
+  await lockBuyer(deal, { ref: '@orderfirst', title: 'Order First' });
+  await db.query(`select public.test_pay($1)`, [deal]);
+
+  const window24 = await one(`select extract(epoch from (transfer_deadline - now()))::int as s
+    from public.transfer_offers where deal_id = $1`, [deal]);
+  check('the hand-over deadline is 24 hours after payment',
+    window24.s > 86000 && window24.s <= 86400,
+    `${window24.s} seconds`);
+
+  const take1 = j((await one(`select public.transfer_paid_notice_take(8) as r`)).r);
+  const hasNotice = Array.isArray(take1) && take1.some((r) => r.deal_id === deal);
+  await one(`select public.transfer_paid_notice_done($1) as r`, [deal]);
+  const take2 = j((await one(`select public.transfer_paid_notice_take(8) as r`)).r);
+  check('the seller gets one "paid and joined" notice, and only one',
+    hasNotice && Array.isArray(take2) && !take2.some((r) => r.deal_id === deal),
+    `first=${hasNotice} second=${Array.isArray(take2) ? take2.length : 'not array'}`);
+
+  // The ownership update arrives first: nobody tapped anything.
+  const owned = j((await one(
+    `select public.transfer_apply_chat_event('owner_changed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Order First', TG_BUYER, 'buyer_user', 'Buyer Name', TG_BUYER, 'buyer_user', 'Buyer Name',
+      'member', 'creator', '{}'])).r);
+  const verified = await one(`select d.status as deal_status, t.status as transfer_status,
+      t.buyer_creator_seen_at, t.review_started_at, t.review_deadline
+    from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal]);
+  check('the owner change alone verifies the transfer and starts the review window',
+    owned.applied >= 1 && verified.transfer_status === 'review_window'
+      && verified.deal_status === 'delivered' && !!verified.buyer_creator_seen_at
+      && !!verified.review_started_at && !!verified.review_deadline,
+    `applied=${owned.applied} transfer=${verified.transfer_status} deal=${verified.deal_status}`);
+
+  const firstStart = verified.review_started_at;
+  await one(`select public.transfer_apply_chat_event('owner_changed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Order First', TG_BUYER, 'buyer_user', 'Buyer Name', TG_BUYER, 'buyer_user', 'Buyer Name',
+      'administrator', 'creator', '{}']);
+  const again = await one(`select review_started_at from public.transfer_offers where deal_id = $1`, [deal]);
+  check('a second owner event does not restart the review window',
+    String(again.review_started_at) === String(firstStart),
+    `${firstStart} -> ${again.review_started_at}`);
+
+  // Same moment: the buyer removes the bot.
+  const removed = j((await one(
+    `select public.transfer_apply_chat_event('bot_removed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Order First', TG_BUYER, 'buyer_user', 'Buyer Name', 9195669297, 'melaseek_bot', 'MelaSeek bot',
+      'administrator', 'kicked', '{}'])).r);
+  const after = await one(`select t.status, t.buyer_creator_seen_at, t.bot_removed_at,
+      (select count(*)::int from public.escrow_ledger where deal_id = t.deal_id and action in ('release','refund')) as payouts
+    from public.transfer_offers t where t.deal_id = $1`, [deal]);
+  check('removing the bot right after the transfer keeps the proof and pays nobody',
+    removed.applied >= 1 && after.status === 'held' && !!after.buyer_creator_seen_at
+      && !!after.bot_removed_at && after.payouts === 0,
+    `status=${after.status} seen=${after.buyer_creator_seen_at} payouts=${after.payouts}`);
+
+  const order = await one(`select event, created_at, id from public.transfer_chat_events
+    where deal_id = $1 and event in ('owner_changed','bot_removed')
+    order by created_at, id`, [deal]);
+  const last = await one(`select event from public.transfer_chat_events
+    where deal_id = $1 and event in ('owner_changed','bot_removed')
+    order by created_at desc, id desc limit 1`, [deal]);
+  check('the ownership update is recorded before the bot removal',
+    !!order.event && order.event === 'owner_changed' && last.event === 'bot_removed',
+    `first=${order.event} last=${last.event}`);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
