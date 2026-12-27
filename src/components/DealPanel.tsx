@@ -1640,7 +1640,7 @@ export default function DealPanel({
 
             <div className="mt-2 rounded-2xl bg-surface2/60 p-2.5">
               <p className="text-[10px] font-bold uppercase tracking-wide text-muted">
-                Average views, last {stats.average_views_20_count || 20} posts
+                Average views, last {stats.average_views_20_count ?? statChart.length ?? 20} posts
               </p>
               <p className="mt-0.5 text-[16px] font-bold text-fg tabular-nums">{statNum(stats.average_views_20)}</p>
             </div>
