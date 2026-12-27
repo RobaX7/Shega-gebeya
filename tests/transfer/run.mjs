@@ -910,6 +910,33 @@ let lockDeal;
     `transfer=${t.status} deal=${d.status} seen=${t.buyer_creator_seen_at} payouts=${payouts.n} manual=${manual?.error ?? 'no-error'}`);
 }
 
+// ---------------- seller with linked Telegram can still verify ownership ----
+{
+  await act(SELLER);
+  const made = await newCode(SELLER, 'seller', 'telegram_channel', '@linkedverify');
+  await open(made.code, TG_SELLER);
+  const done = await finish(made.code, TG_SELLER, TG_SELLER, { username: 'mela_seller' });
+  check('a seller with Telegram already linked can verify ownership',
+    done.ok === true, done.message);
+
+  // Buyer using the seller's Telegram is still refused.
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@buyerseller','telegram_channel',true,'test')`, [SELLER]);
+  const offer = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Buyer seller tg channel', 730, null, 3, null, true, 'telegram_channel', null,
+      '@buyerseller', 'proof', null])).r);
+  const deal = offer.deal_id;
+  await act(BUYER);
+  const c = await newCode(BUYER, 'buyer', 'telegram_channel', '@buyerseller', deal);
+  await open(c.code, TG_SELLER);
+  const res = await finish(c.code, TG_SELLER, TG_SELLER, {
+    isMember: true, username: 'buyer_user', name: 'Buyer Name', title: 'Buyer Seller TG',
+  });
+  check('a buyer using the seller\'s Telegram is still refused',
+    res.ok === false, res.error);
+}
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
   console.log('failed: ' + failures.join(' | '));

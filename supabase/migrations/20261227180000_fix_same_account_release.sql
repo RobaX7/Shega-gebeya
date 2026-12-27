@@ -276,11 +276,11 @@ begin
                v_t.buyer_telegram_id || '.');
   end if;
 
-  -- Refuse if the buyer is the same as the seller's account.
+  -- Refuse if the buyer is the same as the seller's account (buyer role only).
   select coalesce(v_t.seller_telegram_id,
     (select external_id::bigint from public.transfer_identity_links
       where user_id = v_t.seller_user and provider = 'telegram')) into v_seller_tg;
-  if v_seller_tg is not null and v_seller_tg = p_tg_id then
+  if v_c.role = 'buyer' and v_seller_tg is not null and v_seller_tg = p_tg_id then
     update public.transfer_verify_codes
        set status = 'failed', reason = 'buyer is the seller account', tg_user_id = p_tg_id
      where id = v_c.id;
