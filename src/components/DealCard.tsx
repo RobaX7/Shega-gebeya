@@ -14,7 +14,10 @@ export interface DealCardProps {
   statusLabel: string;
   step: StepModel;
   busy?: boolean;
+  compact?: boolean;
   onAction?: () => void;
+  /** Open the short details popup (compact cards). */
+  onOpen?: () => void;
   /** Extra controls for the step, for example the Telegram code box. */
   extra?: ReactNode;
   /** Small text actions under the big button. */
@@ -28,7 +31,7 @@ const CTA =
   + 'active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
 
 export default function DealCard({
-  title, amount, statusLabel, step, busy, onAction, extra, secondary, details,
+  title, amount, statusLabel, step, busy, compact, onAction, onOpen, extra, secondary, details,
 }: DealCardProps) {
   const { push } = useToast();
   const [now, setNow] = useState(() => Date.now());
@@ -39,6 +42,24 @@ export default function DealCard({
     const id = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, [step.deadline]);
+
+  if (compact) {
+    return (
+      <div className="mt-2 px-3">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="max-w-3xl mx-auto w-full rounded-2xl bg-surface/80 ring-1 ring-hairline/[0.06] px-3 py-2 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+        >
+          <p className="text-[13px] font-bold text-fg truncate">{title}</p>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-bold text-muted">{statusLabel}</span>
+            <span className="text-[13px] font-extrabold text-fg tabular-nums">{amount}</span>
+          </div>
+        </button>
+      </div>
+    );
+  }
 
   const left = timeLeft(step.deadline, now);
   const buyer = step.buyer ?? null;

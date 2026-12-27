@@ -47,6 +47,9 @@ for (const file of [
   'supabase/migrations/20261226060000_buyer_lock_transfer_watch.sql',
   'supabase/migrations/20261227090000_transfer_creator_only.sql',
   'supabase/migrations/20261227093000_auto_verify_history.sql',
+  'supabase/migrations/20261227140000_transfer_paid_notice.sql',
+  'supabase/migrations/20261227141000_ownership_accepted_notice.sql',
+  'supabase/migrations/20261227150000_fix_declined_offer_block.sql',
 ]) {
   await db.exec(read(file));
 }

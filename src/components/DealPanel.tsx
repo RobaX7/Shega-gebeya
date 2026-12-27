@@ -110,15 +110,16 @@ interface Props {
   offerOpen: boolean;
   onOfferClose: () => void;
   onOpenOffer: () => void;
-  /** Where the deal card sits in the chat timeline (null: at the end). */
-  portalTarget?: HTMLElement | null;
-  /** Tells the chat when this deal was sent, so the card can sit there. */
-  onDealAt?: (iso: string | null) => void;
+  /** Reports the deals loaded for this conversation, so the chat can place each
+   *  card at its own date in the timeline. */
+  onDeals?: (deals: DealRow[]) => void;
+  /** Slots in the chat timeline, keyed by deal id, to portal each card into. */
+  slots?: Record<string, HTMLElement | null> | null;
 }
 
 export default function DealPanel({
   conversationId, me, buyerId, sellerId, peerName, offerOpen, onOfferClose, onOpenOffer,
-  portalTarget, onDealAt,
+  onDeals, slots,
 }: Props) {
   const { push } = useToast();
   const { profile, refreshProfile, user } = useAuth();
@@ -148,10 +149,32 @@ export default function DealPanel({
   const [log, setLog] = useState<AuditRow[] | null>(null);
   const [logBusy, setLogBusy] = useState(false);
 
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailMore, setDetailMore] = useState(false);
+  const [detailAudit, setDetailAudit] = useState<AuditRow[] | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+
   // The composer has two steps: the deal, then the proof. Only the current
   // action is active, and the step survives leaving the screen.
   const [stepNo, setStepNo] = useState<1 | 2>(1);
   const [botAdded, setBotAdded] = useState<boolean | null>(null);
+  // Whether the MelaSeek bot is already an admin of the channel for the deal
+  // the seller is currently accepting. Detected, never asserted by the user.
+  const [dealBotAdded, setDealBotAdded] = useState<boolean | null>(null);
+  // Brief "Offer accepted" confirmation shown right after tapping Accept, before
+  // the card settles on Screen 2. Only happens on tap, never on reload.
+  const [acceptFlashId, setAcceptFlashId] = useState<string | null>(null);
+  const [checkingBot, setCheckingBot] = useState(false);
+  // Step 1 of the seller flow is a saved UI step only: it is stored here so a
+  // reload keeps the card on "Offer accepted" instead of going back to Accept.
+  const [acceptedOffers, setAcceptedOffers] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem('melaseek_accepted_offers');
+      return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set();
+    }
+  });
   const [stepError, setStepError] = useState<{ text: string; retry: () => void } | null>(null);
 
   // The chosen product type drives everything: a listed type turns on the
@@ -225,6 +248,7 @@ export default function DealPanel({
       .sort((a, b) => ts(a) - ts(b));
 
     setDeals(rows);
+    onDeals?.(rows);
 
     if (rows.length > 0) {
       const { data: transferRows } = await supabase
@@ -281,6 +305,7 @@ export default function DealPanel({
   // The channel name and open link for the step. The photo is a server proxy,
   // so the bot token never reaches the browser.
   const activeDeal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
+
   const activeTransfer = activeDeal ? transfers[activeDeal.id] : undefined;
   const activeChatDeal = activeDeal?.id ?? null;
   const activeChatStatus = activeDeal?.status ?? null;
@@ -302,11 +327,43 @@ export default function DealPanel({
     return () => { alive = false; if (timer) window.clearInterval(timer); };
   }, [activeChatDeal, activeChatStatus, activeTransferStatus, activeIsTelegram]);
 
-  // Tell the chat when the shown deal was sent, so the card can sit at that
-  // point in the timeline instead of being pinned to the bottom.
-  const anchorDeal = deals[0];
-  const anchorAt = anchorDeal?.created_at ?? null;
-  useEffect(() => { onDealAt?.(anchorAt); }, [anchorAt, onDealAt]);
+  // Detect whether the MelaSeek bot is an admin of the channel for the deal
+  // the seller is accepting. This is what turns "Add bot as admin" into a tick:
+  // it runs when the card opens and again every time the app comes back from
+  // Telegram, so the step advances by itself.
+  useEffect(() => {
+    if (!activeDeal || activeDeal.seller_id !== me || activeDeal.status !== 'pending'
+        || !activeIsTelegram || !!activeTransfer?.ownership_verified_at) {
+      setDealBotAdded(null);
+      return;
+    }
+    if (!activeTransfer) return;
+    let alive = true;
+    const run = async () => {
+      const res = await runOwnershipPrecheck(activeTransfer.asset_type, activeTransfer.asset_ref);
+      if (alive) setDealBotAdded(res?.bot_admin ?? null);
+    };
+    void run();
+    // Poll while waiting, so the step advances by itself even if no focus or
+    // visibility event arrives (for example in the phone app after returning
+    // from Telegram).
+    const timer = window.setInterval(() => { if (alive) void run(); }, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void run();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    document.addEventListener('resume', onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+      document.removeEventListener('resume', onVisible);
+    };
+  }, [activeDeal?.id, activeDeal?.seller_id, me, activeDeal?.status, activeIsTelegram, activeTransfer?.asset_ref, activeTransfer?.asset_type, activeTransfer?.ownership_verified_at]);
 
   // ---------- restore a saved draft ----------
   // Runs when the chat opens and again every time the app comes back from
@@ -486,7 +543,15 @@ export default function DealPanel({
   const call = async (fn: string, args: Record<string, unknown>, label: string) => {
     setBusy(label);
     setError(null);
-    const { data, error: rpcError } = await supabase.rpc(fn, args);
+    let data: any = null;
+    let rpcError: any = null;
+    try {
+      const res = await supabase.rpc(fn, args);
+      data = res.data;
+      rpcError = res.error;
+    } catch (e) {
+      rpcError = e instanceof Error ? e : new Error(String(e));
+    }
     setBusy(null);
     const res = data as { error?: string; message?: string } | null;
 
@@ -661,8 +726,9 @@ export default function DealPanel({
     const typeLabel = assetType ? assetOption(assetType).label : '';
     const telegramType = assetType === 'telegram_channel' || assetType === 'telegram_group';
     const amountValue = Number(amount);
-    const addAdminLink =
-      `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup=true&admin=post_messages,delete_messages,invite_users`;
+    const addAdminLink = assetType === 'telegram_channel'
+      ? `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startchannel&admin=post_messages+invite_users`
+      : `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup&admin=invite_users`;
 
     const saveDraftNow = async (): Promise<boolean> => {
       if (!assetType) return false;
@@ -1021,9 +1087,42 @@ export default function DealPanel({
 
   // The one step, from one pure function: both sides read the same words.
   const stepSide: 'seller' | 'buyer' | 'other' = isPayee ? 'seller' : isPayer ? 'buyer' : 'other';
-  const step = dealStep({
+  let step = dealStep({
     deal, transfer: transfer ?? null, chat, side: stepSide, isCreator, amountLabel: birr(value),
   });
+  const adminLink = transfer?.method === 'telegram_channel'
+    ? `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startchannel&admin=post_messages+invite_users`
+    : `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup&admin=invite_users`;
+  const sellerAccepted = isPayee && acceptedOffers.has(deal.id);
+  const isAcceptFlash = acceptFlashId === deal.id;
+  const channelHandle = transfer?.asset_ref?.startsWith('@')
+    ? transfer.asset_ref
+    : (transfer?.asset_ref
+        ? `@${String(transfer.asset_ref).replace(/^https?:\/\/t\.me\//i, '').split('/')[0].replace(/^@/, '')}`
+        : '@channel');
+  if (isPayee && deal.status === 'pending' && activeIsTelegram) {
+    if (!sellerAccepted) {
+      // Screen 1: the seller accepts first. This is a saved UI step only.
+      step = { ...step, heading: 'Accept the offer', body: null, action: { kind: 'accept', label: 'Accept offer' } };
+    } else if (isAcceptFlash) {
+      // Brief confirmation right after tapping Accept.
+      step = { ...step, heading: '\u2713 Offer accepted', body: null, action: null };
+    } else if (!transfer?.ownership_verified_at) {
+      if (dealBotAdded === true) {
+        // Screen 3: bot is admin, verify ownership.
+        step = { ...step, heading: '\u2713 Bot is admin', body: null, action: { kind: 'telegram', label: 'Verify ownership' } };
+      } else if (dealBotAdded === false) {
+        // Screen 2, not found yet. Keep both buttons and the message.
+        step = { ...step, heading: `Bot not found in ${channelHandle}`, body: 'Make the bot an administrator', action: { kind: 'link', label: 'Add bot as admin', href: adminLink } };
+      } else {
+        // Screen 2: accepted, waiting for the bot to be added.
+        step = { ...step, heading: '\u2713 Offer accepted', body: 'Make the bot an administrator', action: { kind: 'link', label: 'Add bot as admin', href: adminLink } };
+      }
+    } else {
+      // Screen 4: ownership verified, waiting for payment.
+      step = { ...step, heading: '\u2713 Ownership verified. Waiting for payment.', body: null, action: null };
+    }
+  }
 
   // The confirmation sheet: what is bought, what it costs, how it is paid and
   // what happens to the money. Nothing is charged until Confirm.
@@ -1070,6 +1169,14 @@ export default function DealPanel({
     setStats(res as ChannelStats);
   };
 
+  const runCheckBotAdmin = async () => {
+    if (!transfer) return;
+    setCheckingBot(true);
+    const res = await runOwnershipPrecheck(transfer.asset_type, transfer.asset_ref);
+    setCheckingBot(false);
+    setDealBotAdded(res?.bot_admin ?? null);
+  };
+
   const runStepAction = async () => {
     const kind = step.action?.kind;
     // The big button asks the Telegram box below it for a code.
@@ -1081,7 +1188,31 @@ export default function DealPanel({
       openPayConfirm();
       return;
     }
+    if (kind === 'check') {
+      // Re-run the bot-admin check on demand.
+      if (!transfer) return;
+      const res = await runOwnershipPrecheck(transfer.asset_type, transfer.asset_ref);
+      setDealBotAdded(res?.bot_admin ?? null);
+      if (res?.bot_admin === false) {
+        setError(null);
+      }
+      return;
+    }
     if (kind === 'accept') {
+      // Screen 1 of a Telegram offer is a saved UI step only: no money moves.
+      if (activeIsTelegram && !transfer?.ownership_verified_at && !acceptedOffers.has(deal.id)) {
+        setAcceptedOffers((prev) => {
+          const next = new Set(prev);
+          next.add(deal.id);
+          try { localStorage.setItem('melaseek_accepted_offers', JSON.stringify([...next])); } catch { /* ignore */ }
+          return next;
+        });
+        setAcceptFlashId(deal.id);
+        window.setTimeout(() => {
+          setAcceptFlashId((cur) => (cur === deal.id ? null : cur));
+        }, 1500);
+        return;
+      }
       await call('accept_deal', { p_deal_id: deal.id }, 'accept');
       return;
     }
@@ -1167,6 +1298,18 @@ export default function DealPanel({
 
   const extra = (
     <>
+      {isPayee && deal.status === 'pending' && activeIsTelegram && sellerAccepted
+        && !transfer?.ownership_verified_at && dealBotAdded !== true && (
+        <button
+          type="button"
+          onClick={() => void runCheckBotAdmin()}
+          className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99] transition disabled:opacity-50"
+          disabled={checkingBot}
+        >
+          {checkingBot ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+          {checkingBot ? 'Checking…' : 'Check'}
+        </button>
+      )}
       {telegramStep && transfer && (
         <TelegramVerify
           role={isPayee ? 'seller' : 'buyer'}
@@ -1362,12 +1505,12 @@ export default function DealPanel({
     can('topup') ? (
       <button key="topup" onClick={() => nav('/wallet')} className={`${small} text-accent`}>Top up wallet</button>
     ) : null,
-    can('counter') ? (
+    can('counter') && !(isPayee && deal.status === 'pending' && activeIsTelegram) ? (
       <button key="counter" onClick={() => startCounter(deal)} disabled={!!busy} className={`${small} text-muted`}>
         Counter
       </button>
     ) : null,
-    can('counter') ? (
+    can('counter') && !(isPayee && deal.status === 'pending' && activeIsTelegram && !!transfer?.ownership_verified_at) ? (
       <button key="decline" onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')} disabled={!!busy} className={`${small} text-muted`}>
         Decline
       </button>
@@ -1375,18 +1518,6 @@ export default function DealPanel({
     can('waiting') ? (
       <button key="cancel" onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')} disabled={!!busy} className={`${small} text-muted`}>
         Cancel offer
-      </button>
-    ) : null,
-    canRecheck ? (
-      <button
-        key="recheck"
-        onClick={() => void recheck()}
-        disabled={busy === 'check'}
-        className={`${small} text-accent`}
-      >
-        {busy === 'check'
-          ? 'Checking…'
-          : ownershipStage ? 'Check ownership again' : 'Check the transfer again'}
       </button>
     ) : null,
     isPayer && ['paid', 'delivered'].includes(deal.status) && !disputed ? (
@@ -1760,44 +1891,295 @@ export default function DealPanel({
     document.body,
   ) : null;
 
-  // The card itself: it is rendered where the offer was sent in the chat, so
-  // newer messages appear below it. The composer and the sheets stay put.
+  const FINISHED = ['released', 'refunded', 'cancelled', 'declined', 'expired', 'closed', 'superseded'];
+
+  // Each card is placed at its own date in the chat timeline via the slot the
+  // chat provides. When no slot exists yet, it stays here so nothing vanishes.
+  const openDetail = (dealId: string) => {
+    setDetailId(dealId);
+    setDetailMore(false);
+    setDetailAudit(null);
+    const t = transfers[dealId];
+    if (t && (t.method === 'telegram_channel' || t.method === 'telegram_group')) {
+      void loadChatInfo(dealId).then((info) =>
+        setChats((prev) => ({ ...prev, [dealId]: info }))
+      );
+    }
+    setDetailBusy(true);
+    void supabase
+      .from('transfer_audit')
+      .select('id,action,detail,created_at')
+      .eq('deal_id', dealId)
+      .order('created_at', { ascending: true })
+      .limit(50)
+      .then(({ data }) => {
+        setDetailAudit((data as AuditRow[]) ?? []);
+        setDetailBusy(false);
+      });
+  };
+
+  const closeDetail = () => {
+    setDetailId(null);
+    setDetailMore(false);
+    setDetailAudit(null);
+  };
+
+  const detailDeal = detailId ? deals.find((d) => d.id === detailId) ?? null : null;
+  const detailTransfer = detailId ? (transfers[detailId] ?? null) : null;
+  const detailChat = detailId ? (chats[detailId] ?? null) : null;
+
+  const methodLabel = (m: string | null | undefined) => {
+    const map: Record<string, string> = {
+      telegram_channel: 'Telegram channel transfer',
+      telegram_group: 'Telegram group transfer',
+      discord: 'Discord transfer',
+      github: 'GitHub transfer',
+      youtube: 'YouTube transfer',
+      domain: 'Domain transfer',
+      telegram_bot: 'Telegram bot transfer',
+    };
+    return m ? (map[m] ?? m) : 'Standard escrow';
+  };
+
+  const detailSheet = detailDeal ? createPortal(
+    <div
+      className="fixed inset-0 z-[96] flex items-end justify-center bg-black/50 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Deal details"
+      onClick={closeDetail}
+    >
+      <div
+        className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-[22px] bg-surface p-4 sheet-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {detailChat?.photo_url ? (
+              <img
+                src={detailChat.photo_url}
+                alt=""
+                className="w-12 h-12 rounded-full object-cover ring-1 ring-hairline/[0.08] shrink-0"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-accent/12 text-accent flex items-center justify-center text-[17px] font-extrabold shrink-0">
+                {(detailChat?.title || detailTransfer?.asset_chat_title || detailTransfer?.asset_ref || detailDeal.title || '?').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold text-fg truncate">
+                {detailChat?.title || detailTransfer?.asset_chat_title || detailTransfer?.asset_ref || detailDeal.title || 'Not available'}
+              </p>
+              <p className="text-[11.5px] text-muted truncate">
+                {LABEL[detailDeal.status] ?? detailDeal.status}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeDetail}
+            aria-label="Close"
+            className="w-8 h-8 -mt-1 -mr-1 rounded-full text-muted flex items-center justify-center shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="mt-3 space-y-1 text-[12.5px]">
+          <p className="flex items-start justify-between gap-3">
+            <span className="text-muted shrink-0">Deal ID</span>
+            <span className="font-semibold text-fg text-right break-all">{detailDeal.id || 'Not available'}</span>
+          </p>
+          <p className="flex items-start justify-between gap-3">
+            <span className="text-muted shrink-0">Date and time</span>
+            <span className="font-semibold text-fg text-right">
+              {detailDeal.created_at ? new Date(detailDeal.created_at).toLocaleString() : 'Not available'}
+            </span>
+          </p>
+          <p className="flex items-start justify-between gap-3">
+            <span className="text-muted shrink-0">Amount</span>
+            <span className="font-bold text-fg text-right tabular-nums">{birr(Number(detailDeal.amount))}</span>
+          </p>
+          <p className="flex items-start justify-between gap-3">
+            <span className="text-muted shrink-0">Status</span>
+            <span className="font-semibold text-fg text-right">{LABEL[detailDeal.status] ?? detailDeal.status ?? 'Not available'}</span>
+          </p>
+        </div>
+
+        {!detailMore && (
+          <button
+            type="button"
+            onClick={() => setDetailMore(true)}
+            className="mt-3 h-10 w-full rounded-xl bg-surface2 text-fg text-[12.5px] font-bold"
+          >
+            More
+          </button>
+        )}
+
+        {detailMore && (
+          <div className="mt-3 border-t border-hairline/[0.07] pt-3 space-y-2 text-[12.5px]">
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Channel link</span>
+              {detailChat?.link ? (
+                <a href={detailChat.link} target="_blank" rel="noreferrer" className="font-semibold text-accent text-right break-all">
+                  {detailChat.link}
+                </a>
+              ) : detailTransfer?.asset_ref ? (
+                <a
+                  href={`https://t.me/${String(detailTransfer.asset_ref).replace(/^@/, '')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-accent text-right break-all"
+                >
+                  {`https://t.me/${String(detailTransfer.asset_ref).replace(/^@/, '')}`}
+                </a>
+              ) : (
+                <span className="font-semibold text-fg text-right">Not available</span>
+              )}
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Description</span>
+              <span className="font-semibold text-fg text-right break-words">
+                {detailDeal.note || 'Not available'}
+              </span>
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Buyer</span>
+              <span className="font-semibold text-fg text-right break-words">
+                {detailDeal.buyer_id === me
+                  ? `You${detailTransfer?.buyer_tg_username ? ` @${detailTransfer.buyer_tg_username}` : ''}`
+                  : (peerName || 'Buyer')}
+              </span>
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Seller</span>
+              <span className="font-semibold text-fg text-right break-words">
+                {detailDeal.seller_id === me ? 'You' : (peerName || 'Seller')}
+              </span>
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Payment method</span>
+              <span className="font-semibold text-fg text-right">
+                {methodLabel(detailTransfer?.method)}
+              </span>
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Verification result</span>
+              <span className="font-semibold text-fg text-right break-words">
+                {detailTransfer?.ownership_verified_at
+                  ? `Ownership verified ${new Date(detailTransfer.ownership_verified_at).toLocaleString()}`
+                  : (detailTransfer?.last_check?.reason || 'Not available')}
+              </span>
+            </p>
+            <p className="flex items-start justify-between gap-3">
+              <span className="text-muted shrink-0">Reason</span>
+              <span className="font-semibold text-fg text-right break-words">
+                {(detailAudit || []).map((r) => r.detail?.reason).filter(Boolean)[0]
+                  || detailTransfer?.last_check?.reason
+                  || 'Not available'}
+              </span>
+            </p>
+
+            <div className="pt-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Timeline</p>
+              {detailBusy && (
+                <p className="mt-1 text-[11px] text-muted flex items-center gap-1.5">
+                  <Loader2 size={11} className="animate-spin" /> Loading…
+                </p>
+              )}
+              {!detailBusy && (detailAudit && detailAudit.length > 0) && (
+                <div className="mt-1 space-y-1">
+                  {detailAudit.map((row) => (
+                    <div key={row.id} className="rounded-xl bg-surface2/60 p-2">
+                      <p className="text-[10.5px] font-semibold text-fg break-words">
+                        {row.action.replace('status:', 'Now: ').replace(/_/g, ' ')}
+                      </p>
+                      {row.detail?.reason && (
+                        <p className="text-[10px] text-muted break-words">{row.detail.reason}</p>
+                      )}
+                      {row.detail?.note && (
+                        <p className="text-[10px] text-muted break-words">{row.detail.note}</p>
+                      )}
+                      <p className="text-[9.5px] text-faint">{new Date(row.created_at).toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!detailBusy && (!detailAudit || detailAudit.length === 0) && (
+                <div className="mt-1 space-y-0.5 text-[10.5px] text-muted">
+                  <p>Offer sent: {detailDeal.created_at ? new Date(detailDeal.created_at).toLocaleString() : 'Not available'}</p>
+                  <p>Ownership verified: {detailTransfer?.ownership_verified_at ? new Date(detailTransfer.ownership_verified_at).toLocaleString() : 'Not available'}</p>
+                  <p>Transfer checked: {detailTransfer?.transfer_verified_at ? new Date(detailTransfer.transfer_verified_at).toLocaleString() : 'Not available'}</p>
+                  <p>Review started: {detailTransfer?.review_started_at ? new Date(detailTransfer.review_started_at).toLocaleString() : 'Not available'}</p>
+                  <p>Bot removed: {detailTransfer?.bot_removed_at ? new Date(detailTransfer.bot_removed_at).toLocaleString() : 'Not available'}</p>
+                </div>
+              )}
+            </div>
+
+            {detailTransfer?.last_check?.reason && (
+              <p className="text-[10.5px] leading-relaxed text-muted break-words">
+                Last check: {detailTransfer.last_check.reason}
+              </p>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={closeDetail}
+          className="mt-3 h-10 w-full rounded-2xl bg-surface2 text-fg text-[13px] font-bold"
+        >
+          Close
+        </button>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
+  const cardNodes = deals.map((d) => {
+    const isActive = d.id === deal.id;
+    const dTransfer = transfers[d.id] ?? null;
+    const dChat = chats[d.id] ?? null;
+    const dStep = dealStep({
+      deal: d, transfer: dTransfer, chat: dChat,
+      side: isActive ? stepSide : 'other',
+      isCreator: d.created_by === me,
+      amountLabel: birr(Number(d.amount)),
+    });
+    const node = (
+      <DealCard
+        key={d.id}
+        title={d.title || 'Custom deal'}
+        amount={birr(Number(d.amount))}
+        statusLabel={LABEL[d.status] ?? d.status}
+        step={dStep}
+        busy={isActive ? !!busy : false}
+        onAction={isActive ? () => { void runStepAction(); } : () => {}}
+        extra={isActive ? extra : null}
+        secondary={isActive ? secondary : null}
+        details={isActive ? details : null}
+        compact={FINISHED.includes(d.status)}
+        onOpen={FINISHED.includes(d.status) ? () => openDetail(d.id) : undefined}
+      />
+    );
+    const slot = slots?.[d.id] ?? null;
+    if (slot) return createPortal(node, slot);
+    return <div key={d.id} className="mx-auto max-w-3xl">{node}</div>;
+  });
+
   const cardNode = (
     <>
       {draftBar}
-      {deals.map((d) => {
-        const isActive = d.id === deal.id;
-        const dTransfer = transfers[d.id] ?? null;
-        const dChat = chats[d.id] ?? null;
-        const dStep = dealStep({
-          deal: d, transfer: dTransfer, chat: dChat,
-          side: isActive ? stepSide : 'other',
-          isCreator: d.created_by === me,
-          amountLabel: birr(Number(d.amount)),
-        });
-        return (
-          <DealCard
-            key={d.id}
-            title={d.title || 'Custom deal'}
-            amount={birr(Number(d.amount))}
-            statusLabel={LABEL[d.status] ?? d.status}
-            step={dStep}
-            busy={isActive ? !!busy : false}
-            onAction={isActive ? () => { void runStepAction(); } : () => {}}
-            extra={isActive ? extra : null}
-            secondary={isActive ? secondary : null}
-            details={isActive ? details : null}
-          />
-        );
-      })}
+      {cardNodes}
     </>
   );
 
   return (
     <>
-      {portalTarget ? createPortal(cardNode, portalTarget) : cardNode}
+      {cardNode}
       {paySheet}
       {statsSheet}
+      {detailSheet}
     </>
   );
 }

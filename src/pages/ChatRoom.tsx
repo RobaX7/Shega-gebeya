@@ -1018,26 +1018,36 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     return (m.full_name || '').toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q);
   });
 
-  // The deal card sits where the offer was sent, like a message. The panel
-  // tells us its time; we leave a slot at that point in the thread.
-  const [dealAt, setDealAt] = useState<string | null>(null);
-  const [dealSlot, setDealSlot] = useState<HTMLDivElement | null>(null);
-  const handleDealAt = useCallback((iso: string | null) => setDealAt(iso), []);
-  const dealSlotIndex = useMemo(() => {
-    if (!dealAt) return null;
-    const at = new Date(dealAt).getTime();
-    if (!Number.isFinite(at)) return null;
-    // After the last message sent at or before the offer: newer messages stay
-    // below the card.
-    let idx = -1;
-    for (let i = 0; i < messages.length; i += 1) {
-      const t = new Date(messages[i].created_at).getTime();
-      if (!Number.isFinite(t)) continue;
-      if (t <= at) idx = i;
-      else break;
+  // Each deal gets its own slot in the timeline, at its own created_at.
+  const [dealRows, setDealRows] = useState<any[]>([]);
+  const [dealSlots, setDealSlots] = useState<Record<string, HTMLDivElement | null>>({});
+  const handleDeals = useCallback((rows: any[]) => setDealRows(rows || []), []);
+  const dealSlotsByIndex = useMemo(() => {
+    const map: Record<number, any[]> = {};
+    for (const deal of dealRows) {
+      const at = new Date(deal.created_at).getTime();
+      let idx = messages.length;
+      for (let i = 0; i < messages.length; i += 1) {
+        const t = new Date(messages[i].created_at).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (t > at) { idx = i; break; }
+      }
+      (map[idx] ||= []).push(deal);
     }
-    return idx;
-  }, [messages, dealAt]);
+    return map;
+  }, [dealRows, messages]);
+  // One stable ref callback per deal id. A fresh callback on every render makes
+  // React call the old one with null and the new one with the element, which
+  // sets state again and loops until the screen goes white.
+  const slotRefs = useRef<Record<string, (el: HTMLDivElement | null) => void>>({});
+  const registerSlot = useCallback((dealId: string) => {
+    if (!slotRefs.current[dealId]) {
+      slotRefs.current[dealId] = (el) => {
+        setDealSlots((prev) => (prev[dealId] === el ? prev : { ...prev, [dealId]: el }));
+      };
+    }
+    return slotRefs.current[dealId];
+  }, []);
 
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
@@ -1050,8 +1060,8 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         offerOpen={offerOpen}
         onOfferClose={() => setOfferOpen(false)}
         onOpenOffer={() => setOfferOpen(true)}
-        portalTarget={dealSlot}
-        onDealAt={handleDealAt}
+        onDeals={handleDeals}
+        slots={dealSlots}
       />
     ) : null;
 
@@ -1201,6 +1211,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         ) : (
           <div className="max-w-3xl mx-auto">
             {messages.map((msg, i) => {
+              const slotNodes = (dealSlotsByIndex[i] || []).map((d: any) => (
+                <div key={`deal-slot-${d.id}`} ref={registerSlot(d.id)} className="mx-auto max-w-3xl" />
+              ));
               const isMe = msg.sender_id === user?.id;
               const day = chatDay(msg.created_at);
               const prevDay = i > 0 ? chatDay(messages[i - 1].created_at) : null;
@@ -1220,9 +1233,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
 
               return (
                 <Fragment key={msg.id}>
-                {(dealSlotIndex === i || (dealSlotIndex === -1 && i === 0)) && (
-                  <div ref={setDealSlot} className="mx-auto max-w-3xl" />
-                )}
+                {slotNodes}
                 <div data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
@@ -1382,6 +1393,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                 </Fragment>
               );
             })}
+            {(dealSlotsByIndex[messages.length] || []).map((d: any) => (
+              <div key={`deal-slot-${d.id}`} ref={registerSlot(d.id)} className="mx-auto max-w-3xl" />
+            ))}
             <div ref={bottomRef} className="h-2" />
 
             {/* Three bouncing dots on the receiving side, exactly where their

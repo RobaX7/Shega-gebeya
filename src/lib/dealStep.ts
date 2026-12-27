@@ -1,4 +1,5 @@
 import type { ChatInfo, TransferRow } from '@/lib/transfer';
+import { TELEGRAM_BOT_USERNAME } from '@/lib/transfer';
 
 /**
  * The deal card shows a summary, ONE current step and ONE big action.
@@ -14,6 +15,7 @@ export type ActionKind =
   | 'link' // open the channel in Telegram
   | 'telegram' // add the Telegram account (code in the bot)
   | 'accept' // payee accepts the buyer's offer
+  | 'check' // re-run the bot-admin check
   | 'pay' // payer accepts and pays
   | 'deliver' // plain escrow: seller marks it delivered
   | 'release'; // payer releases the money
@@ -133,11 +135,14 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
   if (deal.status === 'pending') {
     if (side === 'seller') {
       if (tg && !t?.ownership_verified_at) {
+        const adminHref = t?.method === 'telegram_group'
+          ? `https://t.me/${TELEGRAM_BOT_USERNAME}?startgroup&admin=invite_users`
+          : `https://t.me/${TELEGRAM_BOT_USERNAME}?startchannel&admin=post_messages+invite_users`;
         return {
-          heading: 'Accept the offer',
-          body: `Add the MelaSeek bot as an admin, then verify you are the creator of ${channel}. The offer counts as accepted only after this.`,
+          heading: 'Add the MelaSeek bot as admin',
+          body: null,
           tone: 'normal',
-          action: { kind: 'telegram', label: 'Accept offer' },
+          action: { kind: 'link', label: 'Add bot as admin', href: adminHref },
         };
       }
       return {
@@ -150,8 +155,8 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
     if (side === 'buyer') {
       if (tg && !t?.ownership_verified_at) {
         return {
-          heading: 'Waiting for the seller to accept',
-          body: 'The seller must accept and verify ownership first. You can cancel the offer meanwhile.',
+          heading: 'Waiting for the seller to verify ownership',
+          body: 'The seller must add the bot and verify ownership first. You can cancel the offer meanwhile.',
           tone: 'normal',
           action: null,
         };
