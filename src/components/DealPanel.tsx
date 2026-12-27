@@ -1451,7 +1451,10 @@ export default function DealPanel({
   const statWhen = (iso: string | null | undefined) =>
     (iso ? new Date(iso).toLocaleString() : 'Not available');
   const statPosts = stats?.recent_posts ?? [];
-  const statMax = Math.max(1, ...statPosts.map((p) => p.views ?? 0));
+  const statChart = (stats?.chart_posts && stats.chart_posts.length > 0)
+    ? stats.chart_posts
+    : statPosts;
+  const statMax = Math.max(1, ...statChart.map((p) => p.views ?? 0));
 
   // The confirmation sheet. Nothing is charged here: Confirm runs the wallet
   // payment, or opens the normal checkout for Telebirr / CBE.
@@ -1604,15 +1607,29 @@ export default function DealPanel({
                 <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">{statNum(stats.subscribers)}</p>
               </div>
               <div className="rounded-2xl bg-surface2/60 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Average views</p>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Average views, last 7 days</p>
                 <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">{statNum(stats.average_views)}</p>
-                <p className="text-[10px] text-muted">Last 20 posts</p>
+                {stats.views_change_7d === null || stats.views_change_7d === undefined ? (
+                  <p className="text-[10px] text-muted">vs previous 7 days: Not available</p>
+                ) : (
+                  <p className={`text-[10px] font-bold tabular-nums ${stats.views_change_7d < 0 ? 'text-danger' : 'text-fg'}`}>
+                    {stats.views_change_7d >= 0 ? '+' : ''}{stats.views_change_7d.toLocaleString()}
+                    {stats.views_change_percent_7d !== null && stats.views_change_percent_7d !== undefined
+                      ? ` (${stats.views_change_percent_7d >= 0 ? '+' : ''}${stats.views_change_percent_7d}%)`
+                      : ''} vs previous 7 days
+                  </p>
+                )}
+                <p className="text-[10px] text-muted">{stats.posts_last_7d} posts</p>
+                {stats.posts_last_7d === 0 && (
+                  <p className="text-[10px] text-muted">Not enough posts in the last 7 days.</p>
+                )}
               </div>
               <div className="rounded-2xl bg-surface2/60 p-2.5">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views per subscriber</p>
                 <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">
                   {stats.views_percent === null || stats.views_percent === undefined ? 'Not available' : `${stats.views_percent}%`}
                 </p>
+                <p className="text-[10px] text-muted">Based on the 7-day average</p>
               </div>
               <div className="rounded-2xl bg-surface2/60 p-2.5">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Posts per week</p>
@@ -1620,17 +1637,33 @@ export default function DealPanel({
               </div>
             </div>
 
-            {statPosts.length > 0 && (
+            <div className="mt-2 rounded-2xl bg-surface2/60 p-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Average views, last 20 posts</p>
+              <p className="mt-0.5 text-[16px] font-bold text-fg tabular-nums">{statNum(stats.average_views_20)}</p>
+            </div>
+
+            {statChart.length > 0 && (
               <div className="mt-3 rounded-2xl bg-surface2/60 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views of recent posts</p>
-                <div className="mt-1.5 flex h-16 items-end gap-1">
-                  {statPosts.map((p, i) => (
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views of the last {statChart.length} posts</p>
+                <div className="mt-1.5 flex h-20 items-end gap-0.5">
+                  {statChart.map((p, i) => (
                     <div
                       key={i}
-                      title={p.views === null ? 'Not available' : String(p.views)}
+                      title={`${p.at ? new Date(p.at).toLocaleDateString() : 'Unknown date'}: ${p.views === null ? 'Not available' : p.views.toLocaleString()}`}
                       className="flex-1 rounded-t bg-accent/70"
                       style={{ height: `${Math.max(3, Math.round(((p.views ?? 0) / statMax) * 100))}%` }}
                     />
+                  ))}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[9px] text-muted tabular-nums">
+                  <span>{statChart[0]?.at ? new Date(statChart[0].at as string).toLocaleDateString() : ''}</span>
+                  <span>{statChart[statChart.length - 1]?.at ? new Date(statChart[statChart.length - 1].at as string).toLocaleDateString() : ''}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-muted tabular-nums">
+                  {statChart.map((p, i) => (
+                    <span key={i}>
+                      {p.at ? new Date(p.at).toLocaleDateString() : '—'}: {p.views === null ? 'n/a' : p.views.toLocaleString()}
+                    </span>
                   ))}
                 </div>
               </div>
@@ -1639,6 +1672,14 @@ export default function DealPanel({
             <div className="mt-2 space-y-0.5 text-[11.5px] text-muted">
               <p className="flex justify-between gap-3"><span>Last post</span><span className="text-fg text-right">{statWhen(stats.last_post_at)}</span></p>
               <p className="flex justify-between gap-3"><span>Channel created</span><span className="text-fg text-right">{statWhen(stats.created_at)}</span></p>
+              <p className="flex justify-between gap-3">
+                <span>Subscriber trend</span>
+                <span className="text-fg text-right">
+                  {stats.subscriber_trend
+                    ? `${stats.subscriber_trend.change >= 0 ? '+' : ''}${stats.subscriber_trend.change.toLocaleString()} since ${stats.subscriber_trend.since ? new Date(stats.subscriber_trend.since).toLocaleDateString() : 'start'} (${stats.subscriber_trend.days} days)`
+                    : 'Not enough history'}
+                </span>
+              </p>
               <p className="flex justify-between gap-3"><span>Updated at</span><span className="text-fg text-right">{statWhen(stats.updated_at)}</span></p>
             </div>
 

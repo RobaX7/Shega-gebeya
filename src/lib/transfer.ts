@@ -464,14 +464,31 @@ export interface ChannelStats {
   title: string | null;
   is_public: boolean;
   subscribers: number | null;
+  /** Average views of posts from the last 7 days (posts under 24 hours old are left out). */
   average_views: number | null;
+  /** Change of the 7-day average against the previous 7 days. Negative means down. */
+  views_change_7d: number | null;
+  views_change_percent_7d: number | null;
+  /** Average views of the last 20 posts (posts under 24 hours old are left out). */
+  average_views_20: number | null;
   views_percent: number | null;
   posts_per_week: number | null;
+  posts_last_7d: number;
+  posts_prev_7d: number;
   last_post_at: string | null;
   created_at: string | null;
   recent_posts: Array<{ text: string | null; at: string | null; views: number | null }>;
+  chart_posts: Array<{ at: string | null; views: number | null }>;
   sampled_posts: number;
   updated_at: string | null;
+  subscriber_trend: {
+    days: number;
+    first: number;
+    last: number;
+    change: number;
+    change_percent: number | null;
+    since: string;
+  } | null;
   reason?: string | null;
   error?: string;
 }

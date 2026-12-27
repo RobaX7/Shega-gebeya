@@ -389,9 +389,11 @@ function parseChannelPage(page: string): PagePost[] {
 
 const emptyStats = (reason: string) => ({
   title: null, is_public: false, subscribers: null, average_views: null,
-  views_percent: null, posts_per_week: null, last_post_at: null,
-  created_at: null, recent_posts: [] as PagePost[], sampled_posts: 0,
-  updated_at: null, reason,
+  views_change_7d: null, views_change_percent_7d: null, average_views_20: null,
+  views_percent: null, posts_per_week: null, posts_last_7d: 0, posts_prev_7d: 0,
+  last_post_at: null, created_at: null,
+  recent_posts: [] as PagePost[], chart_posts: [] as PagePost[], sampled_posts: 0,
+  updated_at: null, subscriber_trend: null, reason,
 });
 
 async function channelStats(dealId: string): Promise<Record<string, unknown>> {
@@ -443,39 +445,105 @@ async function channelStats(dealId: string): Promise<Record<string, unknown>> {
     .sort((a, b) => new Date(String(a.at)).getTime() - new Date(String(b.at)).getTime());
   const sample = timed.slice(-20);
 
-  // Average views are measured on posts that show a view count. Nothing is
-  // filled in when a post has no number.
-  const viewRows = sample.filter((p) => p.views !== null);
-  const averageViews = viewRows.length > 0
-    ? Math.round(viewRows.reduce((sum, p) => sum + Number(p.views), 0) / viewRows.length)
+  const now = Date.now();
+  const day = 86400000;
+  // Posts younger than 24 hours are left out of every average: their view
+  // count is still growing and would skew the numbers.
+  const mature = sample.filter((p) => now - new Date(String(p.at)).getTime() >= day);
+  const matureViews = mature.filter((p) => p.views !== null);
+
+  const avgOf = (rows: PagePost[]) => {
+    const vr = rows.filter((p) => p.views !== null);
+    if (vr.length === 0) return null;
+    return Math.round(vr.reduce((sum, p) => sum + Number(p.views), 0) / vr.length);
+  };
+
+  // Last 7 days (24h to 7d old) and the 7 days before that.
+  const last7 = mature.filter((p) => now - new Date(String(p.at)).getTime() <= 7 * day);
+  const prev7 = mature.filter((p) => {
+    const age = now - new Date(String(p.at)).getTime();
+    return age > 7 * day && age <= 14 * day;
+  });
+  const avg7 = avgOf(last7);
+  const avgPrev7 = avgOf(prev7);
+  const change7 = (avg7 !== null && avgPrev7 !== null) ? (avg7 - avgPrev7) : null;
+  const changePct7 = (change7 !== null && avgPrev7 && avgPrev7 > 0)
+    ? Math.round((change7 / avgPrev7) * 1000) / 10
     : null;
-  const viewsPercent = averageViews !== null && subscribers && subscribers > 0
-    ? Math.round((averageViews / subscribers) * 1000) / 10
+  const avg20 = avgOf(mature);
+
+  const viewsPercent = avg7 !== null && subscribers && subscribers > 0
+    ? Math.round((avg7 / subscribers) * 1000) / 10
     : null;
 
   let postsPerWeek: number | null = null;
   if (sample.length >= 2) {
     const newest = new Date(String(sample[sample.length - 1].at)).getTime();
     const oldest = new Date(String(sample[0].at)).getTime();
-    const days = (newest - oldest) / 86400000;
-    if (days >= 1) postsPerWeek = Math.round((sample.length / (days / 7)) * 10) / 10;
+    const daysSpan = (newest - oldest) / day;
+    if (daysSpan >= 1) postsPerWeek = Math.round((sample.length / (daysSpan / 7)) * 10) / 10;
   }
+
+  // Save today's subscriber count for the trend. One row per channel per day.
+  let subscriberTrend: {
+    days: number; first: number; last: number; change: number;
+    change_percent: number | null; since: string;
+  } | null = null;
+  if (subscribers !== null) {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      await admin.from('transfer_channel_subscriber_history').upsert(
+        { chat_id: chatId, day: today, subscribers },
+        { onConflict: 'chat_id,day' },
+      );
+    } catch { /* keep going without history */ }
+  }
+  try {
+    const { data: hist } = await admin
+      .from('transfer_channel_subscriber_history')
+      .select('day, subscribers')
+      .eq('chat_id', chatId)
+      .order('day', { ascending: true });
+    if (Array.isArray(hist) && hist.length >= 2) {
+      const first = hist[0] as { day: string; subscribers: number };
+      const last = hist[hist.length - 1] as { day: string; subscribers: number };
+      const change = Number(last.subscribers) - Number(first.subscribers);
+      const pct = Number(first.subscribers) > 0
+        ? Math.round((change / Number(first.subscribers)) * 1000) / 10
+        : null;
+      subscriberTrend = {
+        days: hist.length,
+        first: Number(first.subscribers),
+        last: Number(last.subscribers),
+        change,
+        change_percent: pct,
+        since: String(first.day),
+      };
+    }
+  } catch { /* no history yet */ }
 
   const payload = {
     title,
     is_public: isPublic,
     subscribers,
-    average_views: averageViews,
+    average_views: avg7,
+    views_change_7d: change7,
+    views_change_percent_7d: changePct7,
+    average_views_20: avg20,
     views_percent: viewsPercent,
     posts_per_week: postsPerWeek,
+    posts_last_7d: last7.filter((p) => p.views !== null).length,
+    posts_prev_7d: prev7.filter((p) => p.views !== null).length,
     last_post_at: sample.length > 0 ? sample[sample.length - 1].at : null,
     // t.me does not publish a creation date. Do not invent one.
     created_at: null,
     recent_posts: sample.slice(-5).reverse().map((p) => ({
       text: p.text, at: p.at, views: p.views,
     })),
+    chart_posts: sample.map((p) => ({ at: p.at, views: p.views })),
     sampled_posts: sample.length,
     updated_at: new Date().toISOString(),
+    subscriber_trend: subscriberTrend,
     reason: isPublic ? null : 'This channel is private, so the public post numbers are not available.',
   };
 
