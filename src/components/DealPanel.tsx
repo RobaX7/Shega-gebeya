@@ -131,6 +131,12 @@ export default function DealPanel({
   const [log, setLog] = useState<AuditRow[] | null>(null);
   const [logBusy, setLogBusy] = useState(false);
 
+  // The composer has two steps: the deal, then the proof. Only the current
+  // action is active, and the step survives leaving the screen.
+  const [stepNo, setStepNo] = useState<1 | 2>(1);
+  const [botAdded, setBotAdded] = useState<boolean | null>(null);
+  const [stepError, setStepError] = useState<{ text: string; retry: () => void } | null>(null);
+
   // The chosen product type drives everything: a listed type turns on the
   // verified transfer, free text or "Other" stays a plain escrow deal.
   const [assetType, setAssetType] = useState<AssetType | null>(null);
@@ -298,6 +304,8 @@ export default function DealPanel({
       deep_link: `https://t.me/${bot}?start=${d.code}`,
       manual_command: `/start ${d.code}`,
     } : null);
+    // A saved step 2 comes back as step 2, with its ticks re-read below.
+    if (d.verified || d.verification) setStepNo(2);
     // A live code means the person is coming back from Telegram: reopen the
     // composer with the same draft and the same code. Otherwise the saved-draft
     // bar in the chat offers Continue.
@@ -365,6 +373,45 @@ export default function DealPanel({
     if (res?.error) { setCheckResult({ error: res.error }); return; }
     setCheckResult(res);
   };
+
+  // Step 2 reads both ticks from the server: the bot is an admin, and the
+  // sender owns the chat. It runs when the step opens and again every time the
+  // app comes back, so a check done in Telegram shows up by itself.
+  const refreshChecks = useCallback(async () => {
+    if (!assetType || assetRef.trim().length < 2) return;
+    setChecking(true);
+    const res = await runOwnershipPrecheck(
+      assetType,
+      assetRef.trim(),
+      OFFER_FIELDS[assetType]?.botToken ? botToken.trim() : undefined,
+    );
+    setChecking(false);
+    if (res?.error) {
+      setStepError({ text: res.error, retry: () => { void refreshChecks(); } });
+      return;
+    }
+    setBotAdded(res?.bot_admin ?? null);
+    if (res?.passed || res?.manual) {
+      setCheckResult(res);
+      setStepError(null);
+    } else {
+      setCheckResult(null);
+    }
+  }, [assetType, assetRef, botToken]);
+
+  useEffect(() => {
+    if (!offerOpen || stepNo !== 2) return;
+    void refreshChecks();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshChecks();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [offerOpen, stepNo, refreshChecks]);
 
   // Save the whole composer before the code is made. Requirement: the offer
   // must survive opening Telegram, killing the app or losing the network.
@@ -436,6 +483,7 @@ export default function DealPanel({
     setAssetType(null); setPickerOpen(false);
     setAssetRef(''); setBotToken(''); setCheckResult(null);
     setDraftId(null); setDraftPass(null); setRestoredStart(null); setRestoredStatus(undefined);
+    setStepNo(1); setBotAdded(null); setStepError(null);
   };
 
   // My own Cancel is the only thing that removes a draft (besides sending).
@@ -544,19 +592,72 @@ export default function DealPanel({
   const field =
     'w-full h-11 px-3.5 rounded-2xl bg-surface2 text-fg ring-1 ring-hairline/[0.05] border border-transparent focus:border-accent/40 focus:bg-surface outline-none text-[14px] transition';
 
-  // ---------- offer composer (opened from the chat's attach menu) ----------
+  // ---------- offer composer (two steps) ----------
+  // Step 1 collects the deal. Step 2 proves the channel. Only the current
+  // action is active, and every field stays in the server-side draft.
   if (offerOpen) {
+    const typeLabel = assetType ? assetOption(assetType).label : '';
+    const telegramType = assetType === 'telegram_channel' || assetType === 'telegram_group';
+    const amountValue = Number(amount);
+    const addAdminLink =
+      `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup=true&admin=post_messages,delete_messages,invite_users`;
+
+    const saveDraftNow = async (): Promise<boolean> => {
+      if (!assetType) return false;
+      const res = await saveOfferDraft({
+        conversationId, side, assetType, assetRef, title: typeLabel, amount, note,
+        deliveryDays: days, productId, counterOf,
+      });
+      if ('error' in res) {
+        setStepError({ text: res.error, retry: () => { void saveDraftNow(); } });
+        return false;
+      }
+      setDraftId(res.id);
+      return true;
+    };
+
+    const goStep2 = async () => {
+      setStepError(null);
+      if (!assetType) {
+        setStepError({ text: 'Choose a product type.', retry: () => setPickerOpen(true) });
+        return;
+      }
+      if (assetRef.trim().length < 2) {
+        setStepError({ text: 'Add the channel link.', retry: () => {} });
+        return;
+      }
+      if (!amountValue || amountValue <= 0) {
+        setStepError({ text: 'Add a price above 0.', retry: () => {} });
+        return;
+      }
+      if (!(await saveDraftNow())) return;
+      setTitle(typeLabel);
+      setStepNo(2);
+    };
+
+    const stepErrorLine = stepError ? (
+      <>
+        <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-danger break-words flex items-start gap-1">
+          <CircleAlert size={12} className="mt-0.5 shrink-0" />
+          <span className="min-w-0">{stepError.text}</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => { setStepError(null); stepError.retry(); }}
+          className="mt-1 w-full text-center text-[11px] font-bold text-muted"
+        >
+          Try again
+        </button>
+      </>
+    ) : null;
+
     return (
       <div className="px-3 pt-2">
         <div className="max-w-3xl mx-auto rounded-[20px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] p-3.5 sheet-in">
-          <div className="flex items-start justify-between gap-2 mb-3">
-            <div className="min-w-0">
-              <p className="text-[15px] font-extrabold tracking-tight text-fg">New deal offer</p>
-              <p className="text-[11px] text-muted font-semibold mt-0.5 flex items-center gap-1">
-                <ShieldCheck size={11} className="text-accent" />
-                Escrow protected · paid from MelaSeek Money
-              </p>
-            </div>
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted">
+              {stepNo === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}
+            </p>
             <button
               onClick={onOfferClose}
               aria-label="Close"
@@ -566,272 +667,238 @@ export default function DealPanel({
             </button>
           </div>
 
-          <div
-            role="radiogroup"
-            aria-label="Which side of this offer are you on?"
-            className="mb-2 grid grid-cols-2 gap-0.5 rounded-2xl bg-surface2 p-0.5"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={side === 'selling'}
-              onClick={() => { setSide('selling'); setProductId(''); }}
-              className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
-                side === 'selling' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
-              }`}
-            >
-              I'm selling
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={side === 'buying'}
-              onClick={() => { setSide('buying'); setProductId(''); }}
-              className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
-                side === 'buying' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
-              }`}
-            >
-              I'm buying
-            </button>
-          </div>
-          <p className="mb-2.5 px-1 text-[10.5px] leading-relaxed text-muted">
-            {side === 'selling'
-              ? `You deliver — ${peerName || 'the buyer'} pays and the money is held in escrow until they confirm.`
-              : `You pay — ${peerName || 'the seller'} delivers and the money is held in escrow until you confirm.`}
-          </p>
-
-          {/* Free typing stays. The arrow opens the verified product types. */}
-          <div className="relative mb-2">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value.slice(0, 120))}
-              placeholder="What are you offering?"
-              role="combobox"
-              aria-expanded={pickerOpen}
-              aria-controls="offer-asset-list"
-              aria-autocomplete="list"
-              className={`${field} pr-11`}
-            />
-            <button
-              type="button"
-              onClick={() => setPickerOpen((o) => !o)}
-              aria-label="Choose a product type"
-              aria-expanded={pickerOpen}
-              aria-controls="offer-asset-list"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl text-muted flex items-center justify-center active:scale-95"
-            >
-              <ChevronDown size={16} className={`transition ${pickerOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {pickerOpen && (
+          {stepNo === 1 ? (
+            <>
               <div
-                id="offer-asset-list"
-                role="listbox"
-                aria-label="Verified product types"
-                className="absolute left-0 right-0 top-full mt-1 z-30 max-h-64 overflow-y-auto rounded-2xl bg-surface ring-1 ring-hairline/[0.08] shadow-float p-1 sheet-in"
+                role="radiogroup"
+                aria-label="Which side of this offer are you on?"
+                className="mb-2 grid grid-cols-2 gap-0.5 rounded-2xl bg-surface2 p-0.5"
               >
-                {ASSET_OPTIONS.map((o) => {
-                  const selected = o.value === 'other' ? assetType === 'other' : assetType === o.value;
-                  return (
-                    <button
-                      key={o.value}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => pickAsset(o)}
-                      className={`w-full min-h-9 px-2.5 py-1.5 rounded-xl text-left text-[12.5px] font-semibold flex items-center gap-2 transition ${
-                        selected ? 'text-accent bg-accent/10' : 'text-fg hover:bg-surface2'
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                      {o.risk === 'high' && o.value !== 'other' && (
-                        <span className="shrink-0 text-[8.5px] font-extrabold uppercase tracking-wide text-danger bg-danger/[var(--status-tint)] px-1.5 py-0.5 rounded-md">
-                          High risk
-                        </span>
-                      )}
-                      {selected && <Check size={13} className="shrink-0" />}
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={side === 'selling'}
+                  onClick={() => setSide('selling')}
+                  className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
+                    side === 'selling' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+                  }`}
+                >
+                  I'm selling
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={side === 'buying'}
+                  onClick={() => setSide('buying')}
+                  className={`press h-9 rounded-[14px] text-[12.5px] font-semibold transition ${
+                    side === 'buying' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+                  }`}
+                >
+                  I'm buying
+                </button>
               </div>
-            )}
-          </div>
-          <p className={`mb-2 px-1 text-[10.5px] font-bold flex items-center gap-1 ${transferOn ? 'text-accent' : 'text-muted'}`}>
-            <ShieldCheck size={11} />
-            {transferOn
-              ? `Verified transfer · ${assetOption(assetType).label}`
-              : 'Not verified · normal escrow, no ownership check'}
-          </p>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value.slice(0, 600))}
-            rows={2}
-            placeholder="Describe it (optional)"
-            className={`${field} mb-2 h-auto resize-none py-2.5 leading-relaxed`}
-          />
-          {transferOn && (
-            <p className="mb-2 px-1 text-[10.5px] font-bold text-muted flex items-center gap-1">
-              <ShieldCheck size={11} /> Transfer within 24 hours after payment. If the deadline is missed, MelaSeek freezes the deal for review.
-            </p>
-          )}
-          {sideProducts.length > 0 && (
-            <select
-              value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              className={`${field} mb-2.5 appearance-none`}
-              aria-label="Link a product (optional)"
-            >
-              <option value="">No linked product (optional)</option>
-              {sideProducts.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          )}
 
-          {/* Only the fields this type's check uses. The pass comes from the
-              server, never from this screen. */}
-          {transferOn && assetType && offerFields && (
-            <div className="mb-2.5 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5 space-y-2">
-              {assetOption(assetType).risk === 'high' && (
-                <p className="px-1 text-[10px] font-bold text-danger flex items-center gap-1">
-                  <AlertTriangle size={11} /> High risk · MelaSeek support reviews this by hand
-                </p>
-              )}
-              <p className="px-1 text-[10px] leading-relaxed text-muted">{offerFields.refHelp}</p>
+              <div className="relative mb-2">
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen((o) => !o)}
+                  aria-expanded={pickerOpen}
+                  aria-controls="offer-asset-list"
+                  className={`${field} flex items-center justify-between gap-2 text-left ${assetType ? '' : 'text-muted'}`}
+                >
+                  <span className="truncate">{typeLabel || 'Product type'}</span>
+                  <ChevronDown size={16} className={`shrink-0 text-muted transition ${pickerOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {pickerOpen && (
+                  <div
+                    id="offer-asset-list"
+                    role="listbox"
+                    aria-label="Product types"
+                    className="absolute left-0 right-0 top-full mt-1 z-30 max-h-64 overflow-y-auto rounded-2xl bg-surface ring-1 ring-hairline/[0.08] shadow-float p-1 sheet-in"
+                  >
+                    {ASSET_OPTIONS.map((o) => {
+                      const selected = assetType === o.value;
+                      return (
+                        <button
+                          key={o.value}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => { pickAsset(o); setStepError(null); }}
+                          className={`w-full min-h-9 px-2.5 py-1.5 rounded-xl text-left text-[12.5px] font-semibold flex items-center gap-2 transition ${
+                            selected ? 'text-accent bg-accent/10' : 'text-fg hover:bg-surface2'
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                          {o.risk === 'high' && o.value !== 'other' && (
+                            <span className="shrink-0 text-[8.5px] font-extrabold uppercase tracking-wide text-danger bg-danger/[var(--status-tint)] px-1.5 py-0.5 rounded-md">
+                              High risk
+                            </span>
+                          )}
+                          {selected && <Check size={13} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <input
                 value={assetRef}
-                onChange={(e) => setAssetRef(e.target.value.slice(0, 300))}
-                placeholder={offerFields.refLabel}
-                aria-label={offerFields.refLabel}
-                className={field}
+                onChange={(e) => { setAssetRef(e.target.value.slice(0, 300)); setStepError(null); }}
+                placeholder={transferOn ? 'Channel link' : 'Link or username'}
+                aria-label={offerFields?.refLabel ?? 'Channel link'}
+                className={`${field} mb-2`}
               />
 
-              {needsCheck && offerFields.identity === 'telegram' && (
-                <TelegramVerify
-                  role="seller"
-                  assetType={assetType ?? undefined}
-                  assetRef={assetRef.trim()}
-                  draftId={draftId}
-                  ensureDraft={ensureDraft}
-                  initial={restoredStart}
-                  initialStatus={restoredStatus}
-                  onDraftId={setDraftId}
-                  compact
-                  onVerified={() => { void checkOwnership(); }}
-                  hint="MelaSeek gives you a code. The bot checks that you are the channel creator."
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, 600))}
+                rows={2}
+                placeholder="Description (optional)"
+                className={`${field} mb-2 h-auto resize-none py-2.5 leading-relaxed`}
+              />
+
+              <div className="mb-2 relative">
+                <input
+                  value={amount}
+                  onChange={(e) => { setAmount(e.target.value.replace(/[^0-9.]/g, '')); setStepError(null); }}
+                  inputMode="decimal"
+                  placeholder="Price"
+                  className={`${field} pr-12 tabular-nums`}
                 />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
+              </div>
+
+              {transferOn && (
+                <p className="mb-2 px-1 text-[10.5px] text-muted">Transfer within 24 hours after payment.</p>
               )}
 
-              {needsCheck && links[offerFields.identity ?? ''] && (
-                <p className="px-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
-                  <Check size={11} /> {offerFields.identity === 'telegram' ? 'Telegram' : offerFields.identity === 'discord' ? 'Discord' : 'GitHub'} connected
-                  {links[offerFields.identity ?? ''].display_name
-                    ? ` · ${offerFields.identity === 'telegram' ? '@' : ''}${links[offerFields.identity ?? ''].display_name}`
-                    : ''}
-                </p>
-              )}
-
-              {needsCheck && (offerFields.identity === 'discord' || offerFields.identity === 'github') && !links[offerFields.identity] && (
+              <button
+                type="button"
+                onClick={() => { void goStep2(); }}
+                className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition"
+              >
+                Next
+                <ArrowRight size={15} />
+              </button>
+              {stepErrorLine}
+              {draftId && (
                 <button
                   type="button"
-                  onClick={() => connectOauth(offerFields.identity as 'discord' | 'github')}
-                  className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                  onClick={() => void discardDraft()}
+                  className="mt-1 w-full text-center text-[10.5px] font-bold text-muted"
                 >
-                  <Link2 size={13} /> Connect {offerFields.identity === 'discord' ? 'Discord' : 'GitHub'}
+                  Cancel draft
                 </button>
               )}
+            </>
+          ) : (
+            <>
+              <p className="mb-3 px-1 text-[11.5px] text-muted break-words">
+                <span className="font-bold text-fg">{typeLabel}</span>
+                {amountValue ? ` · ${amountValue} ETB` : ''}
+                {assetRef ? ` · ${assetRef.trim()}` : ''}
+              </p>
 
-              {(assetType === 'telegram_channel' || assetType === 'telegram_group') && (
-                <a
-                  href={`https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup=true`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
-                >
-                  <Plus size={13} /> Add @{TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'} as admin
-                </a>
+              {telegramType && (
+                <div className="mb-2 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">a) Add bot as admin</p>
+                  {botAdded ? (
+                    <p className="text-[11.5px] font-bold text-accent flex items-center gap-1">
+                      <Check size={12} /> Bot added
+                    </p>
+                  ) : (
+                    <a
+                      href={addAdminLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-10 w-full rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                    >
+                      <Plus size={13} /> Add bot as admin
+                    </a>
+                  )}
+                </div>
               )}
 
-              {needsCheck && offerFields.botToken && (
-                <>
-                  <input
-                    value={botToken}
-                    onChange={(e) => { setBotToken(e.target.value.trim()); setCheckResult(null); }}
-                    placeholder="Bot token from BotFather"
-                    autoComplete="off"
-                    className={field}
-                  />
-                  <p className="px-1 text-[10px] leading-relaxed text-faint">
-                    Send the token only. Never send a password or 2FA code.
+              {needsCheck && assetType && (
+                <div className="mb-2 rounded-2xl bg-surface2/60 ring-1 ring-hairline/[0.06] p-2.5">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">
+                    {telegramType ? 'b) Verify ownership' : 'Verify ownership'}
                   </p>
-                </>
+                  {ownershipOk ? (
+                    <p className="text-[11.5px] font-bold text-accent flex items-center gap-1">
+                      <Check size={12} /> {"You're the owner"}
+                    </p>
+                  ) : telegramType ? (
+                    <TelegramVerify
+                      role="seller"
+                      assetType={assetType}
+                      assetRef={assetRef.trim()}
+                      draftId={draftId}
+                      ensureDraft={ensureDraft}
+                      initial={restoredStart}
+                      initialStatus={restoredStatus}
+                      onDraftId={setDraftId}
+                      compact
+                      onVerified={() => { void refreshChecks(); }}
+                      hint="The bot sends one code. It checks that you are the creator."
+                    />
+                  ) : (offerFields?.identity === 'discord' || offerFields?.identity === 'github') && !links[offerFields.identity] ? (
+                    <button
+                      type="button"
+                      onClick={() => void connectOauth(offerFields.identity as 'discord' | 'github')}
+                      className="h-10 w-full rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
+                    >
+                      <Link2 size={13} /> Connect {offerFields.identity === 'discord' ? 'Discord' : 'GitHub'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void refreshChecks()}
+                      disabled={checking}
+                      className="h-10 w-full rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {checking ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
+                      {checking ? 'Checking…' : 'Verify ownership'}
+                    </button>
+                  )}
+                </div>
               )}
 
-              {needsCheck && (
+              <button
+                onClick={() => { void submitOffer(); }}
+                disabled={busy === 'offer' || (needsCheck && !ownershipOk)}
+                className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
+              >
+                {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+                {counterOf ? 'Send counter-offer' : 'Send offer'}
+              </button>
+              {stepErrorLine}
+              {error && (
+                <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-danger break-words flex items-start gap-1">
+                  <CircleAlert size={12} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">{error}</span>
+                </p>
+              )}
+
+              <div className="mt-2 flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={checkOwnership}
-                  disabled={checking || assetRef.trim().length < 2 || (!!offerFields.botToken && botToken.length < 20)}
-                  className="w-full h-10 rounded-xl bg-solid text-onbrand text-[12.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99]"
+                  onClick={() => { setStepNo(1); setStepError(null); setError(null); }}
+                  className="text-[11px] font-bold text-muted flex items-center gap-1"
                 >
-                  {checking ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={13} />}
-                  {checking ? 'Checking…' : 'Check ownership'}
+                  <ArrowRight size={12} className="rotate-180" /> Back
                 </button>
-              )}
-
-              {ownershipOk && (
-                <p className="px-1 text-[11px] font-bold text-accent flex items-start gap-1">
-                  <Check size={12} className="mt-0.5 shrink-0" /> Ownership confirmed
-                  {checkResult?.reason ? <span className="font-medium text-muted"> · {checkResult.reason}</span> : null}
-                </p>
-              )}
-              {!checkResult?.passed && (checkResult?.error || checkResult?.reason) && (
-                <p className="px-1 text-[10.5px] leading-relaxed text-muted break-words flex items-start gap-1">
-                  <CircleAlert size={11} className="mt-0.5 shrink-0" /> {checkResult.error || checkResult.reason}
-                </p>
-              )}
-
-              {offerFields.autoCheck && !senderIsSeller && (
-                <p className="px-1 text-[10px] leading-relaxed text-muted">
-                  The seller proves ownership before you can pay. You are not charged yet.
-                </p>
-              )}
-              {!offerFields.autoCheck && (
-                <p className="px-1 text-[10px] leading-relaxed text-muted">
-                  MelaSeek support confirms ownership and the hand-over by hand. Money stays in escrow until then.
-                </p>
-              )}
-            </div>
-          )}
-          {/* Price comes after the ownership check: one step at a time. */}
-          <div className="mb-2 relative">
-            <input
-              value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-              inputMode="decimal"
-              placeholder={transferOn ? 'Price after the check' : 'Price'}
-              className={`${field} pr-12 tabular-nums`}
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
-          </div>
-          <button
-            onClick={submitOffer}
-            disabled={busy === 'offer' || (needsCheck && !ownershipOk)}
-            className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
-          >
-            {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
-            {counterOf ? 'Send counter-offer' : 'Send offer'}
-          </button>
-          <p className="mt-2 text-center text-[10.5px] text-faint">
-            Offers expire after 48 hours. The payer's funds are held in escrow when an offer is accepted.
-          </p>
-          {draftId && (
-            <button
-              type="button"
-              onClick={() => void discardDraft()}
-              className="mt-1 w-full text-center text-[10.5px] font-bold text-muted"
-            >
-              Cancel draft
-            </button>
+                <button
+                  type="button"
+                  onClick={() => void discardDraft()}
+                  className="text-[11px] font-bold text-muted"
+                >
+                  Cancel draft
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>

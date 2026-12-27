@@ -13,6 +13,7 @@ import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
 import { initTheme } from './lib/theme';
 import { initViewportSync } from './lib/viewport';
+import { installScrollMemory } from './lib/keep';
 
 // Paint the saved theme before the first render.
 initTheme();
@@ -20,6 +21,9 @@ initTheme();
 // Keep --app-height equal to the visible area (keyboard-aware full-screen
 // layouts, see the chat thread).
 initViewportSync();
+
+// Same screen, same place after a reload or a return from another app.
+installScrollMemory();
 
 declare global {
   interface Window {
@@ -69,7 +73,17 @@ if (Capacitor.isNativePlatform()) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        // A new build is fetched while the app is open, and takes over on the
+        // next cold start. The page is never reloaded under the person.
+        const check = () => {
+          if (document.visibilityState === 'visible') void reg.update();
+        };
+        document.addEventListener('visibilitychange', check);
+      })
+      .catch(() => {});
   });
 }
 

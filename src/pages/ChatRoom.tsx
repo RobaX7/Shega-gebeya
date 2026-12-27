@@ -526,12 +526,60 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
+  // Leaving this chat and coming back must keep the reader's place, not jump to
+  // the newest message. Both the offset and the unsent text are kept per
+  // conversation, and both survive a reload of the page.
+  const placeRef = useRef(0);
+  const placeKey = `sg_place:${id}`;
+  const textKey = `sg_text:${id}`;
+
+  useEffect(() => {
+    placeRef.current = 0;
+    try {
+      const saved = Number(sessionStorage.getItem(placeKey) ?? '0');
+      if (Number.isFinite(saved) && saved > 0) placeRef.current = saved;
+      const typed = sessionStorage.getItem(textKey);
+      if (typed != null) setText(typed);
+    } catch { /* private mode */ }
+  }, [placeKey, textKey]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    let t: number | null = null;
+    const onScroll = () => {
+      if (t) window.clearTimeout(t);
+      t = window.setTimeout(() => {
+        try { sessionStorage.setItem(placeKey, String(Math.round(el.scrollTop))); } catch { /* ignore */ }
+      }, 200);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (t) window.clearTimeout(t);
+      try { sessionStorage.setItem(placeKey, String(Math.round(el.scrollTop))); } catch { /* ignore */ }
+    };
+  }, [placeKey]);
+
+  useEffect(() => {
+    try {
+      if (text) sessionStorage.setItem(textKey, text);
+      else sessionStorage.removeItem(textKey);
+    } catch { /* ignore */ }
+  }, [text, textKey]);
+
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 280;
     if (firstLoad.current || forcePin.current || nearBottom) {
-      pinToLatest(!firstLoad.current);
+      if (firstLoad.current && placeRef.current > 0) {
+        // Back from the background: put the reader where they left off.
+        el.scrollTop = placeRef.current;
+        placeRef.current = 0;
+      } else {
+        pinToLatest(!firstLoad.current);
+      }
       firstLoad.current = false;
       forcePin.current = false;
     }

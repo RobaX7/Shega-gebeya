@@ -326,6 +326,22 @@ const pass = (reason: string, extra: Record<string, unknown> = {}) => ({
 });
 const manual = (reason: string) => ({ passed: false, manual: true, reason });
 
+/** Is the MelaSeek bot an admin of this chat? Used by the composer step 2. */
+async function telegramBotIsAdmin(assetRef: string): Promise<boolean | null> {
+  if (!TG_BOT_TOKEN) return null;
+  const target = telegramTarget(assetRef);
+  if (!target) return null;
+  const chat = await tgCall('getChat', { chat_id: target });
+  if (!chat.ok) return false;
+  const admins = await tgCall('getChatAdministrators', { chat_id: chat.data.result.id });
+  if (!admins.ok) return false;
+  const me = await tgCall('getMe', {});
+  const botId = me.data?.result?.id;
+  if (!botId) return null;
+  const list = (admins.data.result ?? []) as Array<{ user: { id: number } }>;
+  return list.some((a) => String(a.user.id) === String(botId));
+}
+
 // -------------------------------------------------------- Telegram checks ---
 async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer', detail: string[]): Promise<boolean> {
   if (!TG_BOT_TOKEN) { detail.push('The MelaSeek Telegram bot is not configured.'); return false; }
@@ -1082,11 +1098,16 @@ Deno.serve(async (req) => {
     const detail: string[] = [];
     let outcome = fail('Nothing checked');
     let ciphertext: string | null = null;
+    // Step 2 of the composer shows two separate ticks: the bot is an admin,
+    // and the sender owns the chat. The second needs the first, but a person
+    // likes to see which part is already done.
+    let botAdmin: boolean | null = null;
 
     try {
       switch (method) {
         case 'telegram_channel':
         case 'telegram_group': {
+          botAdmin = await telegramBotIsAdmin(assetRef);
           const ok = await verifyTelegramChannel(pre, 'ownership', detail);
           outcome = ok ? pass(detail.join(' ')) : fail(detail.join(' '));
           break;
@@ -1157,7 +1178,10 @@ Deno.serve(async (req) => {
       if (error) console.error('[transfer-verify] precheck save failed', error.message);
     }
 
-    return json({ passed: outcome.passed, manual: outcome.manual, reason: outcome.reason, method });
+    return json({
+      passed: outcome.passed, manual: outcome.manual, reason: outcome.reason, method,
+      bot_admin: botAdmin,
+    });
   }
 
   // ---- ownership / transfer check -----------------------------------------

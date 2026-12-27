@@ -285,6 +285,8 @@ export async function loadChatInfo(dealId: string): Promise<ChatInfo> {
 export interface CheckResult {
   passed?: boolean;
   manual?: boolean;
+  /** Telegram only: the MelaSeek bot is an admin of the channel. */
+  bot_admin?: boolean | null;
   needs_token?: boolean;
   stage?: string;
   reason?: string;
