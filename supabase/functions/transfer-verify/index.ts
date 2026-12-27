@@ -1015,7 +1015,7 @@ Deno.serve(async (req) => {
   });
   const { data: userData } = await asUser.auth.getUser();
   const user = userData?.user;
-  if (!user && !((action === 'setup_webhook' || action === 'webhook_info' || action === 'collect_channel_subscribers') && serviceCall)) {
+  if (!user && !((action === 'setup_webhook' || action === 'webhook_info' || action === 'collect_channel_subscribers' || action === 'chat_stats') && serviceCall)) {
     return json({ error: 'Please sign in' }, 401);
   }
 
@@ -1099,7 +1099,7 @@ Deno.serve(async (req) => {
     const { data: deal } = await admin
       .from('deals').select('id,buyer_id,seller_id').eq('id', dealId).maybeSingle();
     if (!deal) return json({ error: 'Deal not found' }, 404);
-    if (deal.buyer_id !== user.id && deal.seller_id !== user.id) {
+    if (!serviceCall && deal.buyer_id !== user?.id && deal.seller_id !== user?.id) {
       return json({ error: 'This is not your deal' }, 403);
     }
     return json(await channelStats(dealId));
