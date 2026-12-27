@@ -103,6 +103,18 @@ export default function TransferPanel({ dealId, transfer, dealStatus, me, onChan
     await onChanged();
   };
 
+  // The live owner check runs on the server: the bot webhook and the 15 second
+  // watcher. Refresh the card so a new status shows without a manual reload.
+  useEffect(() => {
+    const waiting =
+      isTelegram &&
+      (dealStatus === 'paid' || dealStatus === 'delivered') &&
+      ['transfer_pending', 'ownership_verified', 'review_window'].includes(transfer.status);
+    if (!waiting) return;
+    const timer = window.setInterval(() => { void onChanged(); }, 10000);
+    return () => window.clearInterval(timer);
+  }, [isTelegram, dealStatus, transfer.status, onChanged]);
+
   const ackRisk = async () => {
     setBusy('ack');
     const { data } = await supabase.rpc('ack_transfer_risk', { p_deal: dealId });
@@ -323,7 +335,7 @@ export default function TransferPanel({ dealId, transfer, dealStatus, me, onChan
       )}
       {ownershipDone && stage === 'transfer' && isSeller && (
         <p className="mt-2 text-[10.5px] text-muted">
-          Hand the account over, remove your own admin or access, then the buyer runs the check.
+          Transfer the channel to the locked buyer. As the new owner, the buyer removes your admin rights whenever they want. The check starts by itself.
         </p>
       )}
 

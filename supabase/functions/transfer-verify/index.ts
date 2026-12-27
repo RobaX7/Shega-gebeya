@@ -364,8 +364,6 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
   const sellerId = t.seller_telegram_id ?? seller?.external_id ?? null;
   const buyerId = t.buyer_telegram_id ?? buyer?.external_id ?? null;
 
-  const isAdmin = (id?: string | number) =>
-    !!id && list.some((a) => String(a.user.id) === String(id) && (a.status === 'creator' || a.status === 'administrator'));
   const isCreator = (id?: string | number) =>
     !!id && list.some((a) => String(a.user.id) === String(id) && a.status === 'creator');
 
@@ -391,10 +389,8 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
     detail.push('The locked buyer Telegram account is not the creator of the chat yet. Finish the transfer first.');
     return false;
   }
-  if (sellerId && isAdmin(sellerId)) {
-    detail.push('The seller is still an administrator of the chat. Remove the seller first.');
-    return false;
-  }
+  // No seller-admin rule. The creator id is the whole proof of the transfer: as
+  // the new owner the buyer can remove the seller whenever they want.
 
   // Keep the proof for good. This is what the payout rule reads.
   await admin.from('transfer_offers').update({
@@ -405,7 +401,7 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
     deal_id: t.deal_id, action: 'buyer_locked_id_seen_as_creator',
     detail: { buyer_telegram_id: buyerId, chat_id: chatId, at: new Date().toISOString() },
   });
-  detail.push(`Buyer (Telegram id ${buyerId}) is now the creator, and the seller has no admin rights.`);
+  detail.push(`Buyer (Telegram id ${buyerId}) is now the creator. Transfer verified.`);
   return true;
 }
 

@@ -49,8 +49,8 @@ export const assetOption = (value?: string | null): AssetOption =>
 
 /** What each check needs from each side, in one line. */
 export const METHOD_HELP: Record<VerifyMethod, string> = {
-  telegram_channel: 'MelaSeek bot must be an admin. It checks that the buyer becomes the creator and the seller is removed as admin.',
-  telegram_group: 'MelaSeek bot must be an admin. It checks that the buyer becomes the creator and the seller is removed as admin.',
+  telegram_channel: 'MelaSeek bot must be an admin. It checks that the buyer Telegram id is the channel creator. The seller admin rights do not block the check.',
+  telegram_group: 'MelaSeek bot must be an admin. It checks that the buyer Telegram id is the group creator. The seller admin rights do not block the check.',
   telegram_bot: 'The buyer revokes the old token in BotFather and submits the new one. MelaSeek checks it with getMe and stores it encrypted.',
   discord: 'MelaSeek bot must be in the server. It checks the owner id is the buyer and the seller has no admin role.',
   github: 'Sign in with GitHub. The API must show the buyer as owner and the seller with no access.',

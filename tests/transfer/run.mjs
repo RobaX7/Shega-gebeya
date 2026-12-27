@@ -45,6 +45,7 @@ for (const file of [
   'supabase/migrations/20261226040000_transfer_offer_drafts.sql',
   'supabase/migrations/20261226050000_verify_open_fix.sql',
   'supabase/migrations/20261226060000_buyer_lock_transfer_watch.sql',
+  'supabase/migrations/20261227090000_transfer_creator_only.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -716,6 +717,45 @@ let lockDeal;
     [lockDeal, BUYER])).r);
   check('a frozen deal cannot be released by the buyer',
     !!release.error, release.error);
+}
+
+// ---------------- 20. creator id is the only proof of the transfer ----------
+// The seller may keep admin rights: as the creator the buyer can remove them
+// whenever they want. The check passes and only opens the review window.
+{
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@creatoronly','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Creator only channel', 700, null, 3, null, true, 'telegram_channel', null,
+      '@creatoronly', 'proof', null])).r);
+  const deal = made.deal_id;
+
+  await act(BUYER);
+  await lockBuyer(deal, { ref: '@creatoronly', title: 'Creator Only' });
+  await db.query(`select public.test_pay($1)`, [deal]);
+  const funded = await one(`select d.status as deal_status, t.status as transfer_status
+    from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal]);
+  check('the creator-only offer is funded and waits for the hand-over',
+    funded.deal_status === 'paid' && funded.transfer_status === 'transfer_pending',
+    `deal=${funded.deal_status} transfer=${funded.transfer_status}`);
+
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [BUYER]);
+  const code = await newCode(BUYER, 'buyer', 'telegram_channel', '@creatoronly', deal);
+  await open(code.code, TG_BUYER);
+  const done = await finish(code.code, TG_BUYER, TG_BUYER, {
+    sellerAdmin: true, username: 'buyer_user', name: 'Buyer Name', title: 'Creator Only',
+  });
+  const st = await one(`select d.status as deal_status, t.status as transfer_status,
+      t.buyer_creator_seen_at, t.review_deadline
+    from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal]);
+  const paidOut = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action in ('release','refund')`, [deal]);
+  check('a seller who still has admin rights does not block the buyer',
+    done.ok === true && st.transfer_status === 'review_window' && st.deal_status === 'delivered'
+      && !!st.buyer_creator_seen_at && !!st.review_deadline && paidOut.n === 0,
+    `ok=${done.ok} transfer=${st.transfer_status} deal=${st.deal_status} payouts=${paidOut.n} error=${done.error ?? ''}`);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

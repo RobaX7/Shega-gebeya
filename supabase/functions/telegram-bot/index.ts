@@ -384,9 +384,9 @@ Deno.serve(async (req) => {
       return new Response('ok');
     }
 
-    const sellerAdmin = info.role === 'buyer' && info.seller_telegram_id
-      ? facts.adminIds.includes(String(info.seller_telegram_id))
-      : false;
+    // The seller keeps no special rule: the creator id is the proof of the
+    // transfer. The SQL function still takes the flag and ignores it.
+    const sellerAdmin = false;
 
     // getChatMember is the membership proof for the buyer before payment.
     const member = await tgCall(TG_BOT_TOKEN, 'getChatMember', {
