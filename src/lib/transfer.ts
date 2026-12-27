@@ -460,6 +460,45 @@ export interface ReleaseResult {
   held?: boolean;
 }
 
+export interface ChannelStats {
+  title: string | null;
+  is_public: boolean;
+  subscribers: number | null;
+  average_views: number | null;
+  views_percent: number | null;
+  posts_per_week: number | null;
+  last_post_at: string | null;
+  created_at: string | null;
+  recent_posts: Array<{ text: string | null; at: string | null; views: number | null }>;
+  sampled_posts: number;
+  updated_at: string | null;
+  reason?: string | null;
+  error?: string;
+}
+
+/** The channel card the buyer reads before paying. Server numbers only. */
+export async function loadChannelStats(dealId: string): Promise<ChannelStats | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'chat_stats', deal_id: dealId },
+  });
+  if (error) return { error: error.message };
+  return (data ?? { error: 'The server did not answer' }) as ChannelStats | { error: string };
+}
+
+/**
+ * Start the normal checkout for this deal. The money goes into escrow for the
+ * deal, never to the seller, and the deal is marked paid only after the server
+ * verifies the payment.
+ */
+export async function startDealCheckout(dealId: string): Promise<{ order_id: string } | { error: string }> {
+  const { data, error } = await supabase.rpc('deal_checkout_start', { p_deal: dealId });
+  if (error) return { error: error.message };
+  const res = (data ?? {}) as { order_id?: string; error?: string };
+  if (res.error) return { error: res.error };
+  if (!res.order_id) return { error: 'The payment page could not be opened' };
+  return { order_id: res.order_id };
+}
+
 export async function releaseVerifiedTransfer(dealId: string): Promise<ReleaseResult> {
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: { action: 'release', deal_id: dealId },

@@ -342,6 +342,152 @@ async function telegramBotIsAdmin(assetRef: string): Promise<boolean | null> {
   return list.some((a) => String(a.user.id) === String(botId));
 }
 
+// --------------------------------------------------- channel statistics -----
+// Everything here is read, never estimated. A number the server cannot get is
+// returned as null, and the card says "Not available". MelaSeek never guesses
+// views and never claims to detect fake followers.
+
+const stripTags = (value: string) => value
+  .replace(/<br\s*\/?>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ')
+  .replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"')
+  .replace(/&#0?39;/g, "'")
+  .replace(/\s+/g, ' ')
+  .trim();
+
+/** "12.3K" -> 12300. Anything unreadable is null, never 0. */
+function parseViews(text: string | null): number | null {
+  if (!text) return null;
+  const m = text.trim().match(/^([\d.,]+)\s*([KMB]?)$/i);
+  if (!m) return null;
+  const unit = (m[2] || '').toUpperCase();
+  const scale = unit === 'K' ? 1e3 : unit === 'M' ? 1e6 : unit === 'B' ? 1e9 : 1;
+  const n = Number(m[1].replace(/,/g, ''));
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n * scale);
+}
+
+interface PagePost { at: string | null; views: number | null; text: string | null }
+
+/** Read the public web preview of a channel: t.me/s/<name>. */
+function parseChannelPage(page: string): PagePost[] {
+  const out: PagePost[] = [];
+  const blocks = page.split('tgme_widget_message_wrap');
+  for (const block of blocks.slice(1)) {
+    const at = block.match(/<time[^>]+datetime="([^"]+)"/i)?.[1] ?? null;
+    const views = parseViews(block.match(/tgme_widget_message_views[^>]*>([^<]+)</i)?.[1] ?? null);
+    const raw = block.match(/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? null;
+    const text = raw ? stripTags(raw).slice(0, 160) : null;
+    out.push({ at, views, text: text || null });
+  }
+  return out;
+}
+
+const emptyStats = (reason: string) => ({
+  title: null, is_public: false, subscribers: null, average_views: null,
+  views_percent: null, posts_per_week: null, last_post_at: null,
+  created_at: null, recent_posts: [] as PagePost[], sampled_posts: 0,
+  updated_at: null, reason,
+});
+
+async function channelStats(dealId: string): Promise<Record<string, unknown>> {
+  const { data: t } = await admin
+    .from('transfer_offers')
+    .select('asset_chat_id, asset_ref, asset_chat_title, method')
+    .eq('deal_id', dealId)
+    .maybeSingle();
+  if (!t) return emptyStats('This deal has no channel.');
+  if (t.method !== 'telegram_channel' && t.method !== 'telegram_group') {
+    return emptyStats('Statistics are only for Telegram channels and groups.');
+  }
+  const target = t.asset_chat_id ? String(t.asset_chat_id) : telegramTarget(String(t.asset_ref ?? ''));
+  if (!target || !TG_BOT_TOKEN) return emptyStats('The channel could not be read.');
+
+  const chat = await tgCall('getChat', { chat_id: target });
+  if (!chat.ok) return emptyStats('The MelaSeek bot cannot read this channel right now.');
+  const chatId = Number(chat.data.result.id);
+  const username = chat.data.result.username as string | undefined;
+  const title = String(chat.data.result.title ?? username ?? chatId);
+
+  // Ten minute cache: the numbers stay fresh and Telegram is not hammered.
+  const { data: cached } = await admin
+    .from('transfer_chat_stats')
+    .select('payload, fetched_at')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (cached && Date.now() - new Date(String(cached.fetched_at)).getTime() < 10 * 60 * 1000) {
+    return { ...(cached.payload as Record<string, unknown>), cached: true };
+  }
+
+  const count = await tgCall('getChatMemberCount', { chat_id: chatId });
+  const subscribers = count.ok ? Number(count.data.result) : null;
+
+  let posts: PagePost[] = [];
+  const isPublic = !!username;
+  if (username) {
+    try {
+      const res = await fetch(`https://t.me/s/${username}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MelaSeekStats/1.0)' },
+      });
+      if (res.ok) posts = parseChannelPage(await res.text());
+    } catch { /* leave the page numbers empty */ }
+  }
+
+  // Oldest first, newest 20 only.
+  const timed = posts
+    .filter((p) => !!p.at && Number.isFinite(new Date(String(p.at)).getTime()))
+    .sort((a, b) => new Date(String(a.at)).getTime() - new Date(String(b.at)).getTime());
+  const sample = timed.slice(-20);
+
+  // Average views are measured on posts that show a view count. Nothing is
+  // filled in when a post has no number.
+  const viewRows = sample.filter((p) => p.views !== null);
+  const averageViews = viewRows.length > 0
+    ? Math.round(viewRows.reduce((sum, p) => sum + Number(p.views), 0) / viewRows.length)
+    : null;
+  const viewsPercent = averageViews !== null && subscribers && subscribers > 0
+    ? Math.round((averageViews / subscribers) * 1000) / 10
+    : null;
+
+  let postsPerWeek: number | null = null;
+  if (sample.length >= 2) {
+    const newest = new Date(String(sample[sample.length - 1].at)).getTime();
+    const oldest = new Date(String(sample[0].at)).getTime();
+    const days = (newest - oldest) / 86400000;
+    if (days >= 1) postsPerWeek = Math.round((sample.length / (days / 7)) * 10) / 10;
+  }
+
+  const payload = {
+    title,
+    is_public: isPublic,
+    subscribers,
+    average_views: averageViews,
+    views_percent: viewsPercent,
+    posts_per_week: postsPerWeek,
+    last_post_at: sample.length > 0 ? sample[sample.length - 1].at : null,
+    // t.me does not publish a creation date. Do not invent one.
+    created_at: null,
+    recent_posts: sample.slice(-5).reverse().map((p) => ({
+      text: p.text, at: p.at, views: p.views,
+    })),
+    sampled_posts: sample.length,
+    updated_at: new Date().toISOString(),
+    reason: isPublic ? null : 'This channel is private, so the public post numbers are not available.',
+  };
+
+  try {
+    await admin.from('transfer_chat_stats').upsert({
+      chat_id: chatId, asset_ref: t.asset_ref, payload, fetched_at: new Date().toISOString(),
+    }, { onConflict: 'chat_id' });
+  } catch { /* the card still shows live numbers */ }
+
+  return payload;
+}
+
 // -------------------------------------------------------- Telegram checks ---
 async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer', detail: string[]): Promise<boolean> {
   if (!TG_BOT_TOKEN) { detail.push('The MelaSeek Telegram bot is not configured.'); return false; }
@@ -830,6 +976,19 @@ Deno.serve(async (req) => {
   // ---- start a Telegram bot verification code ------------------------------
   // The code is single use, lives 10 minutes, and is tied to this MelaSeek
   // user, the role (seller/buyer) and the offer. Only the bot can confirm it.
+  // ---- statistics card: the buyer reads it before paying -------------------
+  if (action === 'chat_stats') {
+    const dealId = String(body.deal_id ?? '');
+    if (!dealId) return json({ error: 'Missing deal' }, 400);
+    const { data: deal } = await admin
+      .from('deals').select('id,buyer_id,seller_id').eq('id', dealId).maybeSingle();
+    if (!deal) return json({ error: 'Deal not found' }, 404);
+    if (deal.buyer_id !== user.id && deal.seller_id !== user.id) {
+      return json({ error: 'This is not your deal' }, 403);
+    }
+    return json(await channelStats(dealId));
+  }
+
   if (action === 'start_verify') {
     if (!TG_BOT_TOKEN) return json({ error: 'The Telegram bot is not configured' }, 503);
     const role = body.role === 'buyer' ? 'buyer' : body.role === 'seller' ? 'seller' : '';

@@ -101,6 +101,7 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
   }
 
   // Ownership is proven: both sides read the same confirmation.
+  // A Telegram channel or group pays by itself, so the buyer has no button.
   const confirmed = tg && (deal.status === 'delivered' || deal.status === 'paid')
     && ['review_window', 'release_due', 'transfer_verified', 'admin_approved'].includes(t?.status ?? '');
   if (confirmed) {
@@ -109,12 +110,10 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
       tone: 'good',
       done: true,
       body: side === 'buyer'
-        ? `You own ${channel}. Release the money when you are ready.`
-        : `The buyer owns ${channel}. The money comes after the review.`,
-      deadline: reviewDeadline,
-      action: side === 'buyer'
-        ? { kind: 'release', label: `Release ${amountLabel} to the seller` }
-        : null,
+        ? `You own ${channel}. MelaSeek pays the seller now. You do not need to press anything.`
+        : `The buyer owns ${channel}. The money comes to your wallet now.`,
+      deadline: null,
+      action: null,
     };
   }
 

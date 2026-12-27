@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
   Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus, History, ExternalLink,
+  BarChart3, Users,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -16,9 +18,10 @@ import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
   linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer, loadChatInfo,
   runTransferCheck, domainChallenge, type ChatInfo,
-  loadOfferDraft, saveOfferDraft, cancelOfferDraft, refNorm,
+  loadOfferDraft, saveOfferDraft, cancelOfferDraft, refNorm, loadChannelStats,
+  startDealCheckout,
   type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
-  type VerifyStart, type VerifyStatus,
+  type VerifyStart, type VerifyStatus, type ChannelStats,
 } from '@/lib/transfer';
 import TelegramVerify from '@/components/TelegramVerify';
 
@@ -98,10 +101,15 @@ interface Props {
   offerOpen: boolean;
   onOfferClose: () => void;
   onOpenOffer: () => void;
+  /** Where the deal card sits in the chat timeline (null: at the end). */
+  portalTarget?: HTMLElement | null;
+  /** Tells the chat when this deal was sent, so the card can sit there. */
+  onDealAt?: (iso: string | null) => void;
 }
 
 export default function DealPanel({
   conversationId, me, buyerId, sellerId, peerName, offerOpen, onOfferClose, onOpenOffer,
+  portalTarget, onDealAt,
 }: Props) {
   const { push } = useToast();
   const { profile, refreshProfile, user } = useAuth();
@@ -162,6 +170,18 @@ export default function DealPanel({
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState('');
+
+  // Payment confirmation: the buyer reads the facts and the rule, then decides.
+  const [payConfirm, setPayConfirm] = useState(false);
+  const [payMethod, setPayMethod] = useState<'wallet' | 'telebirr'>('wallet');
+  const [termsOk, setTermsOk] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
+
+  // Channel statistics the buyer opens before paying.
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [stats, setStats] = useState<ChannelStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
 
   // Every money action below is gated on the deal row's own buyer/seller ids,
   // so a stale row from another buyer can never be accepted from this chat.
@@ -271,6 +291,12 @@ export default function DealPanel({
     const timer = waiting ? window.setInterval(read, 10000) : null;
     return () => { alive = false; if (timer) window.clearInterval(timer); };
   }, [activeChatDeal, activeChatStatus, activeTransferStatus, activeIsTelegram]);
+
+  // Tell the chat when the shown deal was sent, so the card can sit at that
+  // point in the timeline instead of being pinned to the bottom.
+  const anchorDeal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
+  const anchorAt = anchorDeal?.created_at ?? null;
+  useEffect(() => { onDealAt?.(anchorAt); }, [anchorAt, onDealAt]);
 
   // ---------- restore a saved draft ----------
   // Runs when the chat opens and again every time the app comes back from
@@ -967,6 +993,51 @@ export default function DealPanel({
     deal, transfer: transfer ?? null, chat, side: stepSide, isCreator, amountLabel: birr(value),
   });
 
+  // The confirmation sheet: what is bought, what it costs, how it is paid and
+  // what happens to the money. Nothing is charged until Confirm.
+  const openPayConfirm = () => {
+    setPayMethod(Number(profile?.balance ?? 0) >= Number(deal.amount) ? 'wallet' : 'telebirr');
+    setTermsOk(false);
+    setError(null);
+    setPayConfirm(true);
+  };
+
+  const confirmPayment = async () => {
+    // One tap only: a second tap while the first is running does nothing.
+    if (payBusy || !termsOk) return;
+    setPayBusy(true);
+    setError(null);
+    if (payMethod === 'telebirr') {
+      const res = await startDealCheckout(deal.id);
+      if ('error' in res) {
+        setPayBusy(false);
+        setError(res.error);
+        return;
+      }
+      // The normal checkout takes over. The deal is funded on the server only
+      // after the receipt is verified.
+      nav(`/pay/${res.order_id}`);
+      return;
+    }
+    await call('accept_deal', { p_deal_id: deal.id }, 'accept');
+    setPayBusy(false);
+    setPayConfirm(false);
+  };
+
+  const openStats = async () => {
+    setStatsOpen(true);
+    if (statsLoading) return;
+    setStatsLoading(true);
+    setStatsError(null);
+    const res = await loadChannelStats(deal.id);
+    setStatsLoading(false);
+    if ((res as { error?: string }).error) {
+      setStatsError((res as { error: string }).error);
+      return;
+    }
+    setStats(res as ChannelStats);
+  };
+
   const runStepAction = async () => {
     const kind = step.action?.kind;
     // The big button asks the Telegram box below it for a code.
@@ -974,7 +1045,11 @@ export default function DealPanel({
       setBeginTick((n) => n + 1);
       return;
     }
-    if (kind === 'pay' || kind === 'accept') {
+    if (kind === 'pay') {
+      openPayConfirm();
+      return;
+    }
+    if (kind === 'accept') {
       await call('accept_deal', { p_deal_id: deal.id }, 'accept');
       return;
     }
@@ -1086,6 +1161,17 @@ export default function DealPanel({
             <ExternalLink size={12} /> Open the channel
           </a>
         </div>
+      )}
+
+      {/* Before paying, the buyer can read the channel numbers. */}
+      {isPayer && deal.status === 'pending' && activeIsTelegram && (
+        <button
+          type="button"
+          onClick={() => void openStats()}
+          className="w-full h-9 rounded-xl bg-surface2 text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
+        >
+          <BarChart3 size={12} /> Statistics
+        </button>
       )}
 
       {needIdentity && needIdentity !== 'telegram' && !links[needIdentity] && (
@@ -1360,7 +1446,246 @@ export default function DealPanel({
     </div>
   );
 
-  return (
+  const statNum = (n: number | null | undefined) =>
+    (n === null || n === undefined ? 'Not available' : n.toLocaleString());
+  const statWhen = (iso: string | null | undefined) =>
+    (iso ? new Date(iso).toLocaleString() : 'Not available');
+  const statPosts = stats?.recent_posts ?? [];
+  const statMax = Math.max(1, ...statPosts.map((p) => p.views ?? 0));
+
+  // The confirmation sheet. Nothing is charged here: Confirm runs the wallet
+  // payment, or opens the normal checkout for Telebirr / CBE.
+  const paySheet = payConfirm ? createPortal(
+    <div
+      className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm payment"
+    >
+      <div className="w-full max-w-md rounded-[22px] bg-surface p-4 sheet-in">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[15px] font-bold text-fg">Confirm payment</p>
+          <button
+            type="button"
+            onClick={() => { if (!payBusy) setPayConfirm(false); }}
+            aria-label="Close"
+            className="w-8 h-8 -mt-1 -mr-1 rounded-full text-muted flex items-center justify-center"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <p className="mt-2 flex items-start justify-between gap-3 text-[12.5px]">
+          <span className="text-muted">Product</span>
+          <span className="min-w-0 text-right font-semibold text-fg break-words">
+            {deal.title || 'Custom deal'}
+          </span>
+        </p>
+        <p className="mt-1 flex items-center justify-between gap-3 text-[12.5px]">
+          <span className="text-muted">Amount</span>
+          <span className="font-bold text-fg tabular-nums">{birr(value)}</span>
+        </p>
+
+        <p className="mt-3 text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted">Payment method</p>
+        <div className="mt-1.5 grid grid-cols-2 gap-0.5 rounded-2xl bg-surface2 p-0.5">
+          <button
+            type="button"
+            onClick={() => setPayMethod('wallet')}
+            disabled={myBalance < value}
+            className={`h-9 rounded-[14px] text-[12px] font-semibold disabled:opacity-40 ${
+              payMethod === 'wallet' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+            }`}
+          >
+            MelaSeek wallet
+          </button>
+          <button
+            type="button"
+            onClick={() => setPayMethod('telebirr')}
+            className={`h-9 rounded-[14px] text-[12px] font-semibold ${
+              payMethod === 'telebirr' ? 'bg-raised text-fg shadow-sm' : 'text-muted'
+            }`}
+          >
+            Telebirr / CBE
+          </button>
+        </div>
+
+        {payMethod === 'wallet' ? (
+          <div className="mt-2 space-y-0.5 text-[11.5px] text-muted">
+            <p className="flex justify-between"><span>Wallet balance</span><span className="tabular-nums text-fg">{birr(myBalance)}</span></p>
+            <p className="flex justify-between"><span>Balance after payment</span><span className="tabular-nums text-fg">{birr(myBalance - value)}</span></p>
+          </div>
+        ) : (
+          <p className="mt-2 text-[11.5px] text-muted">
+            You pay on the checkout page. MelaSeek checks the receipt first.
+          </p>
+        )}
+
+        <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted">
+          Money goes to the seller automatically once ownership is verified.
+        </p>
+
+        <label className="mt-2.5 flex items-start gap-2 rounded-2xl bg-surface2/60 p-2.5 text-[11.5px] leading-relaxed text-fg">
+          <input
+            type="checkbox"
+            checked={termsOk}
+            onChange={(e) => setTermsOk(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--accent))]"
+          />
+          <span className="min-w-0">
+            Check the statistics first. Once ownership is verified, the sale is final: no disputes or refunds.
+          </span>
+        </label>
+
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setPayConfirm(false)}
+            disabled={payBusy}
+            className="h-11 flex-1 rounded-2xl bg-surface2 text-fg text-[13.5px] font-bold disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmPayment()}
+            disabled={payBusy || !termsOk || (payMethod === 'wallet' && myBalance < value)}
+            className="h-11 flex-[1.4] rounded-2xl bg-solid text-onbrand text-[13.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {payBusy ? <Loader2 size={15} className="animate-spin" /> : null}
+            {payMethod === 'wallet' ? `Confirm · ${birr(value)}` : 'Continue to payment'}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
+  // The statistics card. A number the server could not read says
+  // "Not available"; nothing here is estimated.
+  const statsSheet = statsOpen ? createPortal(
+    <div
+      className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Channel statistics"
+    >
+      <div className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-[22px] bg-surface p-4 sheet-in">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[15px] font-bold text-fg truncate">Channel statistics</p>
+            <p className="mt-0.5 text-[11.5px] text-muted truncate">
+              {stats?.title || transfer?.asset_chat_title || transfer?.asset_ref || 'This channel'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatsOpen(false)}
+            aria-label="Close"
+            className="w-8 h-8 -mt-1 -mr-1 rounded-full text-muted flex items-center justify-center shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {statsLoading && (
+          <p className="mt-4 flex items-center gap-2 text-[12px] text-muted">
+            <Loader2 size={13} className="animate-spin" /> Reading the channel…
+          </p>
+        )}
+        {statsError && (
+          <p className="mt-3 text-[12px] text-danger break-words">{statsError}</p>
+        )}
+
+        {!statsLoading && stats && (
+          <>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-surface2/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Subscribers</p>
+                <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">{statNum(stats.subscribers)}</p>
+              </div>
+              <div className="rounded-2xl bg-surface2/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Average views</p>
+                <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">{statNum(stats.average_views)}</p>
+                <p className="text-[10px] text-muted">Last 20 posts</p>
+              </div>
+              <div className="rounded-2xl bg-surface2/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views per subscriber</p>
+                <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">
+                  {stats.views_percent === null || stats.views_percent === undefined ? 'Not available' : `${stats.views_percent}%`}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-surface2/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Posts per week</p>
+                <p className="mt-0.5 text-[20px] font-bold text-fg tabular-nums">{statNum(stats.posts_per_week)}</p>
+              </div>
+            </div>
+
+            {statPosts.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-surface2/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views of recent posts</p>
+                <div className="mt-1.5 flex h-16 items-end gap-1">
+                  {statPosts.map((p, i) => (
+                    <div
+                      key={i}
+                      title={p.views === null ? 'Not available' : String(p.views)}
+                      className="flex-1 rounded-t bg-accent/70"
+                      style={{ height: `${Math.max(3, Math.round(((p.views ?? 0) / statMax) * 100))}%` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2 space-y-0.5 text-[11.5px] text-muted">
+              <p className="flex justify-between gap-3"><span>Last post</span><span className="text-fg text-right">{statWhen(stats.last_post_at)}</span></p>
+              <p className="flex justify-between gap-3"><span>Channel created</span><span className="text-fg text-right">{statWhen(stats.created_at)}</span></p>
+              <p className="flex justify-between gap-3"><span>Updated at</span><span className="text-fg text-right">{statWhen(stats.updated_at)}</span></p>
+            </div>
+
+            {stats.reason && (
+              <p className="mt-2 text-[11px] leading-relaxed text-muted break-words">{stats.reason}</p>
+            )}
+
+            {statPosts.length > 0 && (
+              <div className="mt-2 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Recent posts</p>
+                {statPosts.map((p, i) => (
+                  <div key={i} className="rounded-xl bg-surface2/60 p-2">
+                    <p className="flex items-center justify-between gap-2 text-[10px] text-muted">
+                      <span>{statWhen(p.at)}</span>
+                      <span className="tabular-nums">
+                        {p.views === null ? 'Not available' : `${p.views.toLocaleString()} views`}
+                      </span>
+                    </p>
+                    {p.text && (
+                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-fg break-words">{p.text}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-2 text-[10px] leading-relaxed text-faint">
+              Numbers come from Telegram. MelaSeek does not estimate them and does not judge followers.
+            </p>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setStatsOpen(false)}
+          className="mt-3 h-11 w-full rounded-2xl bg-surface2 text-fg text-[13.5px] font-bold"
+        >
+          Close
+        </button>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
+  // The card itself: it is rendered where the offer was sent in the chat, so
+  // newer messages appear below it. The composer and the sheets stay put.
+  const cardNode = (
     <>
       {draftBar}
       <DealCard
@@ -1374,6 +1699,14 @@ export default function DealPanel({
         secondary={secondary}
         details={details}
       />
+    </>
+  );
+
+  return (
+    <>
+      {portalTarget ? createPortal(cardNode, portalTarget) : cardNode}
+      {paySheet}
+      {statsSheet}
     </>
   );
 }

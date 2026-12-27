@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
@@ -1018,6 +1018,27 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     return (m.full_name || '').toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q);
   });
 
+  // The deal card sits where the offer was sent, like a message. The panel
+  // tells us its time; we leave a slot at that point in the thread.
+  const [dealAt, setDealAt] = useState<string | null>(null);
+  const [dealSlot, setDealSlot] = useState<HTMLDivElement | null>(null);
+  const handleDealAt = useCallback((iso: string | null) => setDealAt(iso), []);
+  const dealSlotIndex = useMemo(() => {
+    if (!dealAt) return null;
+    const at = new Date(dealAt).getTime();
+    if (!Number.isFinite(at)) return null;
+    // After the last message sent at or before the offer: newer messages stay
+    // below the card.
+    let idx = -1;
+    for (let i = 0; i < messages.length; i += 1) {
+      const t = new Date(messages[i].created_at).getTime();
+      if (!Number.isFinite(t)) continue;
+      if (t <= at) idx = i;
+      else break;
+    }
+    return idx;
+  }, [messages, dealAt]);
+
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
               <DealPanel
@@ -1029,6 +1050,8 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         offerOpen={offerOpen}
         onOfferClose={() => setOfferOpen(false)}
         onOpenOffer={() => setOfferOpen(true)}
+        portalTarget={dealSlot}
+        onDealAt={handleDealAt}
       />
     ) : null;
 
@@ -1196,7 +1219,11 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                     : headerName || 'MelaSeek user';
 
               return (
-                <div key={msg.id} data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
+                <Fragment key={msg.id}>
+                {(dealSlotIndex === i || (dealSlotIndex === -1 && i === 0)) && (
+                  <div ref={setDealSlot} className="mx-auto max-w-3xl" />
+                )}
+                <div data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
                       <span className="px-3 py-1 rounded-full bg-surface/70 backdrop-blur-md text-[11px] font-bold text-muted ring-1 ring-hairline/[0.06] shadow-sm">
@@ -1352,6 +1379,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                     </div>
                   )}
                 </div>
+                </Fragment>
               );
             })}
             <div ref={bottomRef} className="h-2" />
