@@ -588,7 +588,7 @@ export default function DealPanel({
       if (transferOn && (assetType === 'telegram_channel' || assetType === 'telegram_group')) {
         const trimmed = assetRef.trim();
         const isLink = /t\.me\//i.test(trimmed);
-        const isHandle = /^@?[A-Za-z0-9_]{3,}$/.test(trimmed);
+        const isHandle = /^@[A-Za-z0-9_]{3,}$/.test(trimmed);
         if (!isLink && !isHandle) {
           push('Enter a valid t.me link or @username', 'error');
           return;
