@@ -17,6 +17,8 @@ import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { birr, cn, formatMemberId } from '@/lib/utils';
 import { hapticTap } from '@/lib/haptics';
 import { AutoDepositModal, SendMoneyModal, WithdrawSheet } from '@/components/wallet/WalletSheets';
+import { loadIdentities, startTelegramLink, telegramLinkStatus, unlinkTelegram, type IdentityLink } from '@/lib/transfer';
+import { TELEGRAM_BOT_USERNAME } from '@/lib/transfer';
 
 const HIDE_KEY = 'shega_balance_hidden';
 
@@ -35,6 +37,15 @@ export default function Profile() {
   const [walletSheet, setWalletSheet] = useState<'none' | 'deposit' | 'send' | 'withdraw'>('none');
   const [copiedId, setCopiedId] = useState(false);
   const [savingOnline, setSavingOnline] = useState(false);
+
+  // Telegram account link state.
+  const [tgLink, setTgLink] = useState<IdentityLink | null>(null);
+  const [tgUsername, setTgUsername] = useState('');
+  const [tgLinkId, setTgLinkId] = useState<string | null>(null);
+  const [tgStatus, setTgStatus] = useState<string | null>(null);
+  const [tgError, setTgError] = useState<string | null>(null);
+  const [tgBusy, setTgBusy] = useState(false);
+  const [tgDeepLink, setTgDeepLink] = useState<string | null>(null);
 
   const onlineOn = profile?.show_online_status !== false;
   // Your own badge follows the same server rule as everyone else's: the
@@ -67,6 +78,40 @@ export default function Profile() {
     })();
   }, [user]);
 
+  // Load the linked Telegram account.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      const links = await loadIdentities(user.id);
+      if (cancelled) return;
+      setTgLink(links.telegram ?? null);
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  // Poll a live Telegram link code until it is used, fails or expires.
+  useEffect(() => {
+    if (!tgLinkId || !tgStatus || tgStatus === 'used' || tgStatus === 'failed' || tgStatus === 'expired') return;
+    const id = tgLinkId;
+    const t = window.setInterval(async () => {
+      const res = await telegramLinkStatus(id) as any;
+      if (res.error) return;
+      setTgStatus(res.status ?? null);
+      if (res.status === 'used') {
+        const links = await loadIdentities(user!.id);
+        setTgLink(links.telegram ?? null);
+        setTgLinkId(null);
+        setTgDeepLink(null);
+        setTgError(null);
+      }
+      if (res.status === 'failed' || res.status === 'expired') {
+        setTgError(res.reason || (res.status === 'expired' ? 'The code expired. Make a new one.' : 'The check did not pass.'));
+      }
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [tgLinkId, tgStatus, user]);
+
   const copyMemberId = () => {
     if (!profile?.member_id) return;
     navigator.clipboard?.writeText(profile.member_id).catch(() => {});
@@ -74,6 +119,39 @@ export default function Profile() {
     push('Copied', 'success');
     setCopiedId(true);
     window.setTimeout(() => setCopiedId(false), 1600);
+  };
+
+  const beginTelegramLink = async () => {
+    const name = tgUsername.trim().replace(/^@/, '');
+    if (name.length < 3) { push('Enter your Telegram username', 'error'); return; }
+    setTgBusy(true);
+    setTgError(null);
+    const res = await startTelegramLink(name) as any;
+    setTgBusy(false);
+    if (res.error || !res.id || !res.deep_link) {
+      setTgError(res.error || 'Could not start');
+      push(res.error || 'Could not start', 'error');
+      return;
+    }
+    setTgLinkId(res.id);
+    setTgStatus('pending');
+    setTgDeepLink(res.deep_link);
+    // Open the bot.
+    const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+    if (native) window.open(res.deep_link, '_system');
+    else {
+      const win = window.open(res.deep_link, '_blank');
+      if (!win) window.location.href = res.deep_link;
+    }
+  };
+
+  const doUnlinkTelegram = async () => {
+    setTgBusy(true);
+    const res = await unlinkTelegram() as any;
+    setTgBusy(false);
+    if (res.error) { push(res.error, 'error'); return; }
+    setTgLink(null);
+    push('Telegram account unlinked', 'success');
   };
 
   const memberSince = profile?.created_at
@@ -282,6 +360,70 @@ export default function Profile() {
                 </div>
               ))}
             </dl>
+          </div>
+
+          {/* Telegram account link */}
+          <div className="card mt-2.5 p-4">
+            <p className="text-[14px] font-semibold text-fg">Telegram account</p>
+            {tgLink ? (
+              <div className="mt-2">
+                <p className="text-[13px] font-medium text-fg">
+                  @{tgLink.display_name || tgLink.external_id}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-muted">Telegram id {tgLink.external_id}</p>
+                <button
+                  type="button"
+                  onClick={doUnlinkTelegram}
+                  disabled={tgBusy}
+                  className="press mt-3 inline-flex h-9 items-center rounded-full bg-surface2 px-4 text-[12px] font-semibold text-danger disabled:opacity-50"
+                >
+                  {tgBusy ? 'Working…' : 'Unlink'}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2">
+                <p className="text-[11.5px] leading-snug text-muted">
+                  Add your Telegram username, then confirm in the MelaSeek bot.
+                </p>
+                <input
+                  type="text"
+                  value={tgUsername}
+                  onChange={(e) => setTgUsername(e.target.value)}
+                  placeholder="@username"
+                  className="mt-2 h-10 w-full rounded-xl bg-surface2 px-3 text-[13px] text-fg ring-1 ring-hairline/[0.08]"
+                />
+                <button
+                  type="button"
+                  onClick={beginTelegramLink}
+                  disabled={tgBusy || !tgUsername.trim()}
+                  className="press mt-2 inline-flex h-9 w-full items-center justify-center rounded-xl bg-solid text-[12px] font-semibold text-onbrand disabled:opacity-50"
+                >
+                  {tgBusy ? 'Starting…' : 'Verify with Telegram'}
+                </button>
+                {tgDeepLink && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const native = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+                      if (native) window.open(tgDeepLink, '_system');
+                      else { const w = window.open(tgDeepLink, '_blank'); if (!w) window.location.href = tgDeepLink; }
+                    }}
+                    className="press mt-2 inline-flex h-9 w-full items-center justify-center rounded-xl bg-surface2 text-[12px] font-semibold text-fg ring-1 ring-hairline/[0.08]"
+                  >
+                    Open @{TELEGRAM_BOT_USERNAME}
+                  </button>
+                )}
+                {tgStatus && tgStatus !== 'used' && (
+                  <p className="mt-2 text-[11.5px] text-muted">
+                    {tgStatus === 'pending' && 'Waiting for you to open the bot…'}
+                    {tgStatus === 'opened' && 'Waiting for Confirm in Telegram…'}
+                  </p>
+                )}
+                {tgError && (
+                  <p className="mt-2 text-[11.5px] text-danger break-words">{tgError}</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Settings — appearance lives at the bottom, not above the menus. */}

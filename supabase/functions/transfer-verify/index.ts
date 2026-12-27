@@ -1047,6 +1047,60 @@ Deno.serve(async (req) => {
     return json({ success: true, provider, external_id: externalId, display_name: display || null });
   }
 
+  // ---- profile-level Telegram link ---------------------------------------
+  if (action === 'telegram_link_start') {
+    const username = String(body.username ?? '').trim().replace(/^@/, '');
+    const { data, error } = await admin.rpc('telegram_link_create_code', {
+      p_user: user.id, p_username: username,
+    });
+    const res = (typeof data === 'string' ? JSON.parse(data) : data) as Record<string, unknown> | null;
+    if (error || !res || res.error) {
+      return json({ error: (res?.error as string) || error?.message || 'Could not start' }, 400);
+    }
+    const code = String(res.code ?? '');
+    return json({
+      success: true,
+      id: res.id,
+      code,
+      claimed_username: res.claimed_username,
+      expires_at: res.expires_at,
+      deep_link: `https://t.me/${TG_BOT_USERNAME}?start=${code}`,
+      bot_username: TG_BOT_USERNAME,
+    });
+  }
+
+  if (action === 'telegram_link_status') {
+    const id = String(body.id ?? '');
+    const { data: row } = await admin
+      .from('telegram_link_codes')
+      .select('id,user_id,status,reason,expires_at,claimed_username,tg_username')
+      .eq('id', id)
+      .maybeSingle();
+    if (!row || row.user_id !== user.id) return json({ error: 'Code not found' }, 404);
+    // expire stale codes
+    if (['pending', 'opened'].includes(String(row.status)) &&
+        new Date(String(row.expires_at)).getTime() < Date.now()) {
+      await admin.from('telegram_link_codes').update({ status: 'expired', reason: 'expired' }).eq('id', id);
+      row.status = 'expired';
+    }
+    return json({
+      id: row.id,
+      status: row.status,
+      reason: row.reason,
+      expires_at: row.expires_at,
+      claimed_username: row.claimed_username,
+      tg_username: row.tg_username,
+    });
+  }
+
+  if (action === 'telegram_unlink') {
+    await admin.from('transfer_identity_links')
+      .delete().eq('user_id', user.id).eq('provider', 'telegram');
+    return json({ success: true });
+  }
+
+  // The photo is a URL to this same function with a deal id. No bot token and
+  // no Telegram file link ever reaches the browser.
   // ---- channel card: name, open link, photo, membership -------------------
   // The photo is a URL to this same function with a deal id. No bot token and
   // no Telegram file link ever reaches the browser.

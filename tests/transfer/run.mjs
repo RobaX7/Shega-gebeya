@@ -50,6 +50,7 @@ for (const file of [
   'supabase/migrations/20261227140000_transfer_paid_notice.sql',
   'supabase/migrations/20261227141000_ownership_accepted_notice.sql',
   'supabase/migrations/20261227150000_fix_declined_offer_block.sql',
+  'supabase/migrations/20261227160000_profile_telegram_link.sql',
 ]) {
   await db.exec(read(file));
 }

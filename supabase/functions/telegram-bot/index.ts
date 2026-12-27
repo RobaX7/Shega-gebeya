@@ -410,6 +410,27 @@ Deno.serve(async (req) => {
       return new Response('ok');
     }
 
+    // Profile-level Telegram link code? Try that first.
+    const { data: linkData, error: linkErr } = await admin.rpc('telegram_link_open', {
+      p_code: code, p_tg_id: from.id, p_tg_username: from.username ?? null,
+    });
+    const linkOpened = linkData as { ok?: boolean; error?: string; claimed_username?: string; mela_name?: string } | null;
+    if (!linkErr && linkOpened?.ok) {
+      await sendMessage(TG_BOT_TOKEN, chatId, [
+        '<b>Link Telegram account</b>', '',
+        `MelaSeek account: <b>${html(linkOpened.mela_name)}</b>`,
+        `Telegram username to link: <b>@${html(linkOpened.claimed_username)}</b>`,
+        '',
+        '⚠️ <b>Only confirm if YOU started this in MelaSeek.</b>',
+        'If you did not ask for this, close this chat and tell MelaSeek support.',
+        '',
+        `Code: <code>${html(code)}</code> · valid for 10 minutes, one use.`,
+      ].join('\n'), {
+        inline_keyboard: [[{ text: '✅ Confirm', callback_data: `linkconfirm:${code}` }]],
+      });
+      return new Response('ok');
+    }
+
     const { data, error } = await admin.rpc('transfer_verify_open', {
       p_code: code, p_tg_id: from.id,
     });
@@ -519,6 +540,31 @@ Deno.serve(async (req) => {
       await answerCallback(TG_BOT_TOKEN, cq.id, 'This button is too old. Make a new code.');
       return new Response('ok');
     }
+    if (data.startsWith('linkconfirm:')) {
+      const lcode = data.slice('linkconfirm:'.length).toUpperCase();
+      const { data: ldone, error: lerr } = await admin.rpc('telegram_link_finish', {
+        p_code: lcode, p_tg_id: from.id, p_tg_username: from.username ?? null,
+      });
+      const lres = ldone as { ok?: boolean; error?: string; message?: string } | null;
+      if (lerr) {
+        await answerCallback(TG_BOT_TOKEN, cq.id, 'MelaSeek cannot finish right now. Try again in a minute.', true);
+        return new Response('ok');
+      }
+      if (!lres?.ok) {
+        await answerCallback(TG_BOT_TOKEN, cq.id, lres?.error ?? 'The check did not pass.', true);
+        await editMessage(TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+          ['<b>Link Telegram account</b>', '', `❌ ${html(lres?.error ?? 'The check did not pass.')}`].join('\n'));
+        return new Response('ok');
+      }
+      await answerCallback(TG_BOT_TOKEN, cq.id, 'Linked');
+      await editMessage(TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+        ['<b>Link Telegram account</b>', '', '✅ ' + html(lres.message ?? 'Telegram account linked.'),
+          '', `You: ${html(displayName(from) ?? 'Telegram account')}` + (from.username ? ` · @${html(from.username)}` : ''),
+          `Telegram id: <code>${from.id}</code>`,
+          'This code cannot be used again.'].join('\n'));
+      return new Response('ok');
+    }
+
     if (!data.startsWith('confirm:')) {
       await answerCallback(TG_BOT_TOKEN, cq.id, 'Unknown action.');
       return new Response('ok');

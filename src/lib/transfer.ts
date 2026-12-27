@@ -332,6 +332,30 @@ export async function runTransferCheck(dealId: string, botToken?: string): Promi
 }
 
 /** Store an OAuth identity (Discord, GitHub, Google) that is already linked. */
+export async function startTelegramLink(username: string) {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'telegram_link_start', username },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return data as { success?: boolean; id?: string; code?: string; claimed_username?: string; expires_at?: string; deep_link?: string; bot_username?: string; error?: string };
+}
+
+export async function telegramLinkStatus(id: string) {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'telegram_link_status', id },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return data as { id?: string; status?: string; reason?: string | null; expires_at?: string; claimed_username?: string; tg_username?: string | null; error?: string };
+}
+
+export async function unlinkTelegram() {
+  const { data, error } = await supabase.functions.invoke('transfer-verify', {
+    body: { action: 'telegram_unlink' },
+  });
+  if (error) return { error: error.message } as { error: string };
+  return data as { success?: boolean; error?: string };
+}
+
 export async function linkOauthIdentity(provider: 'discord' | 'github' | 'google') {
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: { action: 'link_identity', provider },
