@@ -16,6 +16,8 @@ export interface DealCardProps {
   busy?: boolean;
   compact?: boolean;
   onAction?: () => void;
+  /** Re-check whether the bot is an admin of this deal's channel. */
+  onCheck?: () => void;
   /** Open the short details popup (compact cards). */
   onOpen?: () => void;
   /** Extra controls for the step, for example the Telegram code box. */
@@ -31,7 +33,7 @@ const CTA =
   + 'active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
 
 export default function DealCard({
-  title, amount, statusLabel, step, busy, compact, onAction, onOpen, extra, secondary, details,
+  title, amount, statusLabel, step, busy, compact, onAction, onCheck, onOpen, extra, secondary, details,
 }: DealCardProps) {
   const { push } = useToast();
   const [now, setNow] = useState(() => Date.now());
@@ -116,17 +118,26 @@ export default function DealCard({
         )}
 
         {gate && !accepted && (
-          <button type="button" onClick={accept} className={CTA}>Accept offer</button>
+          <button type="button" onClick={() => { accept(); onAction?.(); }} className={CTA}>Accept offer</button>
         )}
 
         {gate && accepted && (
           <>
             <p className="text-[13px] font-bold text-accent">✓ Offer accepted</p>
             <p className="mt-1 text-[16.5px] font-extrabold text-fg">{step.heading}</p>
-            <a href={gate.adminHref} target="_blank" rel="noreferrer" className={`${CTA} mt-3`}>Add bot as admin</a>
-            <button type="button" onClick={onAction} disabled={!!busy} className="mt-2 w-full h-12 rounded-2xl bg-surface2 text-fg font-bold disabled:opacity-50">
-              {busy ? 'Checking…' : 'Check'}
-            </button>
+            {step.action?.kind === 'telegram' ? (
+              <button type="button" onClick={onAction} disabled={!!busy} className={`${CTA} mt-3`}>
+                {busy ? <Loader2 size={16} className="animate-spin" /> : null}
+                Verify ownership
+              </button>
+            ) : (
+              <>
+                <a href={gate.adminHref} target="_blank" rel="noreferrer" className={`${CTA} mt-3`}>Add bot as admin</a>
+                <button type="button" onClick={onCheck} disabled={!!busy} className="mt-2 w-full h-12 rounded-2xl bg-surface2 text-fg font-bold disabled:opacity-50">
+                  {busy ? 'Checking…' : 'Check'}
+                </button>
+              </>
+            )}
           </>
         )}
 

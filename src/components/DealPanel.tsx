@@ -1171,9 +1171,11 @@ export default function DealPanel({
 
   const runCheckBotAdmin = async () => {
     if (!transfer) return;
+    setBusy('check');
     setCheckingBot(true);
     const res = await runOwnershipPrecheck(transfer.asset_type, transfer.asset_ref);
     setCheckingBot(false);
+    setBusy(null);
     setDealBotAdded(res?.bot_admin ?? null);
   };
 
@@ -1298,18 +1300,6 @@ export default function DealPanel({
 
   const extra = (
     <>
-      {isPayee && deal.status === 'pending' && activeIsTelegram && sellerAccepted
-        && !transfer?.ownership_verified_at && dealBotAdded !== true && (
-        <button
-          type="button"
-          onClick={() => void runCheckBotAdmin()}
-          className="w-full h-10 rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5 active:scale-[0.99] transition disabled:opacity-50"
-          disabled={checkingBot}
-        >
-          {checkingBot ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-          {checkingBot ? 'Checking…' : 'Check'}
-        </button>
-      )}
       {telegramStep && transfer && (
         <TelegramVerify
           role={isPayee ? 'seller' : 'buyer'}
@@ -2140,9 +2130,9 @@ export default function DealPanel({
     const isActive = d.id === deal.id;
     const dTransfer = transfers[d.id] ?? null;
     const dChat = chats[d.id] ?? null;
-    const dStep = dealStep({
+    const dStep = isActive ? step : dealStep({
       deal: d, transfer: dTransfer, chat: dChat,
-      side: isActive ? stepSide : 'other',
+      side: 'other',
       isCreator: d.created_by === me,
       amountLabel: birr(Number(d.amount)),
     });
@@ -2155,6 +2145,7 @@ export default function DealPanel({
         step={dStep}
         busy={isActive ? !!busy : false}
         onAction={isActive ? () => { void runStepAction(); } : () => {}}
+        onCheck={isActive ? () => { void runCheckBotAdmin(); } : () => {}}
         extra={isActive ? extra : null}
         secondary={isActive ? secondary : null}
         details={isActive ? details : null}
