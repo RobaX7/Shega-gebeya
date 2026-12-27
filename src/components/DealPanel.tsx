@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
-  Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus, History,
+  Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus, History, ExternalLink,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -15,7 +15,7 @@ import { dealStep } from '@/lib/dealStep';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
   linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer, loadChatInfo,
-  runTransferCheck, type ChatInfo,
+  runTransferCheck, domainChallenge, type ChatInfo,
   loadOfferDraft, saveOfferDraft, cancelOfferDraft, refNorm,
   type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
   type VerifyStart, type VerifyStatus,
@@ -124,6 +124,10 @@ export default function DealPanel({
   // Channel name and link for the current step, plus the folded details.
   const [chats, setChats] = useState<Record<string, ChatInfo>>({});
   const [botTokenCheck, setBotTokenCheck] = useState('');
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [needToken, setNeedToken] = useState(false);
+  // Goes up when the big card button asks for a Telegram code.
+  const [beginTick, setBeginTick] = useState(0);
   const [log, setLog] = useState<AuditRow[] | null>(null);
   const [logBusy, setLogBusy] = useState(false);
 
@@ -861,6 +865,14 @@ export default function DealPanel({
     </div>
   ) : null;
 
+  // A Discord, GitHub or Google transfer needs that identity before the check
+  // can run, so the card reads it as soon as a transfer exists.
+  const activeMethod = activeTransfer?.method ?? null;
+  useEffect(() => {
+    if (!activeMethod || activeMethod === 'telegram_channel' || activeMethod === 'telegram_group') return;
+    void refreshLinks();
+  }, [activeMethod, refreshLinks]);
+
   // A finished deal keeps its card. The chat must never lose its history.
   const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
   if (!deal) return draftBar;
@@ -887,6 +899,11 @@ export default function DealPanel({
 
   const runStepAction = async () => {
     const kind = step.action?.kind;
+    // The big button asks the Telegram box below it for a code.
+    if (kind === 'telegram') {
+      setBeginTick((n) => n + 1);
+      return;
+    }
     if (kind === 'pay' || kind === 'accept') {
       await call('accept_deal', { p_deal_id: deal.id }, 'accept');
       return;
@@ -918,6 +935,29 @@ export default function DealPanel({
     await load();
   };
 
+  // Manual re-check, the same server call the old panel used.
+  const recheck = async () => {
+    if (!transfer) return;
+    setBusy('check');
+    setCheckNote(null);
+    const token = botTokenCheck.trim();
+    const res = await runTransferCheck(deal.id, needToken && token ? token : undefined);
+    if (res?.error) { setBusy(null); setCheckNote(res.error); return; }
+    if (res?.needs_token) {
+      setBusy(null);
+      setNeedToken(true);
+      setCheckNote(res.reason ?? 'This check needs the bot token from BotFather.');
+      return;
+    }
+    setBusy(null);
+    setNeedToken(false);
+    setBotTokenCheck('');
+    if (res?.manual) push('Sent to MelaSeek support', 'success');
+    else if (res?.passed) push('The check passed', 'success');
+    setCheckNote(res?.reason ?? (res?.passed ? 'The check passed.' : 'The check did not pass yet.'));
+    await load();
+  };
+
   const checkToken = async () => {
     if (!botTokenCheck.trim()) return;
     setBusy('token');
@@ -929,6 +969,24 @@ export default function DealPanel({
   };
 
   const telegramStep = step.action?.kind === 'telegram';
+  // The check needs an identity on this platform before it can run.
+  const needIdentity: 'telegram' | 'discord' | 'github' | 'google' | null = !transfer ? null
+    : transfer.method === 'telegram_channel' || transfer.method === 'telegram_group' ? 'telegram'
+      : transfer.method === 'discord' ? 'discord'
+        : transfer.method === 'github' ? 'github'
+          : transfer.method === 'youtube' ? 'google'
+            : null;
+  // The old panel ran the same check by hand: the seller for ownership, the
+  // buyer for the hand-over. Keep both taps.
+  const ownershipStage = !!transfer && !transfer.ownership_verified_at;
+  const canRecheck = !!transfer && (
+    (ownershipStage && isPayee)
+    || (!ownershipStage && isPayer && ['paid', 'delivered'].includes(deal.status))
+  );
+  const buyerJoins = activeIsTelegram && isPayer && deal.status === 'pending'
+    && !transfer?.buyer_locked_at;
+  const channelLink = chat?.link || (transfer?.asset_ref
+    ? `https://t.me/${transfer.asset_ref.replace(/^@/, '')}` : null);
 
   const extra = (
     <>
@@ -938,11 +996,82 @@ export default function DealPanel({
           dealId={deal.id}
           assetType={transfer.asset_type}
           assetRef={transfer.asset_ref}
+          beginSignal={beginTick}
           onVerified={async () => { await load(); }}
           hint={isPayee
             ? 'The bot sends one code. It checks that you are the creator.'
             : 'The bot adds you to the channel and locks your account.'}
         />
+      )}
+
+      {buyerJoins && channelLink && (
+        <div className="rounded-2xl bg-surface2/60 p-2.5">
+          <p className="text-[11px] font-semibold text-muted">Join the channel first.</p>
+          <a
+            href={channelLink}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1.5 h-9 w-full rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
+          >
+            <ExternalLink size={12} /> Open the channel
+          </a>
+        </div>
+      )}
+
+      {needIdentity && needIdentity !== 'telegram' && !links[needIdentity] && (
+        <button
+          type="button"
+          onClick={() => void connectOauth(needIdentity as 'discord' | 'github')}
+          className="w-full h-9 rounded-xl bg-surface2 text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] flex items-center justify-center gap-1.5"
+        >
+          <Link2 size={12} /> Link {needIdentity === 'discord' ? 'Discord' : needIdentity === 'github' ? 'GitHub' : 'Google'}
+        </button>
+      )}
+
+      {transfer?.method === 'domain' && transfer.ownership_verified_at && (
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(domainChallenge(deal.id));
+              push('DNS code copied', 'success');
+            } catch { push('Could not copy the code.', 'error'); }
+          }}
+          className="w-full rounded-xl bg-surface2 p-2.5 text-left"
+        >
+          <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">
+            Your DNS TXT record
+          </span>
+          <span className="mt-0.5 block text-[11px] font-mono text-fg break-all">
+            _melaseek-challenge.{transfer.asset_ref.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')}
+            = {domainChallenge(deal.id)}
+          </span>
+        </button>
+      )}
+
+      {needToken && (
+        <div className="rounded-2xl bg-surface2/60 p-2.5">
+          <input
+            value={botTokenCheck}
+            onChange={(e) => setBotTokenCheck(e.target.value.trim())}
+            placeholder="Bot token from BotFather"
+            autoComplete="off"
+            className="w-full h-10 px-3 rounded-xl bg-surface text-fg text-[12px] ring-1 ring-hairline/[0.08] outline-none"
+          />
+          <p className="mt-1 px-1 text-[10px] text-faint">Send the token only. Never send a password or a 2FA code.</p>
+          <button
+            type="button"
+            onClick={() => void recheck()}
+            disabled={busy === 'check' || botTokenCheck.length < 20}
+            className="mt-1.5 h-9 w-full rounded-xl bg-surface text-fg text-[11.5px] font-bold ring-1 ring-hairline/[0.08] disabled:opacity-50"
+          >
+            {busy === 'check' ? <Loader2 size={13} className="animate-spin mx-auto" /> : 'Run the check'}
+          </button>
+        </div>
+      )}
+
+      {checkNote && (
+        <p className="px-1 text-[11px] leading-relaxed text-muted break-words">{checkNote}</p>
       )}
 
       {transfer?.method === 'telegram_bot' && !transfer.ownership_verified_at && (
@@ -1059,6 +1188,18 @@ export default function DealPanel({
         Cancel offer
       </button>
     ) : null,
+    canRecheck ? (
+      <button
+        key="recheck"
+        onClick={() => void recheck()}
+        disabled={busy === 'check'}
+        className={`${small} text-accent`}
+      >
+        {busy === 'check'
+          ? 'Checking…'
+          : ownershipStage ? 'Check ownership again' : 'Check the transfer again'}
+      </button>
+    ) : null,
     isPayer && ['paid', 'delivered'].includes(deal.status) && !disputed ? (
       <button key="dispute" onClick={() => setDisputeOpen((v) => !v)} className={`${small} text-danger`}>
         Dispute
@@ -1087,6 +1228,9 @@ export default function DealPanel({
   if (transfer?.ownership_verified_at) facts.push(['Ownership verified', new Date(transfer.ownership_verified_at).toLocaleString()]);
   if (transfer?.transfer_verified_at) facts.push(['Transfer checked', new Date(transfer.transfer_verified_at).toLocaleString()]);
   if (transfer?.review_started_at) facts.push(['Review started', new Date(transfer.review_started_at).toLocaleString()]);
+  if (transfer?.bot_removed_at) facts.push(['Bot removed', new Date(transfer.bot_removed_at).toLocaleString()]);
+  if (transfer?.last_check?.reason) facts.push(['Last check', transfer.last_check.reason]);
+  if (activeIsTelegram) facts.push(['Channel joined', chat?.joined ? 'Yes' : 'No']);
 
   const loadAudit = async () => {
     setLogBusy(true);

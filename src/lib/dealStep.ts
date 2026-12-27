@@ -89,8 +89,10 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
   }
   if (deal.status === 'held' || t?.status === 'held') {
     return {
-      heading: 'Frozen for review',
-      body: 'MelaSeek support is checking this deal. Keep every account as it is.',
+      heading: t?.bot_removed_at ? 'Frozen: the bot was removed' : 'Frozen for review',
+      body: t?.bot_removed_at
+        ? 'MelaSeek support checks who owns the channel now. The money stays frozen until then.'
+        : 'MelaSeek support is checking this deal. Keep every account as it is.',
       tone: 'danger',
     };
   }

@@ -27,6 +27,8 @@ interface Props {
   /** Short line under the button. */
   hint?: string;
   compact?: boolean;
+  /** Goes up when the big card button asks for a code. */
+  beginSignal?: number;
 }
 
 const left = (iso?: string) => {
@@ -51,7 +53,7 @@ const left = (iso?: string) => {
  */
 export default function TelegramVerify({
   role, dealId, assetType, assetRef, draftId, ensureDraft,
-  initial, initialStatus, onVerified, onDraftId, hint, compact,
+  initial, initialStatus, onVerified, onDraftId, hint, compact, beginSignal,
 }: Props) {
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
@@ -130,6 +132,14 @@ export default function TelegramVerify({
     // The tap that asked for the code is the tap that opens the bot.
     openBot(res.deep_link);
   };
+
+  // The big card button is the same tap as the small one: no dead button.
+  useEffect(() => {
+    if (!beginSignal || start) return;
+    void begin();
+    // One run per signal value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beginSignal]);
 
   // One tap: go straight to https://t.me/<bot>?start=CODE.
   // The Android webview has no tabs, so it asks the app to hand the link over.
