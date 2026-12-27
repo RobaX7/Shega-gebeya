@@ -213,7 +213,7 @@ export default function DealPanel({
         (d.buyer_id === buyerId || d.buyer_id === sellerId) &&
         (d.seller_id === buyerId || d.seller_id === sellerId)
       )
-      .sort((a, b) => ts(b) - ts(a));
+      .sort((a, b) => ts(a) - ts(b));
 
     setDeals(rows);
 
@@ -570,13 +570,17 @@ export default function DealPanel({
         push('Add the link or username of the account', 'error');
         return;
       }
+      if (side === 'buying') {
+        // The buyer just names the account and the price. The seller proves
+        // ownership after accepting. No bot or check step for the buyer.
+      }
       if (needsCheck && !ownershipOk) {
         push('Run the ownership check first', 'error');
         return;
       }
       const ok = await call('create_transfer_offer', {
         p_conversation: conversationId,
-        p_title: title.trim(),
+        p_title: (title.trim() || (assetType ? assetOption(assetType).label : 'Transfer')).trim(),
         p_amount: value,
         p_note: note.trim() || null,
         p_delivery_days: days.trim() ? Number(days) : null,
@@ -814,11 +818,17 @@ export default function DealPanel({
 
               <button
                 type="button"
-                onClick={() => { void goStep2(); }}
+                onClick={() => {
+                  if (side === 'buying' && transferOn) {
+                    void submitOffer();
+                  } else {
+                    void goStep2();
+                  }
+                }}
                 className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition"
               >
-                Next
-                <ArrowRight size={15} />
+                {side === 'buying' && transferOn ? 'Send offer' : 'Next'}
+                {side === 'buying' && transferOn ? <Send size={15} /> : <ArrowRight size={15} />}
               </button>
               {stepErrorLine}
               {draftId && (
