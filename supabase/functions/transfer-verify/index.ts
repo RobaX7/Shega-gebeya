@@ -556,6 +556,46 @@ async function channelStats(dealId: string): Promise<Record<string, unknown>> {
   return payload;
 }
 
+async function collectChannelSubscribers(): Promise<Record<string, unknown>> {
+  // Listed channels are the Telegram channels and groups that appear in a deal.
+  const { data: rows } = await admin
+    .from('transfer_offers')
+    .select('asset_chat_id, asset_ref, method')
+    .in('method', ['telegram_channel', 'telegram_group']);
+  const seen = new Set<string>();
+  const targets: Array<{ chatId: number | null; ref: string }> = [];
+  for (const r of (rows as Array<{ asset_chat_id: number | null; asset_ref: string; method: string }>) ?? []) {
+    const key = r.asset_chat_id ? `id:${r.asset_chat_id}` : `ref:${String(r.asset_ref ?? '').toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ chatId: r.asset_chat_id, ref: String(r.asset_ref ?? '') });
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  let saved = 0;
+  const errors: string[] = [];
+  for (const t of targets) {
+    try {
+      const target = t.chatId ? String(t.chatId) : telegramTarget(t.ref);
+      if (!target) continue;
+      const chat = await tgCall('getChat', { chat_id: target });
+      if (!chat.ok) { errors.push(`getChat failed for ${target}`); continue; }
+      const chatId = Number(chat.data.result.id);
+      const count = await tgCall('getChatMemberCount', { chat_id: chatId });
+      if (!count.ok) { errors.push(`count failed for ${chatId}`); continue; }
+      const subscribers = Number(count.data.result);
+      await admin.from('transfer_channel_subscriber_history').upsert(
+        { chat_id: chatId, day: today, subscribers },
+        { onConflict: 'chat_id,day' },
+      );
+      saved += 1;
+    } catch (e) {
+      errors.push(String(e));
+    }
+  }
+  return { saved, total: targets.length, day: today, errors };
+}
+
 // -------------------------------------------------------- Telegram checks ---
 async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer', detail: string[]): Promise<boolean> {
   if (!TG_BOT_TOKEN) { detail.push('The MelaSeek Telegram bot is not configured.'); return false; }
@@ -973,7 +1013,7 @@ Deno.serve(async (req) => {
   });
   const { data: userData } = await asUser.auth.getUser();
   const user = userData?.user;
-  if (!user && !((action === 'setup_webhook' || action === 'webhook_info') && serviceCall)) {
+  if (!user && !((action === 'setup_webhook' || action === 'webhook_info' || action === 'collect_channel_subscribers') && serviceCall)) {
     return json({ error: 'Please sign in' }, 401);
   }
 
@@ -1044,6 +1084,12 @@ Deno.serve(async (req) => {
   // ---- start a Telegram bot verification code ------------------------------
   // The code is single use, lives 10 minutes, and is tied to this MelaSeek
   // user, the role (seller/buyer) and the offer. Only the bot can confirm it.
+  // ---- daily subscriber count collection for listed channels ---------------
+  if (action === 'collect_channel_subscribers') {
+    if (!serviceCall) return json({ error: 'Service only' }, 403);
+    return json(await collectChannelSubscribers());
+  }
+
   // ---- statistics card: the buyer reads it before paying -------------------
   if (action === 'chat_stats') {
     const dealId = String(body.deal_id ?? '');
