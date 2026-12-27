@@ -1,0 +1,238 @@
+import type { ChatInfo, TransferRow } from '@/lib/transfer';
+
+/**
+ * The deal card shows a summary, ONE current step and ONE big action.
+ * This file is the only place that decides which step a person sees.
+ *
+ * It is pure: no network, no state. The escrow rules stay on the server.
+ */
+
+export type Side = 'seller' | 'buyer' | 'other';
+
+export type ActionKind =
+  | 'none'
+  | 'link' // open the channel in Telegram
+  | 'telegram' // add the Telegram account (code in the bot)
+  | 'accept' // payee accepts the buyer's offer
+  | 'pay' // payer accepts and pays
+  | 'deliver' // plain escrow: seller marks it delivered
+  | 'release'; // payer releases the money
+
+export interface StepAction {
+  kind: ActionKind;
+  label: string;
+  href?: string | null;
+}
+
+export interface StepModel {
+  heading: string;
+  /** At most two short sentences. */
+  body?: string | null;
+  /** Numbered taps, used only by the seller hand-over step. */
+  numbers?: string[] | null;
+  /** Large buyer card for the seller. */
+  buyer?: { name: string; username: string | null } | null;
+  /** ISO deadline; the card counts it down. */
+  deadline?: string | null;
+  /** One warning line. */
+  warning?: string | null;
+  action?: StepAction | null;
+  tone: 'normal' | 'good' | 'danger';
+  /** The step is finished; the card shows a tick. */
+  done?: boolean;
+}
+
+export interface DealLike {
+  id: string;
+  title: string | null;
+  amount: number | string;
+  status: string;
+  note?: string | null;
+}
+
+export interface StepInput {
+  deal: DealLike;
+  transfer: TransferRow | null;
+  chat: ChatInfo | null;
+  side: Side;
+  /** True when I wrote this offer, so a waiting step has no button. */
+  isCreator: boolean;
+  /** The price already written for people, for example "ETB 1,200.00". */
+  amountLabel: string;
+}
+
+const BOT_WARNING = "Don't remove the MelaSeek bot.";
+
+const isTelegram = (t: TransferRow | null) =>
+  !!t && (t.method === 'telegram_channel' || t.method === 'telegram_group');
+
+const handleOf = (t: TransferRow | null) =>
+  t?.buyer_tg_username ? `@${t.buyer_tg_username}` : null;
+
+export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel }: StepInput): StepModel {
+  const tg = isTelegram(t);
+  const handle = handleOf(t);
+  const buyerName = t?.buyer_tg_name || handle || 'The buyer';
+  const channel = chat?.title || t?.asset_chat_title || t?.asset_ref || 'the channel';
+  const openLink = chat?.link
+    || (t?.asset_ref ? `https://t.me/${t.asset_ref.replace(/^@/, '')}` : null);
+  const transferDeadline = t?.transfer_deadline ?? null;
+  const reviewDeadline = t?.review_deadline ?? null;
+
+  // Frozen states come first: they override the normal step.
+  if (deal.status === 'disputed' || t?.status === 'disputed') {
+    return {
+      heading: 'In dispute',
+      body: 'MelaSeek support decides this deal. The money is frozen until then.',
+      tone: 'danger',
+    };
+  }
+  if (deal.status === 'held' || t?.status === 'held') {
+    return {
+      heading: 'Frozen for review',
+      body: 'MelaSeek support is checking this deal. Keep every account as it is.',
+      tone: 'danger',
+    };
+  }
+  if (t?.status === 'refunded' || deal.status === 'refunded') {
+    return { heading: 'Refunded', body: 'The money went back to the buyer.', tone: 'good', done: true };
+  }
+
+  // Ownership is proven: both sides read the same confirmation.
+  const confirmed = tg && (deal.status === 'delivered' || deal.status === 'paid')
+    && ['review_window', 'release_due', 'transfer_verified', 'admin_approved'].includes(t?.status ?? '');
+  if (confirmed) {
+    return {
+      heading: 'Ownership confirmed',
+      tone: 'good',
+      done: true,
+      body: side === 'buyer'
+        ? `You own ${channel}. Release the money when you are ready.`
+        : `The buyer owns ${channel}. The money comes after the review.`,
+      deadline: reviewDeadline,
+      action: side === 'buyer'
+        ? { kind: 'release', label: `Release ${amountLabel} to the seller` }
+        : null,
+    };
+  }
+
+  // The deal is finished.
+  if (deal.status === 'released' || t?.status === 'released') {
+    return {
+      heading: 'Deal complete',
+      tone: 'good',
+      done: true,
+      body: side === 'buyer'
+        ? `You own ${channel}. The seller was paid.`
+        : 'The money is in your MelaSeek wallet.',
+    };
+  }
+
+  // ---------- before payment ----------
+  if (deal.status === 'pending') {
+    if (side === 'seller') {
+      if (tg && !t?.ownership_verified_at) {
+        return {
+          heading: 'Prove you own the channel',
+          body: `The bot sends you one code. It checks that you are the creator of ${channel}.`,
+          tone: 'normal',
+          action: { kind: 'telegram', label: 'Verify with Telegram' },
+        };
+      }
+      return {
+        heading: 'Waiting for the buyer',
+        body: 'The buyer pays next. The money is held by MelaSeek until you hand over the channel.',
+        tone: 'normal',
+        action: isCreator ? null : { kind: 'accept', label: 'Accept the offer' },
+      };
+    }
+    if (side === 'buyer') {
+      if (tg && !t?.buyer_locked_at) {
+        return {
+          heading: 'Add your Telegram account',
+          body: 'The bot gives you the channel join button and locks your account. The seller sends the channel to that account only.',
+          tone: 'normal',
+          action: { kind: 'telegram', label: 'Add my Telegram account' },
+        };
+      }
+      return {
+        heading: 'Pay to start the transfer',
+        body: 'MelaSeek holds your money. The seller gets it after you own the channel.',
+        tone: 'normal',
+        action: { kind: 'pay', label: `Pay ${amountLabel}` },
+      };
+    }
+    return { heading: 'Offer sent', body: 'Waiting for an answer.', tone: 'normal' };
+  }
+
+  // ---------- after payment ----------
+  if (deal.status === 'paid') {
+    if (tg) {
+      if (side === 'seller') {
+        return {
+          heading: 'Your turn: transfer the channel',
+          tone: 'normal',
+          buyer: { name: buyerName, username: handle },
+          action: { kind: 'link', label: 'Open channel in Telegram', href: openLink },
+          numbers: [
+            'Open the channel, then Edit → Administrators.',
+            `Add ${handle || buyerName} as admin and turn on all rights.`,
+            'Open their rights → "Transfer Channel Ownership".',
+          ],
+          deadline: transferDeadline,
+          warning: BOT_WARNING,
+        };
+      }
+      return {
+        heading: 'Waiting for the seller to transfer',
+        body: 'MelaSeek watches the channel. You do not need to do anything.',
+        tone: 'normal',
+        deadline: transferDeadline,
+        warning: BOT_WARNING,
+      };
+    }
+    if (side === 'seller') {
+      return {
+        heading: 'Deliver the account',
+        body: 'Send the details to the buyer. Then mark the deal as delivered.',
+        tone: 'normal',
+        action: { kind: 'deliver', label: 'Mark as delivered' },
+      };
+    }
+    return {
+      heading: 'Waiting for the seller',
+      body: 'The seller has the money in escrow. Check the account before you release it.',
+      tone: 'normal',
+      action: { kind: 'release', label: 'Release the money' },
+    };
+  }
+
+  if (deal.status === 'delivered') {
+    return side === 'buyer'
+      ? {
+        heading: 'Check and release',
+        body: 'The seller says the account is yours. Release the money only when it is true.',
+        tone: 'normal',
+        action: { kind: 'release', label: 'Confirm and release' },
+      }
+      : {
+        heading: 'Waiting for the buyer',
+        body: 'The buyer checks the account and releases the money.',
+        tone: 'normal',
+      };
+  }
+
+  return { heading: 'Deal closed', body: 'Nothing to do here.', tone: 'normal' };
+}
+
+/** "23h 59m left", or null. Kept here so the card and the tests agree. */
+export function timeLeft(iso: string | null | undefined, now = Date.now()): string | null {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() - now;
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return 'Time is up';
+  const hours = Math.floor(ms / 3600000);
+  const mins = Math.floor((ms % 3600000) / 60000);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h left`;
+  return hours > 0 ? `${hours}h ${mins}m left` : `${Math.max(1, mins)}m left`;
+}

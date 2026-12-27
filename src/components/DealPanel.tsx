@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
-  Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus,
+  Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus, History,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -10,10 +10,12 @@ import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 import { offerView } from '@/lib/offerActions';
 import { publicProducts } from '@/lib/productVisibility';
-import TransferPanel from '@/components/TransferPanel';
+import DealCard from '@/components/DealCard';
+import { dealStep } from '@/lib/dealStep';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
-  linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer,
+  linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer, loadChatInfo,
+  runTransferCheck, type ChatInfo,
   loadOfferDraft, saveOfferDraft, cancelOfferDraft, refNorm,
   type AssetOption, type AssetType, type CheckResult, type IdentityLink, type TransferRow,
   type VerifyStart, type VerifyStatus,
@@ -42,7 +44,7 @@ const ACTIVE = ['pending', 'paid', 'delivered', 'disputed'];
 const LABEL: Record<string, string> = {
   pending: 'Offer sent',
   paid: 'Funded in escrow',
-  delivered: 'Delivered — waiting for buyer',
+  delivered: 'Delivered',
   released: 'Released — deal complete',
   refunded: 'Refunded to buyer',
   disputed: 'In dispute — escrow frozen',
@@ -53,6 +55,13 @@ const LABEL: Record<string, string> = {
 };
 
 const STEPS = ['Offer', 'Paid', 'Delivered', 'Released'];
+
+interface AuditRow {
+  id: number;
+  action: string;
+  detail: { reason?: string; note?: string } | null;
+  created_at: string;
+}
 
 /** Plain language for the money path; technical RPC text never reaches the card. */
 const plainDealError = (message: string) => {
@@ -112,6 +121,11 @@ export default function DealPanel({
   const [side, setSide] = useState<'selling' | 'buying'>(me === sellerId ? 'selling' : 'buying');
   const [products, setProducts] = useState<Array<{ id: string; name: string; seller_id: string }>>([]);
   const [transfers, setTransfers] = useState<Record<string, TransferRow>>({});
+  // Channel name and link for the current step, plus the folded details.
+  const [chats, setChats] = useState<Record<string, ChatInfo>>({});
+  const [botTokenCheck, setBotTokenCheck] = useState('');
+  const [log, setLog] = useState<AuditRow[] | null>(null);
+  const [logBusy, setLogBusy] = useState(false);
 
   // The chosen product type drives everything: a listed type turns on the
   // verified transfer, free text or "Other" stays a plain escrow deal.
@@ -223,6 +237,30 @@ export default function DealPanel({
       if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
     };
   }, [conversationId, load, sellerId, scheduleLoad]);
+
+  // The channel name and open link for the step. The photo is a server proxy,
+  // so the bot token never reaches the browser.
+  const activeDeal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
+  const activeTransfer = activeDeal ? transfers[activeDeal.id] : undefined;
+  const activeChatDeal = activeDeal?.id ?? null;
+  const activeChatStatus = activeDeal?.status ?? null;
+  const activeTransferStatus = activeTransfer?.status ?? null;
+  const activeIsTelegram = !!activeTransfer
+    && (activeTransfer.method === 'telegram_channel' || activeTransfer.method === 'telegram_group');
+  useEffect(() => {
+    if (!activeChatDeal || !activeIsTelegram) return;
+    let alive = true;
+    const read = () => {
+      void loadChatInfo(activeChatDeal).then((info) => {
+        if (alive) setChats((old) => ({ ...old, [activeChatDeal]: info }));
+      });
+    };
+    read();
+    const waiting = ['paid', 'delivered'].includes(activeChatStatus ?? '')
+      && ['transfer_pending', 'ownership_verified'].includes(activeTransferStatus ?? '');
+    const timer = waiting ? window.setInterval(read, 10000) : null;
+    return () => { alive = false; if (timer) window.clearInterval(timer); };
+  }, [activeChatDeal, activeChatStatus, activeTransferStatus, activeIsTelegram]);
 
   // ---------- restore a saved draft ----------
   // Runs when the chat opens and again every time the app comes back from
@@ -833,387 +871,295 @@ export default function DealPanel({
   // id — never from who started the DM and never from "buyer"/"seller".
   const view = offerView(deal, me, myBalance);
   const { isPayer, isPayee, isCreator, actions } = view;
+
   const can = (action: string) => actions.includes(action as never);
   const disputed = deal.status === 'disputed';
   const value = Number(deal.amount);
-  const step = stepIndex(deal.status);
   const transfer = transfers[deal.id];
-  // A Telegram transfer must lock the buyer's numeric id before any money
-  // moves. The server enforces this too; here it stops a dead-end tap.
-  const needsBuyerVerify = !!transfer
-    && (transfer.method === 'telegram_channel' || transfer.method === 'telegram_group')
-    && !transfer.buyer_locked_at;
+  const chat = chats[deal.id] ?? null;
+  const myAck = isPayee ? transfer?.risk_ack_seller : isPayer ? transfer?.risk_ack_buyer : true;
 
-  const primary =
-    'w-full h-11 rounded-2xl text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
-  const secondary =
-    'w-full h-11 rounded-2xl text-[13.5px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 bg-surface2 text-muted';
+  // The one step, from one pure function: both sides read the same words.
+  const stepSide: 'seller' | 'buyer' | 'other' = isPayee ? 'seller' : isPayer ? 'buyer' : 'other';
+  const step = dealStep({
+    deal, transfer: transfer ?? null, chat, side: stepSide, isCreator, amountLabel: birr(value),
+  });
 
-  const pending = () => <Loader2 size={15} className="animate-spin" />;
+  const runStepAction = async () => {
+    const kind = step.action?.kind;
+    if (kind === 'pay' || kind === 'accept') {
+      await call('accept_deal', { p_deal_id: deal.id }, 'accept');
+      return;
+    }
+    if (kind === 'deliver') {
+      await call('mark_deal_delivered', { p_deal: deal.id }, 'deliver');
+      return;
+    }
+    if (kind === 'release') {
+      if (transfer) {
+        setBusy('release');
+        const res = await releaseVerifiedTransfer(deal.id);
+        setBusy(null);
+        if (res?.error) { setError(res.error); push(res.error, 'error'); return; }
+        push(res?.message ?? 'Funds released', 'success');
+        await load();
+        return;
+      }
+      await call('release_deal_escrow', { p_deal: deal.id }, 'release');
+    }
+  };
+
+  const ackRisk = async () => {
+    setBusy('ack');
+    const { data } = await supabase.rpc('ack_transfer_risk', { p_deal: deal.id });
+    setBusy(null);
+    const res = data as { error?: string; success?: boolean } | null;
+    if (res?.error) { push(res.error, 'error'); return; }
+    await load();
+  };
+
+  const checkToken = async () => {
+    if (!botTokenCheck.trim()) return;
+    setBusy('token');
+    const res = await runTransferCheck(deal.id, botTokenCheck.trim());
+    setBusy(null);
+    setBotTokenCheck('');
+    if (res?.error) { setError(res.error); return; }
+    await load();
+  };
+
+  const telegramStep = step.action?.kind === 'telegram';
+
+  const extra = (
+    <>
+      {telegramStep && transfer && (
+        <TelegramVerify
+          role={isPayee ? 'seller' : 'buyer'}
+          dealId={deal.id}
+          assetType={transfer.asset_type}
+          assetRef={transfer.asset_ref}
+          onVerified={async () => { await load(); }}
+          hint={isPayee
+            ? 'The bot sends one code. It checks that you are the creator.'
+            : 'The bot adds you to the channel and locks your account.'}
+        />
+      )}
+
+      {transfer?.method === 'telegram_bot' && !transfer.ownership_verified_at && (
+        <div className="rounded-2xl bg-surface2/60 p-2.5">
+          <input
+            value={botTokenCheck}
+            onChange={(e) => setBotTokenCheck(e.target.value.trim())}
+            placeholder="Bot token from BotFather"
+            autoComplete="off"
+            className="w-full h-10 px-3 rounded-xl bg-surface text-fg text-[12px] ring-1 ring-hairline/[0.08] outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => void checkToken()}
+            disabled={busy === 'token' || botTokenCheck.length < 20}
+            className="mt-2 w-full h-10 rounded-xl bg-surface text-fg text-[12px] font-bold ring-1 ring-hairline/[0.08] disabled:opacity-50"
+          >
+            {busy === 'token' ? <Loader2 size={14} className="animate-spin mx-auto" /> : 'Check the bot'}
+          </button>
+        </div>
+      )}
+
+      {transfer?.risk === 'high' && !myAck && (
+        <div className="rounded-2xl bg-danger/[var(--status-tint)] p-2.5">
+          <p className="text-[11.5px] font-bold text-danger">High risk. This platform can ban the account.</p>
+          <button
+            type="button"
+            onClick={() => void ackRisk()}
+            disabled={busy === 'ack'}
+            className="mt-2 h-9 px-3 rounded-xl bg-danger-solid text-onink text-[11.5px] font-bold"
+          >
+            I understand
+          </button>
+        </div>
+      )}
+
+      {disputeOpen && (
+        <div className="space-y-2">
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={2}
+            placeholder="What went wrong?"
+            className="w-full p-3 rounded-2xl bg-surface2 ring-1 ring-hairline/[0.05] outline-none text-[13px] resize-none"
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={async () => {
+                const ok = await call('dispute_deal', { p_deal: deal.id, p_reason: reason.trim() }, 'dispute');
+                if (ok) { setDisputeOpen(false); setReason(''); }
+              }}
+              disabled={busy === 'dispute'}
+              className="flex-1 h-10 rounded-xl bg-danger-solid text-onink text-[12.5px] font-bold"
+            >
+              Open dispute
+            </button>
+            <button
+              onClick={() => { setDisputeOpen(false); setReason(''); }}
+              className="h-10 px-3 rounded-xl bg-surface2 text-muted text-[12.5px] font-bold"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2 p-2.5 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger">
+          <CircleAlert size={14} className="shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+              {/balance|insufficient|top up|enough balance/i.test(error) && (
+                <button
+                  onClick={() => nav('/wallet')}
+                  className="text-[11.5px] font-bold underline underline-offset-2"
+                >
+                  Add funds
+                </button>
+              )}
+              <button
+                onClick={() => { setError(null); lastErrorRef.current = null; void load(); }}
+                className="text-[11.5px] font-bold underline underline-offset-2"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+          <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 p-0.5">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  const small = 'text-[12px] font-bold';
+  const secondaryItems = [
+    can('topup') ? (
+      <button key="topup" onClick={() => nav('/wallet')} className={`${small} text-accent`}>Top up wallet</button>
+    ) : null,
+    can('counter') ? (
+      <button key="counter" onClick={() => startCounter(deal)} disabled={!!busy} className={`${small} text-muted`}>
+        Counter
+      </button>
+    ) : null,
+    can('counter') ? (
+      <button key="decline" onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')} disabled={!!busy} className={`${small} text-muted`}>
+        Decline
+      </button>
+    ) : null,
+    can('waiting') ? (
+      <button key="cancel" onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')} disabled={!!busy} className={`${small} text-muted`}>
+        Cancel offer
+      </button>
+    ) : null,
+    isPayer && ['paid', 'delivered'].includes(deal.status) && !disputed ? (
+      <button key="dispute" onClick={() => setDisputeOpen((v) => !v)} className={`${small} text-danger`}>
+        Dispute
+      </button>
+    ) : null,
+  ].filter(Boolean);
+  const secondary = secondaryItems.length > 0 ? (
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">{secondaryItems}</div>
+  ) : null;
+
+  // Everything technical stays here, folded away, and never repeats the step.
+  const facts: Array<[string, string]> = [
+    ['Deal ID', deal.id],
+    ['Channel', transfer?.asset_chat_title || transfer?.asset_ref || deal.title || '—'],
+    ['Price', birr(value)],
+    ['Buyer', deal.buyer_id === me
+      ? `You${transfer?.buyer_tg_username ? ` @${transfer.buyer_tg_username}` : ''}`
+      : deal.buyer_id.slice(0, 8)],
+    ['Seller', deal.seller_id === me ? 'You' : deal.seller_id.slice(0, 8)],
+  ];
+  if (transfer?.buyer_telegram_id) facts.push(['Buyer Telegram ID', String(transfer.buyer_telegram_id)]);
+  if (transfer?.seller_telegram_id) facts.push(['Seller Telegram ID', String(transfer.seller_telegram_id)]);
+  if (transfer?.asset_chat_id) facts.push(['Channel ID', String(transfer.asset_chat_id)]);
+  facts.push(['Status', LABEL[deal.status] ?? deal.status]);
+  facts.push(['Offer sent', new Date(deal.created_at).toLocaleString()]);
+  if (transfer?.ownership_verified_at) facts.push(['Ownership verified', new Date(transfer.ownership_verified_at).toLocaleString()]);
+  if (transfer?.transfer_verified_at) facts.push(['Transfer checked', new Date(transfer.transfer_verified_at).toLocaleString()]);
+  if (transfer?.review_started_at) facts.push(['Review started', new Date(transfer.review_started_at).toLocaleString()]);
+
+  const loadAudit = async () => {
+    setLogBusy(true);
+    const { data } = await supabase
+      .from('transfer_audit')
+      .select('id,action,detail,created_at')
+      .eq('deal_id', deal.id)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    setLogBusy(false);
+    setLog((data as AuditRow[]) ?? []);
+  };
+
+  const details = (
+    <div className="space-y-1">
+      {facts.map(([label, text]) => (
+        <p key={label} className="text-[10.5px] leading-relaxed text-muted break-words">
+          {label} <span className="font-semibold text-fg">{text}</span>
+        </p>
+      ))}
+      <p className="pt-1.5 text-[10.5px] font-bold text-fg">Rules</p>
+      <ul className="space-y-0.5 text-[10.5px] leading-relaxed text-muted">
+        <li>· The MelaSeek bot stays in the channel until the money is released.</li>
+        <li>· MelaSeek checks the new owner by itself.</li>
+        <li>· A dispute freezes the money for support review.</li>
+      </ul>
+      {transfer && (
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => void loadAudit()}
+            disabled={logBusy}
+            className="text-[11px] font-bold text-accent flex items-center gap-1"
+          >
+            <History size={11} /> {log ? 'Refresh log' : 'Show audit log'}
+          </button>
+          {log && (
+            <div className="mt-1.5 space-y-1">
+              {log.length === 0 && <p className="text-[10.5px] text-faint">No entries yet.</p>}
+              {log.map((row) => (
+                <div key={row.id} className="flex items-start gap-1.5 text-[10px]">
+                  <Check size={9} className="text-accent shrink-0 mt-1" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-fg break-words">
+                      {row.action.replace('status:', 'Now: ').replace(/_/g, ' ')}
+                    </p>
+                    {row.detail?.reason && <p className="text-muted break-words">{row.detail.reason}</p>}
+                    {row.detail?.note && <p className="text-muted break-words">{row.detail.note}</p>}
+                    <p className="text-faint">{new Date(row.created_at).toLocaleString()}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <>
-    {draftBar}
-    <div className="px-3 pt-2">
-      <div
-        className={`max-w-3xl mx-auto rounded-[20px] bg-surface/95 backdrop-blur ring-1 p-3.5 sheet-in ${
-          disputed ? 'ring-danger/30' : 'ring-hairline/[0.07]'
-        }`}
-      >
-        <div className="flex items-start gap-3">
-          <div
-            className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
-              disputed ? 'bg-danger/[var(--status-tint)] text-danger' : 'bg-accent/12 text-accent'
-            }`}
-          >
-            {disputed ? <AlertTriangle size={20} /> : <Package size={20} />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-extrabold tracking-tight text-fg truncate">
-              {deal.title || 'Custom deal'}
-            </p>
-            <p className={`text-[11.5px] font-bold mt-0.5 ${disputed ? 'text-danger' : 'text-accent'}`}>
-              {LABEL[deal.status] ?? deal.status}
-            </p>
-            {deal.note && <p className="text-[11.5px] text-muted mt-0.5 line-clamp-2">{deal.note}</p>}
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-muted">
-              <span className={`inline-flex items-center gap-1 font-bold ${transfers[deal.id] ? 'text-accent' : 'text-muted'}`}>
-                <ShieldCheck size={9} /> {transfers[deal.id]
-                  ? `Verified transfer · ${transfers[deal.id].asset_type === 'other' ? (transfers[deal.id].asset_label || 'Custom asset') : assetOption(transfers[deal.id].asset_type).label}`
-                  : 'Not verified'}
-              </span>
-              {transfers[deal.id]
-                ? <span>Transfer within 24 hours after payment</span>
-                : deal.delivery_days ? <span>Delivery {deal.delivery_days} day{deal.delivery_days === 1 ? '' : 's'}</span> : null}
-              <span>{isCreator ? `Your offer${peerName ? ` to ${peerName}` : ''}` : `Offer from ${peerName || 'the other person'}`}</span>
-            </p>
-            <p className="mt-0.5 text-[11px] font-bold text-fg">
-              {isPayer ? `You pay ${birr(value)}` : isPayee ? `You receive ${birr(value)}` : null}
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <p className="text-[17px] font-extrabold text-fg tabular-nums leading-none">{birr(value)}</p>
-            <p className="text-[9.5px] font-bold text-muted mt-1 flex items-center justify-end gap-1">
-              <Lock size={9} /> Escrow
-            </p>
-          </div>
-        </div>
-
-        {/* The finished deal keeps every fact: ids, both accounts, times. */}
-        {closed && (
-          <div className="mt-2.5 rounded-xl bg-surface p-2.5 ring-1 ring-hairline/[0.06] space-y-0.5">
-            <p className="text-[10px] text-muted break-words">
-              Deal ID <span className="font-mono text-fg">{deal.id}</span>
-            </p>
-            <p className="text-[10px] text-muted break-words">
-              Channel <span className="font-semibold text-fg">{transfer?.asset_chat_title || transfer?.asset_ref || deal.title || '—'}</span>
-              {transfer?.asset_ref && transfer.asset_chat_title ? ` · ${transfer.asset_ref}` : ''}
-            </p>
-            <p className="text-[10px] text-muted">Price <span className="font-semibold text-fg">{birr(value)}</span></p>
-            <p className="text-[10px] text-muted break-words">
-              Buyer <span className="font-semibold text-fg">{deal.buyer_id === me ? 'You' : deal.buyer_id.slice(0, 8)}</span>
-              {transfer?.buyer_telegram_id ? ` · Telegram id ${transfer.buyer_telegram_id}` : ''}
-              {transfer?.buyer_tg_username ? ` · @${transfer.buyer_tg_username}` : ''}
-            </p>
-            <p className="text-[10px] text-muted break-words">
-              Seller <span className="font-semibold text-fg">{deal.seller_id === me ? 'You' : deal.seller_id.slice(0, 8)}</span>
-              {transfer?.seller_telegram_id ? ` · Telegram id ${transfer.seller_telegram_id}` : ''}
-            </p>
-            <p className="text-[10px] text-muted">
-              Status <span className="font-semibold text-fg">{LABEL[deal.status] ?? deal.status}</span>
-            </p>
-            <p className="text-[10px] text-muted">
-              Offer sent <span className="text-fg">{new Date(deal.created_at).toLocaleString()}</span>
-            </p>
-            {transfer?.ownership_verified_at && (
-              <p className="text-[10px] text-muted">
-                Ownership verified <span className="text-fg">{new Date(transfer.ownership_verified_at).toLocaleString()}</span>
-              </p>
-            )}
-            {transfer?.transfer_verified_at && (
-              <p className="text-[10px] text-muted">
-                Transfer verified <span className="text-fg">{new Date(transfer.transfer_verified_at).toLocaleString()}</span>
-              </p>
-            )}
-            {transfer?.review_started_at && (
-              <p className="text-[10px] text-muted">
-                Review started <span className="text-fg">{new Date(transfer.review_started_at).toLocaleString()}</span>
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* progress */}
-        <div className="mt-3 flex items-center gap-1">
-          {STEPS.map((s, i) => (
-            <div key={s} className="flex-1 flex items-center gap-1 min-w-0">
-              <div className="flex-1 min-w-0">
-                <div
-                  className={`h-1 rounded-full ${
-                    disputed && i === step
-                      ? 'bg-danger-solid'
-                      : i <= step
-                        ? 'bg-solid'
-                        : 'bg-surface3'
-                  }`}
-                />
-                <p className={`mt-1 text-[9px] font-bold truncate ${i <= step && !disputed ? 'text-accent' : 'text-muted'}`}>
-                  {disputed && i === step ? 'Frozen' : s}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Verified transfer state, checks and audit trail for this offer. */}
-        {transfers[deal.id] && (
-          <TransferPanel
-            dealId={deal.id}
-            dealStatus={deal.status}
-            transfer={transfers[deal.id]}
-            me={me}
-            onChanged={() => { void load(); }}
-            onDispute={() => setDisputeOpen(true)}
-            canDispute={isPayer && ['paid', 'delivered'].includes(deal.status)}
-          />
-        )}
-
-        {error && (
-          <div className="mt-3 flex items-start gap-2 p-2.5 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger">
-            <CircleAlert size={14} className="shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-semibold leading-relaxed break-words">{error}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                {/balance|insufficient|top up|enough balance/i.test(error) && (
-                  <button
-                    onClick={() => nav('/wallet')}
-                    className="text-[11.5px] font-bold text-accent underline underline-offset-2"
-                  >
-                    Add funds to your wallet
-                  </button>
-                )}
-                <button
-                  onClick={() => { setError(null); lastErrorRef.current = null; void load(); }}
-                  className="text-[11.5px] font-bold text-muted underline underline-offset-2"
-                >
-                  Retry
-                </button>
-              </div>
-            </div>
-            <button onClick={() => setError(null)} aria-label="Dismiss" className="shrink-0 text-danger/80 p-0.5">
-              <X size={13} />
-            </button>
-          </div>
-        )}
-
-        <div className="mt-3 space-y-2">
-          {can('accept_pay') && (
-            <>
-              {needsBuyerVerify && (
-                <p className="text-[10.5px] leading-relaxed text-accent font-semibold text-center px-2">
-                  Verify with Telegram first. The seller will transfer the account to that exact Telegram id.
-                </p>
-              )}
-              <button
-                onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
-                disabled={!!busy || needsBuyerVerify}
-                className={primary}
-              >
-                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />}
-                {needsBuyerVerify ? 'Verify with Telegram first' : `Accept & pay ${birr(value)}`}
-              </button>
-              {can('topup') && (
-                <button
-                  onClick={() => nav('/wallet')}
-                  disabled={!!busy}
-                  className={secondary}
-                >
-                  <Wallet size={15} /> Top up wallet
-                </button>
-              )}
-            </>
-          )}
-
-          {can('accept') && (
-            <>
-              <button
-                onClick={() => call('accept_deal', { p_deal_id: deal.id }, 'accept')}
-                disabled={!!busy}
-                className={primary}
-              >
-                {busy === 'accept' ? pending() : <Check size={16} strokeWidth={3} />} Accept
-              </button>
-              <p className="text-[10.5px] leading-relaxed text-muted text-center px-2">
-                The payer's funds will be held in escrow when you accept.
-              </p>
-            </>
-          )}
-
-          {can('counter') && (
-            <div className="flex gap-2">
-              <button
-                onClick={() => startCounter(deal)}
-                disabled={!!busy}
-                className={secondary}
-              >
-                <RefreshCw size={14} /> Counter
-              </button>
-              <button
-                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
-                disabled={!!busy}
-                className={secondary}
-              >
-                {busy === 'decline' ? pending() : <X size={15} strokeWidth={2.6} />} Decline
-              </button>
-            </div>
-          )}
-
-          {can('waiting') && (
-            <>
-              <p className="text-[11.5px] font-medium text-muted text-center py-1">Waiting for response</p>
-              <button
-                onClick={() => call('decline_deal', { p_deal: deal.id }, 'decline')}
-                disabled={!!busy}
-                className={secondary}
-              >
-                {busy === 'decline' ? pending() : <X size={16} strokeWidth={2.6} />} Cancel offer
-              </button>
-            </>
-          )}
-
-          {/* Deliver is the seller's (payee's) job, release is the buyer's
-              (payer's). Both come from the offer's own roles, never from who
-              happened to start the conversation. */}
-          {deal.status === 'paid' && isPayee && !transfers[deal.id] && (
-            <button
-              onClick={() => call('mark_deal_delivered', { p_deal: deal.id }, 'deliver')}
-              disabled={!!busy}
-              className={primary}
-            >
-              {busy === 'deliver' ? pending() : <ArrowRight size={16} strokeWidth={2.6} />} Mark as delivered
-            </button>
-          )}
-          {deal.status === 'paid' && isPayee && transfers[deal.id] && (
-            <p className="text-[11.5px] text-muted text-center leading-relaxed px-2 py-1">
-              Hand the account over and remove your own access. The buyer runs the transfer check, and the money
-              releases only after MelaSeek looks at the account again.
-            </p>
-          )}
-
-          {deal.status === 'paid' && isPayee && (
-            <p className="px-2 text-center text-[10.5px] leading-relaxed text-muted">
-              You deliver — {peerName || 'the buyer'} releases the money from escrow once they confirm.
-            </p>
-          )}
-
-          {deal.status === 'paid' && isPayer && !transfers[deal.id] && (
-            <>
-              <button
-                onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
-                disabled={!!busy}
-                className={primary}
-              >
-                {busy === 'release' ? pending() : <Check size={16} strokeWidth={3} />} Release funds
-              </button>
-              <p className="px-2 text-center text-[10.5px] leading-relaxed text-muted">
-                Only you can release. {peerName || 'The seller'} receives the money; you cannot undo it.
-              </p>
-              <button
-                onClick={() => setDisputeOpen(true)}
-                disabled={!!busy}
-                className={`${secondary} text-danger`}
-              >
-                Dispute
-              </button>
-            </>
-          )}
-
-          {deal.status === 'delivered' && isPayer && !transfers[deal.id] && (
-            <>
-              <button
-                onClick={() => call('release_deal_escrow', { p_deal: deal.id }, 'release')}
-                disabled={!!busy}
-                className={primary}
-              >
-                {busy === 'release' ? pending() : <Check size={16} strokeWidth={3} />} Confirm &amp; release
-              </button>
-              <button
-                onClick={() => setDisputeOpen(true)}
-                disabled={!!busy}
-                className={`${secondary} text-danger`}
-              >
-                Dispute
-              </button>
-            </>
-          )}
-
-          {deal.status === 'delivered' && isPayee && (
-            <p className="text-[11.5px] text-muted text-center py-1">
-              Waiting for the buyer to confirm and release the funds.
-            </p>
-          )}
-
-          {transfers[deal.id] && isPayer && deal.status !== 'disputed' &&
-            ['review_window', 'release_due'].includes(transfers[deal.id].status) && (
-            <button
-              onClick={async () => {
-                setBusy('verify-release');
-                const res = await releaseVerifiedTransfer(deal.id);
-                setBusy(null);
-                if (res?.error) { setError(res.error); push(res.error, 'error'); return; }
-                push(res?.message ?? 'Funds released', 'success');
-                await load();
-              }}
-              disabled={!!busy}
-              className={primary}
-            >
-              {busy === 'verify-release' ? pending() : <ShieldCheck size={16} strokeWidth={2.6} />}
-              Check and release
-            </button>
-          )}
-
-          {disputed && (
-            <p className="text-[11px] text-danger/80 text-center leading-relaxed px-2">
-              MelaSeek support will review and release or refund. Neither side can touch the funds meanwhile.
-            </p>
-          )}
-        </div>
-
-        {disputeOpen && (
-          <div className="mt-2.5 space-y-2">
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-              placeholder="Explain what went wrong…"
-              className="w-full p-3 rounded-2xl bg-surface2 ring-1 ring-hairline/[0.05] border border-transparent focus:border-danger/40 focus:bg-surface outline-none text-[13px] resize-none"
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={async () => {
-                  const ok = await call('dispute_deal', { p_deal: deal.id, p_reason: reason.trim() }, 'dispute');
-                  if (ok) { setDisputeOpen(false); setReason(''); }
-                }}
-                disabled={busy === 'dispute'}
-                className={`${primary} !bg-none !bg-danger-solid !shadow-none`}
-              >
-                {busy === 'dispute' ? pending() : null} Open dispute
-              </button>
-              <button
-                onClick={() => { setDisputeOpen(false); setReason(''); }}
-                className={secondary}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        <p className="mt-2 text-[10px] text-faint text-center flex items-center justify-center gap-1 font-medium">
-          <ShieldCheck size={11} /> Funds are held safely until you confirm
-        </p>
-      </div>
-    </div>
+      {draftBar}
+      <DealCard
+        title={deal.title || 'Custom deal'}
+        amount={birr(value)}
+        statusLabel={LABEL[deal.status] ?? deal.status}
+        step={step}
+        busy={!!busy}
+        onAction={() => { void runStepAction(); }}
+        extra={extra}
+        secondary={secondary}
+        details={details}
+      />
     </>
   );
 }
