@@ -342,6 +342,17 @@ export default function DealPanel({
     setLinks(await loadIdentities(me));
   }, [me]);
 
+  // A Discord, GitHub or Google transfer needs that identity before the check
+  // can run, so the card reads it as soon as a transfer exists. This hook must
+  // stay above every early return: React compares the hook count per render,
+  // and a skipped hook (the one that used to sit below the composer) crashed
+  // the whole screen to white when the composer opened.
+  const activeMethod = activeTransfer?.method ?? null;
+  useEffect(() => {
+    if (!activeMethod || activeMethod === 'telegram_channel' || activeMethod === 'telegram_group') return;
+    void refreshLinks();
+  }, [activeMethod, refreshLinks]);
+
   useEffect(() => {
     if (!offerOpen) return;
     void refreshLinks();
@@ -931,14 +942,6 @@ export default function DealPanel({
       </div>
     </div>
   ) : null;
-
-  // A Discord, GitHub or Google transfer needs that identity before the check
-  // can run, so the card reads it as soon as a transfer exists.
-  const activeMethod = activeTransfer?.method ?? null;
-  useEffect(() => {
-    if (!activeMethod || activeMethod === 'telegram_channel' || activeMethod === 'telegram_group') return;
-    void refreshLinks();
-  }, [activeMethod, refreshLinks]);
 
   // A finished deal keeps its card. The chat must never lose its history.
   const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
