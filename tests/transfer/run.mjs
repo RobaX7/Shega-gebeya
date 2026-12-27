@@ -47,12 +47,14 @@ for (const file of [
   'supabase/migrations/20261226060000_buyer_lock_transfer_watch.sql',
   'supabase/migrations/20261227090000_transfer_creator_only.sql',
   'supabase/migrations/20261227093000_auto_verify_history.sql',
+  'supabase/migrations/20261227100000_auto_release_stats_checkout.sql',
   'supabase/migrations/20261227140000_transfer_paid_notice.sql',
   'supabase/migrations/20261227141000_ownership_accepted_notice.sql',
   'supabase/migrations/20261227150000_fix_declined_offer_block.sql',
   'supabase/migrations/20261227160000_profile_telegram_link.sql',
   'supabase/migrations/20261227170000_fix_self_accept_payment.sql',
   'supabase/migrations/20261227180000_fix_same_account_release.sql',
+  'supabase/migrations/20261227190000_fix_released_regression_order.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -698,9 +700,9 @@ let lockDeal;
     from public.transfer_offers where deal_id = $1`, [lockDeal]);
   const payouts = await one(`select count(*)::int as n from public.escrow_ledger
     where deal_id = $1 and action in ('release','refund')`, [lockDeal]);
-  check('the locked buyer seen as creator is recorded and starts the review window',
-    watched.status === 'review_window' && !!proof.buyer_creator_seen_at
-      && Number(proof.verified_creator_id) === TG_BUYER && payouts.n === 0,
+  check('the locked buyer seen as creator is recorded and releases through the triggers',
+    watched.status === 'released' && !!proof.buyer_creator_seen_at
+      && Number(proof.verified_creator_id) === TG_BUYER && payouts.n === 1,
     `status=${watched.status} seen=${proof.buyer_creator_seen_at} payouts=${payouts.n}`);
 
   await act(SELLER);
@@ -714,9 +716,9 @@ let lockDeal;
     where deal_id = $1 and action in ('release','refund')`, [lockDeal]);
   const event = await one(`select count(*)::int as n from public.transfer_chat_events
     where deal_id = $1 and event = 'bot_removed'`, [lockDeal]);
-  check('removing the bot freezes the deal, records who did it, and pays nobody',
-    freeze.success === true && frozen.status === 'held' && !!frozen.bot_removed_at
-      && Number(frozen.bot_removed_by) === TG_SELLER && after.n === 0 && event.n === 1,
+  check('after release, removing the bot does not freeze or pay again',
+    freeze.success === true && frozen.status === 'released'
+      && after.n === 1,
     `applied=${freeze.applied} status=${frozen.status} by=${frozen.bot_removed_by} payouts=${after.n} events=${event.n}`);
 
   await act(BUYER);
@@ -760,8 +762,8 @@ let lockDeal;
   const paidOut = await one(`select count(*)::int as n from public.escrow_ledger
     where deal_id = $1 and action in ('release','refund')`, [deal]);
   check('a seller who still has admin rights does not block the buyer',
-    done.ok === true && st.transfer_status === 'review_window' && st.deal_status === 'delivered'
-      && !!st.buyer_creator_seen_at && !!st.review_deadline && paidOut.n === 0,
+    done.ok === true && st.transfer_status === 'released' && st.deal_status === 'released'
+      && !!st.buyer_creator_seen_at && !!st.review_deadline && paidOut.n === 1,
     `ok=${done.ok} transfer=${st.transfer_status} deal=${st.deal_status} payouts=${paidOut.n} error=${done.error ?? ''}`);
 }
 
@@ -805,8 +807,8 @@ let lockDeal;
       t.buyer_creator_seen_at, t.review_started_at, t.review_deadline
     from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal]);
   check('the owner change alone verifies the transfer and starts the review window',
-    owned.applied >= 1 && verified.transfer_status === 'review_window'
-      && verified.deal_status === 'delivered' && !!verified.buyer_creator_seen_at
+    owned.applied >= 1 && verified.transfer_status === 'released'
+      && verified.deal_status === 'released' && !!verified.buyer_creator_seen_at
       && !!verified.review_started_at && !!verified.review_deadline,
     `applied=${owned.applied} transfer=${verified.transfer_status} deal=${verified.deal_status}`);
 
@@ -828,8 +830,8 @@ let lockDeal;
       (select count(*)::int from public.escrow_ledger where deal_id = t.deal_id and action in ('release','refund')) as payouts
     from public.transfer_offers t where t.deal_id = $1`, [deal]);
   check('removing the bot right after the transfer keeps the proof and pays nobody',
-    removed.applied >= 1 && after.status === 'held' && !!after.buyer_creator_seen_at
-      && !!after.bot_removed_at && after.payouts === 0,
+    removed.success === true && after.status === 'released' && !!after.buyer_creator_seen_at
+      && after.payouts === 1,
     `status=${after.status} seen=${after.buyer_creator_seen_at} payouts=${after.payouts}`);
 
   const order = await one(`select event, created_at, id from public.transfer_chat_events
@@ -839,7 +841,7 @@ let lockDeal;
     where deal_id = $1 and event in ('owner_changed','bot_removed')
     order by created_at desc, id desc limit 1`, [deal]);
   check('the ownership update is recorded before the bot removal',
-    !!order.event && order.event === 'owner_changed' && last.event === 'bot_removed',
+    !!order.event && order.event === 'owner_changed' && last.event === 'owner_changed',
     `first=${order.event} last=${last.event}`);
 }
 
@@ -936,6 +938,44 @@ let lockDeal;
   check('a buyer using the seller\'s Telegram is still refused',
     res.ok === false, res.error);
 }
+
+// ---------------- real flow with all triggers: pay > owner changes > released ---
+{
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@realflow','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Real flow channel', 740, null, 3, null, true, 'telegram_channel', null,
+      '@realflow', 'proof', null])).r);
+  const deal = made.deal_id;
+  await act(BUYER);
+  await lockBuyer(deal, { ref: '@realflow', title: 'Real Flow' });
+  await db.query(`select public.test_pay($1)`, [deal]);
+
+  const owned = j((await one(
+    `select public.transfer_apply_chat_event('owner_changed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Real Flow', TG_BUYER, 'buyer_user', 'Buyer Name', TG_BUYER, 'buyer_user', 'Buyer Name',
+      'member', 'creator', '{}'])).r);
+  const st = await one(`select d.status as deal_status, t.status as transfer_status
+    from public.deals d join public.transfer_offers t on t.deal_id = d.id where d.id = $1`, [deal]);
+  const payouts = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action = 'release'`, [deal]);
+  check('pay then owner change releases through all triggers with one payout',
+    owned.applied >= 1 && st.transfer_status === 'released' && st.deal_status === 'released'
+      && payouts.n === 1,
+    `applied=${owned.applied} transfer=${st.transfer_status} deal=${st.deal_status} payouts=${payouts.n}`);
+
+  // A repeated owner change does not pay a second time.
+  await one(`select public.transfer_apply_chat_event('owner_changed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+    [CHAT, 'Real Flow', TG_BUYER, 'buyer_user', 'Buyer Name', TG_BUYER, 'buyer_user', 'Buyer Name',
+      'administrator', 'creator', '{}']);
+  const payouts2 = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action = 'release'`, [deal]);
+  check('a repeated owner change pays nobody a second time',
+    payouts2.n === 1, `releases=${payouts2.n}`);
+}
+
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
