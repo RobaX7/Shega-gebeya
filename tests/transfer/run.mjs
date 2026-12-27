@@ -843,6 +843,73 @@ let lockDeal;
     `first=${order.event} last=${last.event}`);
 }
 
+// ---------------- same Telegram account on both sides is refused ------------
+{
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@sameaccount','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Same account channel', 710, null, 3, null, true, 'telegram_channel', null,
+      '@sameaccount', 'proof', null])).r);
+  const deal = made.deal_id;
+  await act(BUYER);
+  const c = await newCode(BUYER, 'buyer', 'telegram_channel', '@sameaccount', deal);
+  await open(c.code, TG_SELLER);
+  const res = await finish(c.code, TG_SELLER, TG_SELLER, {
+    isMember: true, username: 'same_user', name: 'Same User', title: 'Same Account',
+  });
+  check('the same Telegram account as seller and buyer is refused',
+    res.ok === false && /creator|seller/i.test(res.error ?? ''),
+    res.error);
+}
+
+// ---------------- no ownership change is never released ---------------------
+{
+  await act(SELLER);
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@nochange','telegram_channel',true,'test')`, [SELLER]);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'No change channel', 720, null, 3, null, true, 'telegram_channel', null,
+      '@nochange', 'proof', null])).r);
+  const deal = made.deal_id;
+  await act(BUYER);
+  await lockBuyer(deal, { ref: '@nochange', title: 'No Change' });
+  await db.query(`select public.test_pay($1)`, [deal]);
+
+  // Watcher sees the seller, not the buyer, as creator: no proof, no release.
+  try {
+    await one(`select public.transfer_watch_apply($1,$2,$3,$4,$5,$6,$7) as r`,
+      [deal, CHAT, 'No Change', TG_SELLER, true, 'seller_user', 'Seller']);
+  } catch (e) {}
+  // Webhook reports an owner change by the seller: still no proof.
+  try {
+    await one(`select public.transfer_apply_chat_event('owner_changed',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as r`,
+      [CHAT, 'No Change', TG_SELLER, 'seller_user', 'Seller', TG_SELLER, 'seller_user', 'Seller',
+        'member', 'creator', '{}']);
+  } catch (e) {}
+  // Manual release attempt.
+  let manual = null;
+  try { manual = j((await one(`select public.transfer_release_verified($1,$2,null) as r`, [deal, BUYER])).r); }
+  catch (e) { manual = { error: String(e.message ?? e) }; }
+  // Admin release attempt.
+  await rpcOn();
+  try { await db.query(`select public._deal_settle($1,'release',$2)`, [deal, ADMIN]); }
+  catch (e) {}
+  await rpcOff();
+
+  const t = await one(`select status, buyer_creator_seen_at, verified_creator_id
+    from public.transfer_offers where deal_id = $1`, [deal]);
+  const payouts = await one(`select count(*)::int as n from public.escrow_ledger
+    where deal_id = $1 and action in ('release','refund')`, [deal]);
+  const d = await one(`select status from public.deals where id = $1`, [deal]);
+  check('payment with no ownership change is never released by the webhook, watcher, manual check or admin',
+    payouts.n === 0 && t.status !== 'released' && d.status !== 'released'
+      && t.buyer_creator_seen_at === null,
+    `transfer=${t.status} deal=${d.status} seen=${t.buyer_creator_seen_at} payouts=${payouts.n} manual=${manual?.error ?? 'no-error'}`);
+}
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
   console.log('failed: ' + failures.join(' | '));
