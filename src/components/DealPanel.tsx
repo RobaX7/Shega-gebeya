@@ -181,6 +181,7 @@ export default function DealPanel({
   const [statsOpen, setStatsOpen] = useState(false);
   const [stats, setStats] = useState<ChannelStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
+  const [chartTap, setChartTap] = useState<number | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
 
   // Every money action below is gated on the deal row's own buyer/seller ids,
@@ -1638,7 +1639,9 @@ export default function DealPanel({
             </div>
 
             <div className="mt-2 rounded-2xl bg-surface2/60 p-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Average views, last 20 posts</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">
+                Average views, last {stats.average_views_20_count || 20} posts
+              </p>
               <p className="mt-0.5 text-[16px] font-bold text-fg tabular-nums">{statNum(stats.average_views_20)}</p>
             </div>
 
@@ -1647,8 +1650,10 @@ export default function DealPanel({
                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Views of the last {statChart.length} posts</p>
                 <div className="mt-1.5 flex h-20 items-end gap-0.5">
                   {statChart.map((p, i) => (
-                    <div
+                    <button
                       key={i}
+                      type="button"
+                      onClick={() => setChartTap(i)}
                       title={`${p.at ? new Date(p.at).toLocaleDateString() : 'Unknown date'}: ${p.views === null ? 'Not available' : p.views.toLocaleString()}`}
                       className="flex-1 rounded-t bg-accent/70"
                       style={{ height: `${Math.max(3, Math.round(((p.views ?? 0) / statMax) * 100))}%` }}
@@ -1659,13 +1664,12 @@ export default function DealPanel({
                   <span>{statChart[0]?.at ? new Date(statChart[0].at as string).toLocaleDateString() : ''}</span>
                   <span>{statChart[statChart.length - 1]?.at ? new Date(statChart[statChart.length - 1].at as string).toLocaleDateString() : ''}</span>
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-muted tabular-nums">
-                  {statChart.map((p, i) => (
-                    <span key={i}>
-                      {p.at ? new Date(p.at).toLocaleDateString() : '—'}: {p.views === null ? 'n/a' : p.views.toLocaleString()}
-                    </span>
-                  ))}
-                </div>
+                {chartTap !== null && statChart[chartTap] && (
+                  <p className="mt-1 text-[10px] text-fg tabular-nums">
+                    {statChart[chartTap].at ? new Date(statChart[chartTap].at as string).toLocaleDateString() : 'Unknown date'}:
+                    {' '}{statChart[chartTap].views === null ? 'Not available' : statChart[chartTap].views?.toLocaleString()}
+                  </p>
+                )}
               </div>
             )}
 

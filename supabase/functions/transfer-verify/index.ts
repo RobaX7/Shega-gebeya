@@ -390,6 +390,7 @@ function parseChannelPage(page: string): PagePost[] {
 const emptyStats = (reason: string) => ({
   title: null, is_public: false, subscribers: null, average_views: null,
   views_change_7d: null, views_change_percent_7d: null, average_views_20: null,
+  average_views_20_count: 0,
   views_percent: null, posts_per_week: null, posts_last_7d: 0, posts_prev_7d: 0,
   last_post_at: null, created_at: null,
   recent_posts: [] as PagePost[], chart_posts: [] as PagePost[], sampled_posts: 0,
@@ -530,6 +531,7 @@ async function channelStats(dealId: string): Promise<Record<string, unknown>> {
     views_change_7d: change7,
     views_change_percent_7d: changePct7,
     average_views_20: avg20,
+    average_views_20_count: matureViews.length,
     views_percent: viewsPercent,
     posts_per_week: postsPerWeek,
     posts_last_7d: last7.filter((p) => p.views !== null).length,

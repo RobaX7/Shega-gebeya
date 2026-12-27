@@ -471,6 +471,8 @@ export interface ChannelStats {
   views_change_percent_7d: number | null;
   /** Average views of the last 20 posts (posts under 24 hours old are left out). */
   average_views_20: number | null;
+  /** How many posts are in that average. */
+  average_views_20_count: number;
   views_percent: number | null;
   posts_per_week: number | null;
   posts_last_7d: number;
