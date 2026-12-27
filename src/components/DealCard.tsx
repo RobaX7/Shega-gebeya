@@ -43,6 +43,12 @@ export default function DealCard({
     return () => window.clearInterval(id);
   }, [step.deadline]);
 
+  const [tapped, setTapped] = useState(false);
+  const gate = step.gate ?? null;
+  const gateKey = gate ? `accepted:${gate.dealId}` : '';
+  const accepted = !!gate && (tapped || localStorage.getItem(gateKey) === '1');
+  const accept = () => { localStorage.setItem(gateKey, '1'); setTapped(true); };
+
   if (compact) {
     return (
       <div className="mt-2 px-3">
@@ -100,17 +106,38 @@ export default function DealCard({
 
         <div className="my-3.5 h-px bg-hairline/[0.07]" />
 
-        {/* ---------- ONE current step ---------- */}
-        <p className="text-[16.5px] font-extrabold tracking-tight text-fg leading-snug flex items-start gap-2">
-          {step.done && (
-            <span className="mt-0.5 w-5 h-5 rounded-full bg-accent/15 text-accent flex items-center justify-center shrink-0">
-              <Check size={13} strokeWidth={3.5} />
-            </span>
-          )}
-          <span className="min-w-0">{step.heading}</span>
-        </p>
-        {step.body && (
-          <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{step.body}</p>
+        {gate && (
+          <div className="flex items-center gap-3 mb-3">
+            {gate.photo
+              ? <img src={gate.photo} alt="" className="w-12 h-12 rounded-full object-cover" />
+              : <div className="w-12 h-12 rounded-full bg-accent/12 text-accent flex items-center justify-center font-extrabold">{gate.name.slice(0, 1).toUpperCase()}</div>}
+            <p className="min-w-0 text-[15px] font-extrabold text-fg truncate">{gate.name}</p>
+          </div>
+        )}
+
+        {gate && !accepted && (
+          <button type="button" onClick={accept} className={CTA}>Accept offer</button>
+        )}
+
+        {gate && accepted && (
+          <>
+            <p className="text-[13px] font-bold text-accent">✓ Offer accepted</p>
+            <p className="mt-1 text-[16.5px] font-extrabold text-fg">{step.heading}</p>
+            <a href={gate.adminHref} target="_blank" rel="noreferrer" className={`${CTA} mt-3`}>Add bot as admin</a>
+            <button type="button" onClick={onAction} disabled={!!busy} className="mt-2 w-full h-12 rounded-2xl bg-surface2 text-fg font-bold disabled:opacity-50">
+              {busy ? 'Checking…' : 'Check'}
+            </button>
+          </>
+        )}
+
+        {!gate && (
+          <>
+            <p className="text-[16.5px] font-extrabold tracking-tight text-fg leading-snug flex items-start gap-2">
+              {step.done && <Check size={16} strokeWidth={3.5} className="mt-0.5 text-accent shrink-0" />}
+              <span className="min-w-0">{step.heading}</span>
+            </p>
+            {step.body && <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{step.body}</p>}
+          </>
         )}
 
         {/* The buyer account, big, for the seller. */}
@@ -148,7 +175,7 @@ export default function DealCard({
             {action.label}
           </a>
         )}
-        {!isLink && action && action.kind !== 'none' && (
+        {!gate && !isLink && action && action.kind !== 'none' && (
           <button
             type="button"
             onClick={onAction}
@@ -160,7 +187,7 @@ export default function DealCard({
           </button>
         )}
 
-        {extra && <div className="mt-2.5">{extra}</div>}
+        {extra && (!gate || accepted) && <div className="mt-2.5">{extra}</div>}
 
         {/* ---------- the taps, in order ---------- */}
         {step.numbers && step.numbers.length > 0 && (

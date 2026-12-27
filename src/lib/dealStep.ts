@@ -40,6 +40,7 @@ export interface StepModel {
   warning?: string | null;
   action?: StepAction | null;
   tone: 'normal' | 'good' | 'danger';
+  gate?: { dealId: string; name: string; photo: string | null; adminHref: string } | null;
   /** The step is finished; the card shows a tick. */
   done?: boolean;
 }
@@ -138,11 +139,12 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
         const adminHref = t?.method === 'telegram_group'
           ? `https://t.me/${TELEGRAM_BOT_USERNAME}?startgroup&admin=invite_users`
           : `https://t.me/${TELEGRAM_BOT_USERNAME}?startchannel&admin=post_messages+invite_users`;
+        const c = chat as { photo_url?: string | null; photo?: string | null } | null;
         return {
-          heading: 'Add the MelaSeek bot as admin',
-          body: null,
+          heading: 'Make the bot an administrator',
           tone: 'normal',
-          action: { kind: 'link', label: 'Add bot as admin', href: adminHref },
+          gate: { dealId: deal.id, name: channel, photo: c?.photo_url ?? c?.photo ?? null, adminHref },
+          action: { kind: 'check', label: 'Check' },
         };
       }
       return {
