@@ -304,7 +304,7 @@ export default function DealPanel({
 
   // Tell the chat when the shown deal was sent, so the card can sit at that
   // point in the timeline instead of being pinned to the bottom.
-  const anchorDeal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
+  const anchorDeal = deals[0];
   const anchorAt = anchorDeal?.created_at ?? null;
   useEffect(() => { onDealAt?.(anchorAt); }, [anchorAt, onDealAt]);
 
@@ -565,9 +565,11 @@ export default function DealPanel({
 
   const submitOffer = async () => {
     const value = Number(amount);
-    if (!title.trim() || title.trim().length < 2) {
-      push('Give the offer a short title', 'error');
-      return;
+    if (!transferOn) {
+      if (!title.trim() || title.trim().length < 2) {
+        push('Give the offer a short title', 'error');
+        return;
+      }
     }
     if (!value || value <= 0) {
       push('Enter a price greater than 0', 'error');
@@ -582,6 +584,15 @@ export default function DealPanel({
       if (side === 'buying') {
         // The buyer just names the account and the price. The seller proves
         // ownership after accepting. No bot or check step for the buyer.
+      }
+      if (transferOn && (assetType === 'telegram_channel' || assetType === 'telegram_group')) {
+        const trimmed = assetRef.trim();
+        const isLink = /t\.me\//i.test(trimmed);
+        const isHandle = /^@?[A-Za-z0-9_]{3,}$/.test(trimmed);
+        if (!isLink && !isHandle) {
+          push('Enter a valid t.me link or @username', 'error');
+          return;
+        }
       }
       if (needsCheck && !ownershipOk) {
         push('Run the ownership check first', 'error');
@@ -834,7 +845,8 @@ export default function DealPanel({
                     void goStep2();
                   }
                 }}
-                className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition"
+                disabled={busy === 'offer'}
+                className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50"
               >
                 {side === 'buying' && transferOn ? 'Send offer' : 'Next'}
                 {side === 'buying' && transferOn ? <Send size={15} /> : <ArrowRight size={15} />}
@@ -989,9 +1001,9 @@ export default function DealPanel({
     </div>
   ) : null;
 
-  // A finished deal keeps its card. The chat must never lose its history.
-  const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[0];
-  if (!deal) return draftBar;
+  // Every deal is a permanent card in the chat. Keep them all, oldest first.
+  if (deals.length === 0) return draftBar;
+  const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[deals.length - 1];
   const closed = !ACTIVE.includes(deal.status);
 
   const myBalance = Number(profile?.balance ?? 0);
@@ -1753,17 +1765,31 @@ export default function DealPanel({
   const cardNode = (
     <>
       {draftBar}
-      <DealCard
-        title={deal.title || 'Custom deal'}
-        amount={birr(value)}
-        statusLabel={LABEL[deal.status] ?? deal.status}
-        step={step}
-        busy={!!busy}
-        onAction={() => { void runStepAction(); }}
-        extra={extra}
-        secondary={secondary}
-        details={details}
-      />
+      {deals.map((d) => {
+        const isActive = d.id === deal.id;
+        const dTransfer = transfers[d.id] ?? null;
+        const dChat = chats[d.id] ?? null;
+        const dStep = dealStep({
+          deal: d, transfer: dTransfer, chat: dChat,
+          side: isActive ? stepSide : 'other',
+          isCreator: d.created_by === me,
+          amountLabel: birr(Number(d.amount)),
+        });
+        return (
+          <DealCard
+            key={d.id}
+            title={d.title || 'Custom deal'}
+            amount={birr(Number(d.amount))}
+            statusLabel={LABEL[d.status] ?? d.status}
+            step={dStep}
+            busy={isActive ? !!busy : false}
+            onAction={isActive ? () => { void runStepAction(); } : () => {}}
+            extra={isActive ? extra : null}
+            secondary={isActive ? secondary : null}
+            details={isActive ? details : null}
+          />
+        );
+      })}
     </>
   );
 
