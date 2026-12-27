@@ -1,5 +1,28 @@
 import { supabase } from '@/lib/supabase';
 
+/** Read the real message from a failed Edge Function call. */
+async function readFunctionError(error: { message?: string; context?: unknown }): Promise<string | null> {
+  try {
+    const ctx = error.context as { json?: () => Promise<unknown>; text?: () => Promise<string> } | undefined;
+    if (ctx && typeof ctx.json === 'function') {
+      const body = await ctx.json();
+      if (body && typeof body === 'object' && 'error' in body) {
+        return String((body as { error: unknown }).error);
+      }
+    }
+    if (ctx && typeof ctx.text === 'function') {
+      const text = await ctx.text();
+      if (text) {
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === 'object' && 'error' in parsed) return String(parsed.error);
+        } catch { /* not json */ }
+      }
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
 /**
  * The Verified Transfer catalogue and vocabulary.
  *
@@ -164,7 +187,10 @@ export async function runOwnershipPrecheck(
       ...(botToken ? { bot_token: botToken } : {}),
     },
   });
-  if (error) return { error: error.message };
+  if (error) {
+    const body = await readFunctionError(error);
+    return { error: body || error.message };
+  }
   return (data ?? {}) as CheckResult;
 }
 
@@ -278,7 +304,10 @@ export async function loadChatInfo(dealId: string): Promise<ChatInfo> {
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: { action: 'chat_info', deal_id: dealId },
   });
-  if (error) return { title: '', link: '', photo_url: '', joined: false, buyer_locked: false, error: error.message };
+  if (error) {
+    const body = await readFunctionError(error);
+    return { title: '', link: '', photo_url: '', joined: false, buyer_locked: false, error: body || error.message };
+  }
   return (data ?? { error: 'The server did not answer' }) as ChatInfo;
 }
 
@@ -436,7 +465,10 @@ export async function startTelegramVerify(args: {
       ...(args.draftId ? { draft_id: args.draftId } : {}),
     },
   });
-  if (error) return { error: error.message } as { error: string };
+  if (error) {
+    const body = await readFunctionError(error);
+    return { error: body || error.message } as { error: string };
+  }
   return (data ?? { error: 'The server did not answer' }) as VerifyStart | { error: string };
 }
 
@@ -500,7 +532,10 @@ export async function loadChannelStats(dealId: string): Promise<ChannelStats | {
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: { action: 'chat_stats', deal_id: dealId },
   });
-  if (error) return { error: error.message };
+  if (error) {
+    const body = await readFunctionError(error);
+    return { error: body || error.message };
+  }
   return (data ?? { error: 'The server did not answer' }) as ChannelStats | { error: string };
 }
 
@@ -522,6 +557,9 @@ export async function releaseVerifiedTransfer(dealId: string): Promise<ReleaseRe
   const { data, error } = await supabase.functions.invoke('transfer-verify', {
     body: { action: 'release', deal_id: dealId },
   });
-  if (error) return { error: error.message };
+  if (error) {
+    const body = await readFunctionError(error);
+    return { error: body || error.message };
+  }
   return (data ?? {}) as ReleaseResult;
 }

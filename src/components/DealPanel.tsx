@@ -71,6 +71,12 @@ const plainDealError = (message: string) => {
   if (/failed to fetch|network|load failed|timeout|offline/i.test(message)) {
     return 'No connection. Check your network and try again.';
   }
+  if (/edge function returned a non-2xx status code/i.test(message)) {
+    return 'Something went wrong. Try again.';
+  }
+  if (/sql|exception|violat|constraint|function.*does not exist|undefined column/i.test(message)) {
+    return 'Something went wrong. Try again.';
+  }
   if (/already been paid/i.test(message)) return 'This offer has already been paid.';
   if (/no longer pending|already answered/i.test(message)) return 'This offer was already answered.';
   if (/expired/i.test(message)) return 'This offer expired. Ask for a new one.';
@@ -79,6 +85,9 @@ const plainDealError = (message: string) => {
   }
   if (/wallet update was blocked/i.test(message)) {
     return 'The payment was stopped before any money moved. Nothing was taken.';
+  }
+  if (message.length > 140) {
+    return 'Something went wrong. Try again.';
   }
   return message;
 };
@@ -1140,7 +1149,7 @@ export default function DealPanel({
     || (!ownershipStage && isPayer && ['paid', 'delivered'].includes(deal.status))
   );
   const buyerJoins = activeIsTelegram && isPayer && deal.status === 'pending'
-    && !transfer?.buyer_locked_at;
+    && !!transfer?.ownership_verified_at && !transfer?.buyer_locked_at;
   const channelLink = chat?.link || (transfer?.asset_ref
     ? `https://t.me/${transfer.asset_ref.replace(/^@/, '')}` : null);
 
@@ -1150,6 +1159,7 @@ export default function DealPanel({
         <TelegramVerify
           role={isPayee ? 'seller' : 'buyer'}
           dealId={deal.id}
+          hideTrigger
           assetType={transfer.asset_type}
           assetRef={transfer.asset_ref}
           beginSignal={beginTick}
@@ -1175,7 +1185,7 @@ export default function DealPanel({
       )}
 
       {/* Before paying, the buyer can read the channel numbers. */}
-      {isPayer && deal.status === 'pending' && activeIsTelegram && (
+      {isPayer && deal.status === 'pending' && activeIsTelegram && !!transfer?.ownership_verified_at && (
         <button
           type="button"
           onClick={() => void openStats()}

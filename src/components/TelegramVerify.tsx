@@ -29,6 +29,8 @@ interface Props {
   compact?: boolean;
   /** Goes up when the big card button asks for a code. */
   beginSignal?: number;
+  /** Hide the component's own start button; the card button starts it. */
+  hideTrigger?: boolean;
 }
 
 const left = (iso?: string) => {
@@ -53,7 +55,7 @@ const left = (iso?: string) => {
  */
 export default function TelegramVerify({
   role, dealId, assetType, assetRef, draftId, ensureDraft,
-  initial, initialStatus, onVerified, onDraftId, hint, compact, beginSignal,
+  initial, initialStatus, onVerified, onDraftId, hint, compact, beginSignal, hideTrigger,
 }: Props) {
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
@@ -169,6 +171,18 @@ export default function TelegramVerify({
   void tick;
 
   if (!start) {
+    if (hideTrigger) {
+      return (
+        <div>
+          {error && (
+            <p className="mt-1 px-1 text-[10.5px] leading-relaxed text-danger break-words flex items-start gap-1">
+              <X size={11} className="mt-0.5 shrink-0" /> {error}
+            </p>
+          )}
+          {hint && !error && <p className="mt-1 px-1 text-[10px] leading-relaxed text-faint">{hint}</p>}
+        </div>
+      );
+    }
     return (
       <div>
         <button

@@ -134,26 +134,34 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
     if (side === 'seller') {
       if (tg && !t?.ownership_verified_at) {
         return {
-          heading: 'Prove you own the channel',
-          body: `The bot sends you one code. It checks that you are the creator of ${channel}.`,
+          heading: 'Accept the offer',
+          body: `Add the MelaSeek bot as an admin, then verify you are the creator of ${channel}. The offer counts as accepted only after this.`,
           tone: 'normal',
-          action: { kind: 'telegram', label: 'Verify with Telegram' },
+          action: { kind: 'telegram', label: 'Accept offer' },
         };
       }
       return {
         heading: 'Waiting for the buyer',
         body: 'The buyer pays next. The money is held by MelaSeek until you hand over the channel.',
         tone: 'normal',
-        action: isCreator ? null : { kind: 'accept', label: 'Accept the offer' },
+        action: tg ? null : (isCreator ? null : { kind: 'accept', label: 'Accept the offer' }),
       };
     }
     if (side === 'buyer') {
+      if (tg && !t?.ownership_verified_at) {
+        return {
+          heading: 'Waiting for the seller to accept',
+          body: 'The seller must accept and verify ownership first. You can cancel the offer meanwhile.',
+          tone: 'normal',
+          action: null,
+        };
+      }
       if (tg && !t?.buyer_locked_at) {
         return {
-          heading: 'Add your Telegram account',
-          body: 'The bot gives you the channel join button and locks your account. The seller sends the channel to that account only.',
+          heading: 'Join the channel',
+          body: 'Open the channel with your Telegram account. The bot locks your account to this deal.',
           tone: 'normal',
-          action: { kind: 'telegram', label: 'Add my Telegram account' },
+          action: { kind: 'telegram', label: 'Join and verify' },
         };
       }
       return {

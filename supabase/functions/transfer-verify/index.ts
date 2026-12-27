@@ -400,12 +400,15 @@ const emptyStats = (reason: string) => ({
 async function channelStats(dealId: string): Promise<Record<string, unknown>> {
   const { data: t } = await admin
     .from('transfer_offers')
-    .select('asset_chat_id, asset_ref, asset_chat_title, method')
+    .select('asset_chat_id, asset_ref, asset_chat_title, method, ownership_verified_at')
     .eq('deal_id', dealId)
     .maybeSingle();
   if (!t) return emptyStats('This deal has no channel.');
   if (t.method !== 'telegram_channel' && t.method !== 'telegram_group') {
     return emptyStats('Statistics are only for Telegram channels and groups.');
+  }
+  if (!t.ownership_verified_at) {
+    return emptyStats('Statistics are available after the seller accepts the offer.');
   }
   const target = t.asset_chat_id ? String(t.asset_chat_id) : telegramTarget(String(t.asset_ref ?? ''));
   if (!target || !TG_BOT_TOKEN) return emptyStats('The channel could not be read.');
@@ -1148,6 +1151,9 @@ Deno.serve(async (req) => {
       }
       if (role === 'buyer' && deal.status !== 'pending') {
         return json({ error: 'The buyer account is locked before payment. This offer already moved on.' }, 409);
+      }
+      if (role === 'buyer' && transferRow && !transferRow.ownership_verified_at) {
+        return json({ error: 'The seller has not accepted this offer yet.' }, 409);
       }
       assetType = transferRow.asset_type;
       assetRef = transferRow.asset_ref;
