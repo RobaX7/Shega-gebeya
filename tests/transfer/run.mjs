@@ -51,6 +51,8 @@ for (const file of [
   'supabase/migrations/20261227141000_ownership_accepted_notice.sql',
   'supabase/migrations/20261227150000_fix_declined_offer_block.sql',
   'supabase/migrations/20261227160000_profile_telegram_link.sql',
+  'supabase/migrations/20261227170000_fix_self_accept_payment.sql',
+  'supabase/migrations/20261227180000_fix_same_account_release.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -376,7 +378,7 @@ let deal1;
     !!buyerCall.error && /disputed/i.test(buyerCall.error), buyerCall.error);
 
   await act(ADMIN);
-  await rows(`update public.transfer_offers set status = 'admin_approved' where deal_id = $1`, [made.deal_id]);
+  await rows(`update public.transfer_offers set status = 'admin_approved', buyer_creator_seen_at = coalesce(buyer_creator_seen_at, now()), verified_creator_id = coalesce(verified_creator_id, buyer_telegram_id), creator_at_payment = coalesce(creator_at_payment, seller_telegram_id) where deal_id = $1`, [made.deal_id]);
   const settled = j((await one(`select public._deal_settle($1,'release',$2,'admin decision') as r`,
     [made.deal_id, ADMIN])).r);
   const paid = await one(`select count(*)::int as n from public.escrow_ledger

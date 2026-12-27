@@ -41,7 +41,8 @@ create table public.profiles (
 create table public.conversations (
   id uuid primary key default gen_random_uuid(),
   buyer_id uuid not null,
-  seller_id uuid not null
+  seller_id uuid not null,
+  last_message_at timestamptz
 );
 
 create table public.deals (
@@ -127,6 +128,25 @@ create table public.wallet_transactions (
   type text,
   reason text,
   order_id uuid
+);
+
+create table public.orders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  status text,
+  total numeric,
+  deal_id uuid,
+  gateway_ref text,
+  updated_at timestamptz default now()
+);
+
+create table public.order_items (
+  id bigserial primary key,
+  order_id uuid,
+  product_name text,
+  unit_price numeric,
+  quantity int,
+  status text
 );
 
 -- Same contract as the real create_deal_offer(): one pending deal, the caller
@@ -246,5 +266,15 @@ begin
   insert into public.escrow_ledger (deal_id, buyer_id, seller_id, amount, action)
   values (p_deal, v_deal.buyer_id, v_deal.seller_id, v_deal.amount, 'lock');
   update public.deals set status = 'paid', updated_at = now() where id = p_deal;
+  update public.transfer_offers
+     set creator_at_payment = coalesce(creator_at_payment,
+           coalesce(seller_telegram_id,
+             (select external_id::bigint from public.transfer_identity_links
+               where user_id = seller_user and provider = 'telegram'))),
+         seller_telegram_id = coalesce(seller_telegram_id,
+           (select external_id::bigint from public.transfer_identity_links
+             where user_id = seller_user and provider = 'telegram')),
+         updated_at = now()
+   where deal_id = p_deal;
 end;
 $$;

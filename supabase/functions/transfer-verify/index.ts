@@ -656,6 +656,14 @@ async function verifyTelegramChannel(t: Transfer, stage: 'ownership' | 'transfer
     detail.push('The buyer has not verified a Telegram account for this deal yet.');
     return false;
   }
+  if (sellerId && String(sellerId) === String(buyerId)) {
+    detail.push('The buyer Telegram account is the same as the seller\'s. No transfer can be proven.');
+    return false;
+  }
+  if (t.creator_at_payment && String(t.creator_at_payment) === String(buyerId)) {
+    detail.push('The owner has not changed. The buyer account is the same as the seller.');
+    return false;
+  }
   if (botId && String(botId) === String(buyerId)) {
     detail.push('The buyer account cannot be the MelaSeek bot.');
     return false;
@@ -1301,6 +1309,26 @@ Deno.serve(async (req) => {
     const t = tRow as Transfer;
     if (!['review_window', 'release_due', 'admin_approved'].includes(t.status)) {
       return json({ error: 'The transfer is not verified yet. The money stays in escrow.' }, 409);
+    }
+    if ((t.method === 'telegram_channel' || t.method === 'telegram_group') &&
+        t.seller_telegram_id && t.buyer_telegram_id &&
+        String(t.seller_telegram_id) === String(t.buyer_telegram_id)) {
+      await admin.from('transfer_offers').update({ status: 'held', updated_at: new Date().toISOString() }).eq('deal_id', dealId);
+      await admin.from('transfer_audit').insert({
+        deal_id: dealId, actor_id: user.id, action: 'held_same_account',
+        detail: { reason: 'buyer and seller Telegram accounts are the same' },
+      });
+      return json({ held: true, error: 'The buyer and seller Telegram accounts are the same. Support must review it.' }, 409);
+    }
+    if ((t.method === 'telegram_channel' || t.method === 'telegram_group') &&
+        t.creator_at_payment && t.buyer_telegram_id &&
+        String(t.creator_at_payment) === String(t.buyer_telegram_id)) {
+      await admin.from('transfer_offers').update({ status: 'held', updated_at: new Date().toISOString() }).eq('deal_id', dealId);
+      await admin.from('transfer_audit').insert({
+        deal_id: dealId, actor_id: user.id, action: 'held_same_account',
+        detail: { reason: 'no real ownership change' },
+      });
+      return json({ held: true, error: 'No real ownership change. Support must review it.' }, 409);
     }
     if ((t.method === 'telegram_channel' || t.method === 'telegram_group') && !t.buyer_telegram_id) {
       await admin.from('transfer_offers').update({ status: 'held', updated_at: new Date().toISOString() }).eq('deal_id', dealId);
