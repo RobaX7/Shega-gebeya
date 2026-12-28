@@ -135,6 +135,16 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
   // ---------- before payment ----------
   if (deal.status === 'pending') {
     if (side === 'seller') {
+      // A buyer's offer waits for one Accept from the seller. An offer the
+      // seller wrote is never shown to the seller as "Accept offer".
+      if (tg && !t?.ownership_verified_at && !isCreator && !t?.seller_accepted_at) {
+        return {
+          heading: 'Accept the offer',
+          body: 'Accept first. Then add the bot and verify ownership.',
+          tone: 'normal',
+          action: { kind: 'accept', label: 'Accept offer' },
+        };
+      }
       if (tg && !t?.ownership_verified_at) {
         const adminHref = t?.method === 'telegram_group'
           ? `https://t.me/${TELEGRAM_BOT_USERNAME}?startgroup&admin=invite_users`

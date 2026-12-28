@@ -245,6 +245,7 @@ export interface TransferRow {
   buyer_locked_at?: string | null;
   buyer_creator_seen_at?: string | null;
   bot_removed_at?: string | null;
+  seller_accepted_at?: string | null;
 }
 
 export interface IdentityLink {
@@ -575,6 +576,13 @@ export async function startDealCheckout(dealId: string): Promise<{ order_id: str
   if (res.error) return { error: res.error };
   if (!res.order_id) return { error: 'The payment page could not be opened' };
   return { order_id: res.order_id };
+}
+
+/** The seller accepts a buyer's offer. The server refuses the sender. */
+export async function acceptTransferOffer(dealId: string): Promise<{ success?: boolean; error?: string; message?: string }> {
+  const { data, error } = await supabase.rpc('transfer_accept_offer', { p_deal: dealId });
+  if (error) return { error: error.message };
+  return (data ?? {}) as { success?: boolean; error?: string; message?: string };
 }
 
 export async function releaseVerifiedTransfer(dealId: string): Promise<ReleaseResult> {

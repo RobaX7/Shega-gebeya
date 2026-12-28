@@ -55,6 +55,7 @@ for (const file of [
   'supabase/migrations/20261227170000_fix_self_accept_payment.sql',
   'supabase/migrations/20261227180000_fix_same_account_release.sql',
   'supabase/migrations/20261227190000_fix_released_regression_order.sql',
+  'supabase/migrations/20261228000000_offer_accept_and_code_per_offer.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -102,6 +103,23 @@ const lockBuyer = async (deal, opts = {}) => {
     name: opts.name ?? 'Buyer Name',
     title: opts.title ?? 'Mela Deals',
   });
+};
+
+// A new seller code for one offer. The code is used, so it can verify the
+// offer it was made for, and no other offer.
+// Each test channel gets its own chat id, so the duplicate-offer guard sees
+// different channels, like production does. The buyer lock later sets CHAT.
+const chatFor = (ref) => 700000 + [...ref].reduce((a, c) => (a * 33 + c.charCodeAt(0)) % 200000, 7);
+const sellerCode = async (ref, opts = {}) => {
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  const made = await newCode(SELLER, 'seller', 'telegram_channel', ref);
+  await open(made.code, opts.tgId ?? TG_SELLER);
+  const done = await finish(made.code, opts.tgId ?? TG_SELLER, TG_SELLER, {
+    title: opts.title ?? 'Mela Deals',
+    chatId: opts.chatId ?? chatFor(ref),
+  });
+  if (!done.ok) throw new Error(`seller code for ${ref} failed: ${done.error}`);
+  return made;
 };
 
 // ------------------------------------------------------- 1. the code itself --
@@ -201,7 +219,8 @@ let deal1;
     String(tdl.transfer_deadline));
 
   // The seller sent the same unpaid channel again: the old offer is replaced,
-  // not left to block "Send offer" forever.
+  // not left to block "Send offer" forever. A new offer needs a new code.
+  await sellerCode('@MELADEALS');
   const oldDeal = deal1;
   const dup = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
@@ -300,8 +319,7 @@ let deal1;
 {
   // Fresh offer, paid, never transferred.
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@secondchan','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@secondchan');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Second channel', 500, null, 3, null, true, 'telegram_channel', null,
@@ -354,12 +372,12 @@ let deal1;
 // ----------------------------------- 14. dispute freezes, admin may release -
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@disputech','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@disputech');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Disputed channel', 700, null, 3, null, true, 'telegram_channel', null,
       '@disputech', 'proof note', null])).r);
+  check('the dispute offer is created', made.success === true, JSON.stringify(made));
   await act(BUYER);
   await lockBuyer(made.deal_id, { ref: '@disputech', title: 'Disputed channel' });
   await db.query(`select public.test_pay($1)`, [made.deal_id]);
@@ -520,8 +538,7 @@ let deal1;
     `removed=${removed.removed} after=${JSON.stringify(gone)}`);
 
   // Sending the offer turns the draft into the offer.
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@draftsend','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@draftsend');
   const sendDraft = j((await one(
     `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
     [conv, 'selling', 'telegram_channel', '@draftsend', 'Send me', 400, null, null, null, null])).r);
@@ -645,8 +662,7 @@ let lockDeal;
 {
   await rows(`delete from public.transfer_verify_codes where user_id = $1`, [BUYER]);
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@buyerlock','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@buyerlock');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Buyer lock channel', 650, null, 3, null, true, 'telegram_channel', null,
@@ -733,8 +749,7 @@ let lockDeal;
 // whenever they want. The check passes and only opens the review window.
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@creatoronly','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@creatoronly');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Creator only channel', 700, null, 3, null, true, 'telegram_channel', null,
@@ -772,8 +787,7 @@ let lockDeal;
 // window once, and a bot removal one moment later only freezes the money.
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@orderfirst','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@orderfirst');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Order first channel', 800, null, null, null, true, 'telegram_channel', null,
@@ -848,8 +862,7 @@ let lockDeal;
 // ---------------- same Telegram account on both sides is refused ------------
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@sameaccount','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@sameaccount');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Same account channel', 710, null, 3, null, true, 'telegram_channel', null,
@@ -869,8 +882,7 @@ let lockDeal;
 // ---------------- no ownership change is never released ---------------------
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@nochange','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@nochange');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'No change channel', 720, null, 3, null, true, 'telegram_channel', null,
@@ -922,8 +934,7 @@ let lockDeal;
     done.ok === true, done.message);
 
   // Buyer using the seller's Telegram is still refused.
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@buyerseller','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@buyerseller');
   const offer = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Buyer seller tg channel', 730, null, 3, null, true, 'telegram_channel', null,
@@ -942,8 +953,7 @@ let lockDeal;
 // ---------------- real flow with all triggers: pay > owner changes > released ---
 {
   await act(SELLER);
-  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
-    values ($1,'telegram_channel','@realflow','telegram_channel',true,'test')`, [SELLER]);
+  await sellerCode('@realflow');
   const made = j((await one(
     `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
     [conv, 'Real flow channel', 740, null, 3, null, true, 'telegram_channel', null,
@@ -976,6 +986,111 @@ let lockDeal;
     payouts2.n === 1, `releases=${payouts2.n}`);
 }
 
+
+// ---------------- each Telegram offer needs a new code; sender cannot accept -
+// Rule 1: a used code verifies one offer, and an old precheck pass never ticks
+// ownership for a new offer. Rule 2: the seller accepts a buyer's offer on the
+// server, and the sender can never accept their own offer.
+let onlyOnceDeal;
+{
+  await sellerCode('@onlyonce');
+  await act(SELLER);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Only once channel', 810, null, 3, null, true, 'telegram_channel', null,
+      '@onlyonce', 'proof', null])).r);
+  onlyOnceDeal = made.deal_id;
+  check('a used code verifies the offer it was made for',
+    made.success === true && made.ownership_verified === true, JSON.stringify(made));
+
+  const spent = await one(`select used_for_deal from public.transfer_verify_codes
+    where user_id = $1 and role = 'seller' and status = 'used'
+    order by used_at desc limit 1`, [SELLER]);
+  check('the code is spent on exactly that offer',
+    String(spent?.used_for_deal) === String(onlyOnceDeal), String(spent?.used_for_deal));
+
+  const again = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Only once again', 810, null, 3, null, true, 'telegram_channel', null,
+      '@ONLYONCE', 'proof', null])).r);
+  check('the same code cannot verify a second offer',
+    /new telegram code/i.test(again.error ?? ''), again.error ?? JSON.stringify(again));
+
+  // A seller-created offer needs no accept, but the sender still cannot accept.
+  await act(SELLER);
+  const own = j((await one(`select public.transfer_accept_offer($1) as r`, [onlyOnceDeal])).r);
+  check('the sender cannot accept their own offer',
+    /own offer/i.test(own.error ?? ''), own.error ?? JSON.stringify(own));
+
+  // An old precheck pass does not tick a new draft.
+  await rows(`insert into public.transfer_prechecks (user_id, asset_type, asset_ref, method, passed, reason)
+    values ($1,'telegram_channel','@oldpass','telegram_channel',true,'old pass')`, [SELLER]);
+  await act(SELLER);
+  const draft = j((await one(
+    `select public.transfer_draft_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as r`,
+    [conv, 'selling', 'telegram_channel', '@oldpass', 'Old pass', 820, null, null, null, null])).r);
+  const readBack = j((await one(`select public.transfer_draft_get($1) as r`, [conv])).r);
+  check('an old precheck pass does not tick ownership on a new draft',
+    draft.success === true && readBack?.verified === false,
+    `verified=${readBack?.verified} code=${readBack?.code ?? 'none'}`);
+  const noCode = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Old pass offer', 820, null, 3, null, true, 'telegram_channel', null,
+      '@oldpass', 'proof', null])).r);
+  check('an offer without a new code is refused',
+    /new telegram code/i.test(noCode.error ?? ''), noCode.error ?? JSON.stringify(noCode));
+}
+
+// Flow B: the buyer writes the offer, then the seller accepts on the server.
+{
+  await rows(`delete from public.transfer_verify_codes where user_id = $1`, [SELLER]);
+  await act(BUYER);
+  const made = j((await one(
+    `select public.create_transfer_offer($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as r`,
+    [conv, 'Flow B channel', 830, null, 3, null, false, 'telegram_channel', null,
+      '@flowb', 'buyer wrote it', null])).r);
+  const deal = made.deal_id;
+  const row = await one(`select created_by, seller_user, buyer_user, seller_accepted_at, status,
+      ownership_verified_at from public.transfer_offers where deal_id = $1`, [deal]);
+  check('a buyer offer waits for the seller to accept',
+    made.success === true && String(row.created_by) === BUYER
+      && String(row.seller_user) === SELLER && row.seller_accepted_at === null,
+    `created_by=${row.created_by} seller=${row.seller_user} accepted=${row.seller_accepted_at}`);
+
+  await act(OTHER);
+  const intruder = j((await one(`select public.transfer_accept_offer($1) as r`, [deal])).r);
+  check('only the seller can accept the offer',
+    /only the seller/i.test(intruder.error ?? ''), intruder.error ?? JSON.stringify(intruder));
+
+  // The seller cannot verify ownership before accepting.
+  await act(SELLER);
+  const code = await newCode(SELLER, 'seller', 'telegram_channel', '@flowb', deal);
+  await open(code.code, TG_SELLER);
+  const early = await finish(code.code, TG_SELLER, TG_SELLER, { title: 'Flow B' });
+  check('the seller cannot verify ownership before accepting',
+    early.ok === false && /accept/i.test(early.error ?? ''),
+    early.error ?? JSON.stringify(early));
+
+  await act(SELLER);
+  const accepted = j((await one(`select public.transfer_accept_offer($1) as r`, [deal])).r);
+  const afterAccept = await one(`select seller_accepted_at from public.transfer_offers where deal_id = $1`, [deal]);
+  check('the seller accepts the buyers offer on the server',
+    accepted.success === true && !!afterAccept.seller_accepted_at,
+    `success=${accepted.success} accepted_at=${afterAccept.seller_accepted_at}`);
+
+  const done = await finish(code.code, TG_SELLER, TG_SELLER, { title: 'Flow B' });
+  const verified = await one(`select status, ownership_verified_at from public.transfer_offers where deal_id = $1`, [deal]);
+  check('after accepting, the new code verifies ownership',
+    done.ok === true && verified.status === 'ownership_verified' && !!verified.ownership_verified_at,
+    `ok=${done.ok} status=${verified.status}`);
+
+  // A person cannot tick ownership for a Telegram offer with a live check.
+  await act(SELLER);
+  const liveTick = j((await one(`select public.transfer_record_check($1,'ownership',true,
+    '{"reason":"live check"}'::jsonb,$2) as r`, [deal, SELLER])).r);
+  check('a live check cannot tick Telegram ownership',
+    /new bot code/i.test(liveTick.error ?? ''), liveTick.error ?? JSON.stringify(liveTick));
+}
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {

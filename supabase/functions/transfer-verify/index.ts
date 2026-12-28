@@ -306,6 +306,7 @@ type Transfer = {
   buyer_locked_at?: string | null;
   buyer_creator_seen_at?: string | null;
   bot_removed_at?: string | null;
+  seller_accepted_at?: string | null;
 };
 
 /** Same normal form as public.transfer_ref_norm(). */
@@ -1207,6 +1208,10 @@ Deno.serve(async (req) => {
       }
       if (role === 'seller' && transferRow.ownership_verified_at) {
         return json({ error: 'Ownership is already verified for this offer.' }, 409);
+      }
+      // The seller never verifies ownership before accepting a buyer's offer.
+      if (role === 'seller' && !transferRow.seller_accepted_at) {
+        return json({ error: "The seller must accept the buyer's offer first." }, 409);
       }
       if (role === 'buyer' && transferRow.buyer_locked_at) {
         return json({ error: 'The buyer Telegram account is already locked to this deal and cannot be changed.' }, 409);

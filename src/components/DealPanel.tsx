@@ -165,16 +165,6 @@ export default function DealPanel({
   // the card settles on Screen 2. Only happens on tap, never on reload.
   const [acceptFlashId, setAcceptFlashId] = useState<string | null>(null);
   const [checkingBot, setCheckingBot] = useState(false);
-  // Step 1 of the seller flow is a saved UI step only: it is stored here so a
-  // reload keeps the card on "Offer accepted" instead of going back to Accept.
-  const [acceptedOffers, setAcceptedOffers] = useState<Set<string>>(() => {
-    try {
-      const raw = localStorage.getItem('melaseek_accepted_offers');
-      return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-    } catch {
-      return new Set();
-    }
-  });
   const [stepError, setStepError] = useState<{ text: string; retry: () => void } | null>(null);
 
   // The chosen product type drives everything: a listed type turns on the
@@ -425,8 +415,10 @@ export default function DealPanel({
   const senderIsSeller = side === 'selling';
   // A pass belongs to one exact link: any edit asks for a new check.
   const needsCheck = !!offerFields?.autoCheck && senderIsSeller;
-  // The saved draft can carry a pass that this session never ran.
-  const ownershipOk = !!checkResult?.passed
+  // Telegram ownership ticks only from a used bot code for this offer. An old
+  // pass, or a bot-admin check, never ticks it.
+  const telegramCodeProof = assetType === 'telegram_channel' || assetType === 'telegram_group';
+  const ownershipOk = (!!checkResult?.passed && !telegramCodeProof)
     || (!!assetType && draftPass === `${assetType}|${refNorm(assetRef)}`);
 
   useEffect(() => { setCheckResult(null); }, [assetRef, assetType]);
@@ -495,7 +487,12 @@ export default function DealPanel({
       return;
     }
     setBotAdded(res?.bot_admin ?? null);
-    if (res?.passed || res?.manual) {
+    if (assetType === 'telegram_channel' || assetType === 'telegram_group') {
+      // The bot tick may come from this check. Ownership comes only from a
+      // used code, never from an old pass.
+      setCheckResult(res?.manual ? res : null);
+      setStepError(null);
+    } else if (res?.passed || res?.manual) {
       setCheckResult(res);
       setStepError(null);
     } else {
@@ -660,7 +657,9 @@ export default function DealPanel({
         }
       }
       if (needsCheck && !ownershipOk) {
-        push('Run the ownership check first', 'error');
+        push(telegramCodeProof
+          ? 'Verify ownership with a new Telegram code first'
+          : 'Run the ownership check first', 'error');
         return;
       }
       const ok = await call('create_transfer_offer', {
@@ -976,7 +975,7 @@ export default function DealPanel({
                       initialStatus={restoredStatus}
                       onDraftId={setDraftId}
                       compact
-                      onVerified={() => { void refreshChecks(); }}
+                      onVerified={() => { void refreshChecks(); void loadDraft(); }}
                       hint="The bot sends one code. It checks that you are the creator."
                     />
                   ) : (offerFields?.identity === 'discord' || offerFields?.identity === 'github') && !links[offerFields.identity] ? (
@@ -1093,14 +1092,14 @@ export default function DealPanel({
   const adminLink = transfer?.method === 'telegram_channel'
     ? `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startchannel&admin=post_messages+invite_users`
     : `https://t.me/${TELEGRAM_BOT_USERNAME || 'MelaSeek_verify_bot'}?startgroup&admin=invite_users`;
-  const sellerAccepted = isPayee && acceptedOffers.has(deal.id);
+  const sellerAccepted = isPayee && !!transfer?.seller_accepted_at;
   const isAcceptFlash = acceptFlashId === deal.id;
   const channelHandle = transfer?.asset_ref?.startsWith('@')
     ? transfer.asset_ref
     : (transfer?.asset_ref
         ? `@${String(transfer.asset_ref).replace(/^https?:\/\/t\.me\//i, '').split('/')[0].replace(/^@/, '')}`
         : '@channel');
-  if (isPayee && deal.status === 'pending' && activeIsTelegram) {
+  if (isPayee && !isCreator && deal.status === 'pending' && activeIsTelegram) {
     if (!sellerAccepted) {
       // Screen 1: the seller accepts first. This is a saved UI step only.
       step = { ...step, heading: 'Accept the offer', body: null, action: { kind: 'accept', label: 'Accept offer' } };
@@ -1201,14 +1200,11 @@ export default function DealPanel({
       return;
     }
     if (kind === 'accept') {
-      // Screen 1 of a Telegram offer is a saved UI step only: no money moves.
-      if (activeIsTelegram && !transfer?.ownership_verified_at && !acceptedOffers.has(deal.id)) {
-        setAcceptedOffers((prev) => {
-          const next = new Set(prev);
-          next.add(deal.id);
-          try { localStorage.setItem('melaseek_accepted_offers', JSON.stringify([...next])); } catch { /* ignore */ }
-          return next;
-        });
+      // The seller accepts a buyer's offer on the server. The sender cannot
+      // accept their own offer: the server refuses it.
+      if (activeIsTelegram && !transfer?.ownership_verified_at) {
+        const ok = await call('transfer_accept_offer', { p_deal: deal.id }, 'accept');
+        if (!ok) return;
         setAcceptFlashId(deal.id);
         window.setTimeout(() => {
           setAcceptFlashId((cur) => (cur === deal.id ? null : cur));
@@ -1290,7 +1286,7 @@ export default function DealPanel({
   // buyer for the hand-over. Keep both taps.
   const ownershipStage = !!transfer && !transfer.ownership_verified_at;
   const canRecheck = !!transfer && (
-    (ownershipStage && isPayee)
+    (ownershipStage && isPayee && !activeIsTelegram)
     || (!ownershipStage && isPayer && ['paid', 'delivered'].includes(deal.status))
   );
   const buyerJoins = activeIsTelegram && isPayer && deal.status === 'pending'
