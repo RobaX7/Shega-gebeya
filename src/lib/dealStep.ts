@@ -209,12 +209,12 @@ export function dealStep({ deal, transfer: t, chat, side, isCreator, amountLabel
           warning: BOT_WARNING,
         };
       }
+      // The bot reminder is for the seller only: the buyer must not touch it.
       return {
         heading: 'Waiting for the seller to transfer',
         body: 'MelaSeek watches the channel. You do not need to do anything.',
         tone: 'normal',
         deadline: transferDeadline,
-        warning: BOT_WARNING,
       };
     }
     if (side === 'seller') {

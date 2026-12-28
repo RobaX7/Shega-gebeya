@@ -183,8 +183,9 @@ const WELCOME = [
   '   <code>/start CODE</code>.',
   '3. Check the account and the channel, then press ✅ Confirm.',
   '',
-  'A code works for 10 minutes and only one time. Nothing is proved until you',
-  'press Confirm. MelaSeek never asks for a password, a login code or a token.',
+  'An ownership code works for 10 minutes and only one time. A buyer join code',
+  'stays open while the deal is open. MelaSeek never asks for a password, a',
+  'login code or a token.',
 ].join('\n');
 
 type TgUser = { id: number; username?: string; first_name?: string; is_bot?: boolean; status?: string };
@@ -293,14 +294,15 @@ async function notifyTransferVerified(chatId: number, creatorId: number) {
   await sendMessage(TG_BOT_TOKEN, notice.buyer_telegram_id, [
     '<b>Transfer verified ✅</b>', '',
     `You are now the owner of <b>${html(title)}</b>.`,
-    'The review window is open. The money is not paid yet.',
+    'The money is still in escrow. The deal is complete only after MelaSeek',
+    'releases the money to the seller.',
     'Open MelaSeek to see the deadline.',
   ].join('\n'));
   if (notice.seller_telegram_id) {
     await sendMessage(TG_BOT_TOKEN, notice.seller_telegram_id, [
       '<b>Transfer verified by MelaSeek ✅</b>', '',
       `The buyer is now the owner of <b>${html(title)}</b>.`,
-      'The review window is open. The money stays in escrow until it ends.',
+      'The money stays in escrow until MelaSeek releases it to you.',
     ].join('\n'));
   }
 }
@@ -512,8 +514,10 @@ Deno.serve(async (req) => {
     if (opened.role === 'buyer' && opened.chat_id) {
       const joinFacts = await readChatAdmins(TG_BOT_TOKEN, opened.chat_id);
       if (!joinFacts.ok) {
+        // A buyer is not the channel owner. Never ask a buyer to add the bot:
+        // the seller gets that instruction, in the app and in the bot.
         await sendMessage(TG_BOT_TOKEN, chatId,
-          `⚠️ ${html(joinFacts.error ?? 'The bot cannot read the channel. Add it as an admin first.')}`);
+          '⚠️ MelaSeek cannot read the channel right now. Try again in a minute.');
         return new Response('ok');
       }
       const member = await tgCall(TG_BOT_TOKEN, 'getChatMember', {
@@ -666,12 +670,12 @@ Deno.serve(async (req) => {
     if (!info?.ok) {
       const why = info?.error ?? 'This code is not valid.';
       if (isJoinCheck && /expired|closed/i.test(why)) {
-        await answerCallback(TG_BOT_TOKEN, cq.id, 'This code expired.');
+        await answerCallback(TG_BOT_TOKEN, cq.id, 'This join code is closed.');
         await editMessage(
           TG_BOT_TOKEN, msg.chat.id, msg.message_id,
           [
-            '<b>Your code expired</b>', '',
-            'A code works for 10 minutes. Get a new one, then join and check again.',
+            '<b>This join code is closed</b>', '',
+            'Press the button to make a new one. Your deal is still open.',
           ].join('\n'),
           { inline_keyboard: [[{ text: '🔄 Get a new code', callback_data: `newjoin:${code}` }]] },
         );
@@ -684,7 +688,14 @@ Deno.serve(async (req) => {
     const chatRef = info.chat_id ?? info.asset_ref ?? '';
     const facts = await readChatAdmins(TG_BOT_TOKEN, chatRef);
     if (!facts.ok) {
-      await answerCallback(TG_BOT_TOKEN, cq.id, facts.error ?? 'The bot cannot read this chat.', true);
+      await answerCallback(
+        TG_BOT_TOKEN,
+        cq.id,
+        isJoinCheck
+          ? 'MelaSeek cannot read the channel now. Try again in a minute.'
+          : (facts.error ?? 'The bot cannot read this chat.'),
+        true,
+      );
       return new Response('ok');
     }
 
@@ -727,12 +738,12 @@ Deno.serve(async (req) => {
       if (isJoinCheck) {
         // Not joined, or the code ran out: the person must be able to try again.
         if (/expired|closed/i.test(why)) {
-          await answerCallback(TG_BOT_TOKEN, cq.id, 'This code expired.');
+          await answerCallback(TG_BOT_TOKEN, cq.id, 'This join code is closed.');
           await editMessage(
             TG_BOT_TOKEN, msg.chat.id, msg.message_id,
             [
-              '<b>Your code expired</b>', '',
-              'A code works for 10 minutes. Get a new one, then join and check again.',
+              '<b>This join code is closed</b>', '',
+              'Press the button to make a new one. Your deal is still open.',
             ].join('\n'),
             { inline_keyboard: [[{ text: '🔄 Get a new code', callback_data: `newjoin:${code}` }]] },
           );

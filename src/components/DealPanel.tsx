@@ -46,12 +46,12 @@ export interface DealRow {
 const ACTIVE = ['pending', 'paid', 'delivered', 'disputed'];
 
 const LABEL: Record<string, string> = {
-  pending: 'Offer sent',
-  paid: 'Funded in escrow',
-  delivered: 'Delivered',
-  released: 'Released — deal complete',
+  pending: 'New offer',
+  paid: 'In escrow',
+  delivered: 'In review',
+  released: 'Deal complete ✓',
   refunded: 'Refunded to buyer',
-  disputed: 'In dispute — escrow frozen',
+  disputed: 'In dispute — money frozen',
   declined: 'Declined',
   expired: 'Expired',
   superseded: 'Superseded by a counter-offer',
@@ -1426,36 +1426,6 @@ export default function DealPanel({
         </div>
       )}
 
-      {disputeOpen && (
-        <div className="space-y-2">
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={2}
-            placeholder="What went wrong?"
-            className="w-full p-3 rounded-2xl bg-surface2 ring-1 ring-hairline/[0.05] outline-none text-[13px] resize-none"
-          />
-          <div className="flex gap-2">
-            <button
-              onClick={async () => {
-                const ok = await call('dispute_deal', { p_deal: deal.id, p_reason: reason.trim() }, 'dispute');
-                if (ok) { setDisputeOpen(false); setReason(''); }
-              }}
-              disabled={busy === 'dispute'}
-              className="flex-1 h-10 rounded-xl bg-danger-solid text-onink text-[12.5px] font-bold"
-            >
-              Open dispute
-            </button>
-            <button
-              onClick={() => { setDisputeOpen(false); setReason(''); }}
-              className="h-10 px-3 rounded-xl bg-surface2 text-muted text-[12.5px] font-bold"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
       {error && (
         <div className="flex items-start gap-2 p-2.5 rounded-2xl bg-danger/[var(--status-tint)] ring-1 ring-danger/[var(--status-ring)] text-danger">
           <CircleAlert size={14} className="shrink-0 mt-0.5" />
@@ -1506,11 +1476,6 @@ export default function DealPanel({
         Cancel offer
       </button>
     ) : null,
-    isPayer && ['paid', 'delivered'].includes(deal.status) && !disputed ? (
-      <button key="dispute" onClick={() => setDisputeOpen((v) => !v)} className={`${small} text-danger`}>
-        Dispute
-      </button>
-    ) : null,
   ].filter(Boolean);
   const secondary = secondaryItems.length > 0 ? (
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">{secondaryItems}</div>
@@ -1538,6 +1503,9 @@ export default function DealPanel({
   if (transfer?.last_check?.reason) facts.push(['Last check', transfer.last_check.reason]);
   if (activeIsTelegram) facts.push(['Channel joined', chat?.joined ? 'Yes' : 'No']);
 
+  // The red Dispute link is in Details, for the payer while money is held.
+  const canDispute = isPayer && ['paid', 'delivered'].includes(deal.status) && !disputed;
+
   const loadAudit = async () => {
     setLogBusy(true);
     const { data } = await supabase
@@ -1557,6 +1525,48 @@ export default function DealPanel({
           {label} <span className="font-semibold text-fg">{text}</span>
         </p>
       ))}
+      {/* The red Dispute link lives in Details, and still opens a dispute. */}
+      {canDispute && (
+        <div className="pt-1.5">
+          {!disputeOpen ? (
+            <button
+              type="button"
+              onClick={() => setDisputeOpen(true)}
+              className="text-[11.5px] font-bold text-danger"
+            >
+              Dispute
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={2}
+                placeholder="What went wrong?"
+                className="w-full p-3 rounded-2xl bg-surface2 ring-1 ring-hairline/[0.05] outline-none text-[12.5px] resize-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={async () => {
+                    const ok = await call('dispute_deal', { p_deal: deal.id, p_reason: reason.trim() }, 'dispute');
+                    if (ok) { setDisputeOpen(false); setReason(''); }
+                  }}
+                  disabled={busy === 'dispute'}
+                  className="flex-1 h-10 rounded-xl bg-danger-solid text-onink text-[12px] font-bold"
+                >
+                  Open dispute
+                </button>
+                <button
+                  onClick={() => { setDisputeOpen(false); setReason(''); }}
+                  className="h-10 px-3 rounded-xl bg-surface2 text-muted text-[12px] font-bold"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <p className="pt-1.5 text-[10.5px] font-bold text-fg">Rules</p>
       <ul className="space-y-0.5 text-[10.5px] leading-relaxed text-muted">
         <li>· The MelaSeek bot stays in the channel until the money is released.</li>
@@ -1947,6 +1957,10 @@ export default function DealPanel({
         extra={isActive ? extra : null}
         secondary={isActive ? secondary : null}
         details={isActive ? details : null}
+        channel={{
+          name: dChat?.title || dTransfer?.asset_chat_title || dTransfer?.asset_ref || d.title || 'Custom deal',
+          photo: dChat?.photo_url ?? null,
+        }}
         compact={FINISHED.includes(d.status)}
         complete={d.status === 'released'}
         onOpen={FINISHED.includes(d.status) ? () => openDetail(d.id) : undefined}

@@ -230,8 +230,12 @@ export default function TelegramVerify({
 
           <p className="mt-1 text-[10px] text-muted">
             {expired || status === 'expired'
-              ? 'This code expired. Make a new one — your draft is saved.'
-              : `Expires in ${left(start.expires_at)} · one use only`}
+              ? (role === 'buyer'
+                ? 'This code is closed. Make a new one.'
+                : 'This code expired. Make a new one — your draft is saved.')
+              : role === 'buyer'
+                ? 'Stays open while the deal is open · try the check again anytime'
+                : `Expires in ${left(start.expires_at)} · one use only`}
           </p>
 
           <button
@@ -255,7 +259,8 @@ export default function TelegramVerify({
 
           {status === 'opened' && (
             <p className="mt-1 text-[10.5px] font-bold text-accent flex items-center gap-1">
-              <Loader2 size={10} className="animate-spin" /> Waiting for Confirm in Telegram…
+              <Loader2 size={10} className="animate-spin" />
+              {role === 'buyer' ? ' Waiting for the bot to see you in the channel…' : ' Waiting for Confirm in Telegram…'}
             </p>
           )}
           {status === 'pending' && (
