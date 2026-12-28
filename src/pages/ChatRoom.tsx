@@ -23,6 +23,10 @@ import Skeleton from '@/components/ui/Skeleton';
 import ChatKickoff from '@/components/ui/ChatKickoff';
 import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import Emoji, { EmojiText, EMOJI_SET, QUICK_REACTIONS } from '@/components/ui/Emoji';
+import {
+  cachedConv, cachedMessages, cachedUi, saveConv, saveMessages, saveUi, type CachedUi,
+} from '@/lib/chatCache';
+import { logMount } from '@/lib/bootLog';
 
 interface Message {
   id: string;
@@ -82,6 +86,32 @@ const sameRun = (a?: Message, b?: Message) => {
   return Math.abs(new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) < GROUP_GAP;
 };
 
+const byTime = (a: Message, b: Message) =>
+  new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+
+/**
+ * Add the server's rows to the thread that is already on screen. The list is
+ * never replaced: a cached thread keeps its messages, its order and its scroll
+ * position while the refresh runs in the background.
+ */
+function mergeMessages(prev: Message[], rows: Message[]): Message[] {
+  const byId = new Map<string, Message>();
+  for (const m of prev) if (!m.pending) byId.set(m.id, m);
+  for (const row of rows) byId.set(row.id, { ...(byId.get(row.id) ?? {}), ...row });
+  // A pending bubble disappears once its own row comes back from the server.
+  const stillPending = prev.filter(
+    (m) =>
+      m.pending &&
+      !rows.some(
+        (r) =>
+          r.sender_id === m.sender_id &&
+          r.content === m.content &&
+          Math.abs(new Date(r.created_at).getTime() - new Date(m.created_at).getTime()) < 60_000
+      )
+  );
+  return [...[...byId.values()].sort(byTime), ...stillPending];
+}
+
 export default function ChatRoom({ embedded = false, embeddedId, onClose }: { embedded?: boolean; embeddedId?: string; onClose?: () => void } = {}) {
   const { id: routeId } = useParams();
   const id = embeddedId ?? routeId;
@@ -89,6 +119,16 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const nav = useNavigate();
   const { user, profile } = useAuth();
   const { push } = useToast();
+
+  /*
+   * The device cache. Everything below reads it synchronously, so the thread
+   * paints on the first frame — after a route change, after a return from
+   * Telegram, and after Android killed the app in the background. The server
+   * answers later and is merged in without rebuilding the list.
+   */
+  const uid = user?.id ?? '';
+  const convKey = id ?? '';
+  const startUi = useRef<CachedUi | null>(cachedUi<CachedUi>(uid, convKey));
 
   // The receipt is a live label ("Seen 4 min ago"), so the thread keeps its own
   // clock rather than freezing at paint time.
@@ -115,9 +155,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     [nav, push]
   );
 
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [text, setText] = useState('');
+  const [messages, setMessages] = useState<Message[]>(() => cachedMessages<Message[]>(uid, convKey) ?? []);
+  const [loading, setLoading] = useState(() => !cachedMessages<Message[]>(uid, convKey));
+  const [text, setText] = useState(() => cachedUi<CachedUi>(uid, convKey)?.text ?? '');
   const [sending, setSending] = useState(false);
 
   /*
@@ -151,7 +191,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* unsupported */ }
   }, [loading]);
 
-  const [conv, setConv] = useState<Conv | null>(null);
+  const [conv, setConv] = useState<Conv | null>(() => cachedConv<Conv>(uid, convKey));
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
   const [memberAvatars, setMemberAvatars] = useState<Record<string, string>>({});
@@ -160,7 +200,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const [menuOpen, setMenuOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(() => !!cachedUi<CachedUi>(uid, convKey)?.offerOpen);
   const [membersOpen, setMembersOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
@@ -319,6 +359,17 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     };
   }, [rawAvatar]);
 
+  /** Merge one patch into this conversation's remembered screen state. */
+  const uiState = useRef<CachedUi>({ ...(startUi.current ?? {}) });
+  const persistUi = useCallback(
+    (patch: Partial<CachedUi>) => {
+      if (!uid || !convKey) return;
+      uiState.current = { ...uiState.current, ...patch };
+      saveUi(uid, convKey, patch);
+    },
+    [uid, convKey]
+  );
+
   const loadMessages = useCallback(async () => {
     if (!id) return;
     try {
@@ -327,9 +378,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         .select('*')
         .eq('conversation_id', id)
         .order('created_at', { ascending: true });
-      setMessages((data as Message[]) || []);
+      if (data) setMessages((prev) => mergeMessages(prev, data as Message[]));
+      setLoading(false);
     } catch (e) {
+      // No connection: the cached thread stays on screen as it is.
       console.error('[chat] messages failed to load', e);
+      setLoading(false);
     }
   }, [id]);
 
@@ -368,12 +422,16 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     if (!id || !user) return;
     const { data, error } = await supabase.from('conversations').select('*').eq('id', id).maybeSingle();
     if (error || !data) {
+      // A cached conversation keeps working with no connection; only a thread
+      // this device never opened goes back to the inbox.
+      if (cachedConv<Conv>(uid, convKey)) return;
       push(error?.message ? `Could not open chat: ${error.message}` : 'Conversation not found', 'error');
       nav('/deals');
       return;
     }
     const row = data as Conv;
     setConv(row);
+    saveConv(uid, convKey, row);
 
     if ((row.kind || 'direct') !== 'direct') {
       const { data: roster } = await supabase.rpc('get_conversation_members', { p_conversation: id });
@@ -394,13 +452,19 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     }
 
     await supabase.rpc('mark_conversation_read', { p_conversation: id });
-  }, [id, user, nav, push]);
+  }, [id, user, uid, convKey, nav, push]);
 
   useEffect(() => {
     if (!id || !user) return;
     let cancelled = false;
     firstLoad.current = true;
-    setLoading(true);
+    // Only a thread this device never opened shows a skeleton. A cached thread
+    // paints at once and refreshes underneath.
+    if (!cachedMessages<Message[]>(uid, convKey)) setLoading(true);
+    logMount('ChatRoom', {
+      conversation: id,
+      cachedMessages: cachedMessages<Message[]>(uid, convKey)?.length ?? 0,
+    });
 
     (async () => {
       await loadConversation();
@@ -480,19 +544,31 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       if (typingStop.current) window.clearTimeout(typingStop.current);
       supabase.removeChannel(channel);
     };
-  }, [id, user, loadConversation, loadMessages, loadReactions, applyReaction]);
+  }, [id, user, uid, convKey, loadConversation, loadMessages, loadReactions, applyReaction]);
 
-  // Coming back from the background should never show a stale thread.
+  // Coming back from the background syncs new messages into the thread that is
+  // already on screen. Nothing is cleared and the scroll position is kept.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        loadMessages();
-        loadReactions();
+        void loadMessages();
+        void loadReactions();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [loadMessages, loadReactions]);
+
+  // Everything the person reads or types is written to the device store, so it
+  // is still there after the app is killed.
+  useEffect(() => {
+    if (!uid || !convKey) return;
+    saveMessages(uid, convKey, messages);
+  }, [messages, uid, convKey]);
+
+  useEffect(() => {
+    persistUi({ offerOpen });
+  }, [offerOpen, persistUi]);
 
   useEffect(() => {
     if (!isRoom) return;
@@ -526,47 +602,41 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
-  // Leaving this chat and coming back must keep the reader's place, not jump to
-  // the newest message. Both the offset and the unsent text are kept per
-  // conversation, and both survive a reload of the page.
-  const placeRef = useRef(0);
-  const placeKey = `sg_place:${id}`;
-  const textKey = `sg_text:${id}`;
-
-  useEffect(() => {
-    placeRef.current = 0;
-    try {
-      const saved = Number(sessionStorage.getItem(placeKey) ?? '0');
-      if (Number.isFinite(saved) && saved > 0) placeRef.current = saved;
-      const typed = sessionStorage.getItem(textKey);
-      if (typed != null) setText(typed);
-    } catch { /* private mode */ }
-  }, [placeKey, textKey]);
+  /*
+   * Leaving this chat and coming back must keep the reader's place, not jump to
+   * the newest message. The offset and the unsent text live in the device
+   * store (IndexedDB), not in sessionStorage — session memory dies when Android
+   * kills the backgrounded app, which is exactly what used to lose them.
+   */
+  const placeRef = useRef<number>(startUi.current?.scrollTop ?? 0);
 
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
     let t: number | null = null;
+    const write = () => persistUi({ scrollTop: Math.round(el.scrollTop) });
     const onScroll = () => {
       if (t) window.clearTimeout(t);
-      t = window.setTimeout(() => {
-        try { sessionStorage.setItem(placeKey, String(Math.round(el.scrollTop))); } catch { /* ignore */ }
-      }, 200);
+      t = window.setTimeout(write, 250);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') write();
+    };
+    window.addEventListener('pagehide', write);
+    document.addEventListener('visibilitychange', onHide);
     return () => {
       el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', write);
+      document.removeEventListener('visibilitychange', onHide);
       if (t) window.clearTimeout(t);
-      try { sessionStorage.setItem(placeKey, String(Math.round(el.scrollTop))); } catch { /* ignore */ }
+      write();
     };
-  }, [placeKey]);
+  }, [persistUi]);
 
   useEffect(() => {
-    try {
-      if (text) sessionStorage.setItem(textKey, text);
-      else sessionStorage.removeItem(textKey);
-    } catch { /* ignore */ }
-  }, [text, textKey]);
+    persistUi({ text });
+  }, [text, persistUi]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -574,9 +644,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 280;
     if (firstLoad.current || forcePin.current || nearBottom) {
       if (firstLoad.current && placeRef.current > 0) {
-        // Back from the background: put the reader where they left off.
-        el.scrollTop = placeRef.current;
+        // Back to the saved place: do it after the cached rows have laid out.
+        const place = placeRef.current;
         placeRef.current = 0;
+        requestAnimationFrame(() => {
+          if (listRef.current) listRef.current.scrollTop = place;
+        });
       } else {
         pinToLatest(!firstLoad.current);
       }

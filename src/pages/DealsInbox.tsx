@@ -18,6 +18,7 @@ import { isVerifiedUser, timeAgo } from '@/lib/chat';
 import useNow from '@/lib/useNow';
 import { getCachedProfile, loadProfiles, primeProfiles, resolveAvatarSources } from '@/lib/profile';
 import { hapticTap } from '@/lib/haptics';
+import { cachedInbox, saveInbox } from '@/lib/chatCache';
 
 type Scope = 'all' | 'unread' | 'groups' | 'channels';
 
@@ -123,8 +124,12 @@ export default function DealsInbox() {
     } catch { /* ignore */ }
   }, [selectedId]);
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The list paints from the device cache on the first frame; the server
+  // refreshes it in the background without a skeleton.
+  const [conversations, setConversations] = useState<Conversation[]>(
+    () => cachedInbox<Conversation[]>(user?.id ?? '') ?? []
+  );
+  const [loading, setLoading] = useState(() => !cachedInbox<Conversation[]>(user?.id ?? ''));
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [archivedView, setArchivedView] = useState(false);
@@ -318,6 +323,7 @@ export default function DealsInbox() {
 
     setConversations(rows);
     setLoading(false);
+    saveInbox(user.id, rows);
     resolveAvatars(rows);
   }, [user, loadFallback, resolveAvatars]);
 
@@ -328,8 +334,15 @@ export default function DealsInbox() {
 
   useEffect(() => {
     if (!user) return;
-    setLoading(true);
-    loadConversations();
+    // Only a device that has never opened the inbox shows the skeleton.
+    if (!cachedInbox<Conversation[]>(user.id)) setLoading(true);
+    void loadConversations();
+
+    // A return from another app refreshes the rows in place.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void loadConversations();
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     const channel = supabase
       .channel('inbox-live')
@@ -340,6 +353,7 @@ export default function DealsInbox() {
       .subscribe();
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       supabase.removeChannel(channel);
       if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
     };

@@ -7,6 +7,8 @@ import { preloadAvatar } from '@/components/ui/Avatar';
 import { resolveMediaUrl } from '@/lib/media';
 import { leavePresence } from '@/lib/presence';
 import { readCache, writeCache } from '@/lib/cache';
+import { readStoredSession } from '@/lib/authBoot';
+import { clearDeviceCache, setCacheUid } from '@/lib/chatCache';
 import type { Profile } from '@/lib/types';
 
 const DISABLE_AUTH = (import.meta as any).env?.VITE_DISABLE_AUTH === 'true';
@@ -72,13 +74,25 @@ const Ctx = createContext<AuthState>({
 export const useAuth = () => useContext(Ctx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  /*
+   * The saved session and the last known profile are read synchronously, so a
+   * signed-in person sees the app (and the cached chat) on the very first
+   * frame after a cold start instead of a full-screen loader. getSession() and
+   * onAuthStateChange still correct everything a moment later, and a rejected
+   * session signs out as usual.
+   */
+  const [session, setSession] = useState<Session | null>(() => (DISABLE_AUTH ? null : readStoredSession()));
+  const [profile, setProfile] = useState<Profile | null>(() => {
+    const uid = DISABLE_AUTH ? null : readStoredSession()?.user?.id;
+    return uid ? readCache<Profile>(`profile_${uid}`) : null;
+  });
+  const [loading, setLoading] = useState(() => !DISABLE_AUTH && !readStoredSession()?.user);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const channelRef = useRef<any>(null);
 
   const loadProfile = useCallback(async (uid: string) => {
+    // Every cache on this device belongs to this user only.
+    setCacheUid(uid);
     // Paint the last known profile at once: the You screen shows your name,
     // member ID and balance even with no internet.
     const cached = readCache<Profile>(`profile_${uid}`);
@@ -174,6 +188,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         subscribeToProfile(s.user.id);
       } else {
         setProfile(null);
+        // Signed out (here or on another device): the device cache goes too.
+        void clearDeviceCache();
         if (channelRef.current) {
           try { supabase.removeChannel(channelRef.current); } catch {}
           channelRef.current = null;
@@ -222,10 +238,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { supabase.removeChannel(channelRef.current); } catch {}
       channelRef.current = null;
     }
+    const uid = session?.user?.id ?? null;
     await supabase.auth.signOut();
+    // Nothing cached on this device may outlive the signed-in account.
+    await clearDeviceCache(uid);
     setProfile(null);
     setSession(null);
-  }, []);
+  }, [session?.user?.id]);
 
   const value: AuthState = DISABLE_AUTH
     ? {

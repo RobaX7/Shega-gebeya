@@ -14,6 +14,12 @@ import ScrollToTop from './components/ScrollToTop';
 import { initTheme } from './lib/theme';
 import { initViewportSync } from './lib/viewport';
 import { installScrollMemory } from './lib/keep';
+import { installBootLog } from './lib/bootLog';
+import { readStoredUser } from './lib/authBoot';
+import { preloadDeviceCache, setCacheUid } from './lib/chatCache';
+
+// Tells a real page load apart from a screen mount in the console.
+installBootLog();
 
 // Paint the saved theme before the first render.
 initTheme();
@@ -87,15 +93,29 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <ScrollToTop />
-      <ToastProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
-  </React.StrictMode>
-);
+/**
+ * The device cache is read once, before the first render, so the chat, its
+ * messages and its deals paint on the first frame. The wait is capped at
+ * 600 ms inside preloadDeviceCache(); the page is never reloaded.
+ */
+function renderApp() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <BrowserRouter>
+        <ScrollToTop />
+        <ToastProvider>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
+
+const bootUser = readStoredUser();
+if (bootUser) setCacheUid(bootUser.id);
+
+preloadDeviceCache()
+  .catch(() => undefined)
+  .finally(renderApp);

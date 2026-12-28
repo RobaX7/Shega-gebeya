@@ -15,6 +15,7 @@ import { publicProducts } from '@/lib/productVisibility';
 import DealCard from '@/components/DealCard';
 import DealDetailsSheet from '@/components/DealDetailsSheet';
 import { dealStep } from '@/lib/dealStep';
+import { cachedDeals, cachedUi, saveDeals, saveUi, type LocalComposer } from '@/lib/chatCache';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
   linkOauthIdentity, TELEGRAM_BOT_USERNAME, releaseVerifiedTransfer, loadChatInfo,
@@ -125,21 +126,30 @@ export default function DealPanel({
   const { push } = useToast();
   const { profile, refreshProfile, user } = useAuth();
   const nav = useNavigate();
-  const [deals, setDeals] = useState<DealRow[]>([]);
+  /*
+   * The deal cards (and the composer) paint from the device cache first, so a
+   * return to the chat shows the same cards immediately and the server answers
+   * in the background. Money actions still read the fresh row.
+   */
+  const cached = cachedDeals<{ deals: DealRow[]; transfers: Record<string, TransferRow> }>(me, conversationId);
+  const localComposer = cachedUi<{ composer?: LocalComposer | null }>(me, conversationId)?.composer ?? null;
+  const [deals, setDeals] = useState<DealRow[]>(() => cached?.deals ?? []);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastErrorRef = useRef<string | null>(null);
   const reloadTimer = useRef<number | null>(null);
 
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [days, setDays] = useState('');
-  const [productId, setProductId] = useState('');
-  const [counterOf, setCounterOf] = useState<string | null>(null);
-  const [side, setSide] = useState<'selling' | 'buying'>(me === sellerId ? 'selling' : 'buying');
+  const [title, setTitle] = useState(() => localComposer?.title ?? '');
+  const [amount, setAmount] = useState(() => localComposer?.amount ?? '');
+  const [note, setNote] = useState(() => localComposer?.note ?? '');
+  const [days, setDays] = useState(() => localComposer?.days ?? '');
+  const [productId, setProductId] = useState(() => localComposer?.productId ?? '');
+  const [counterOf, setCounterOf] = useState<string | null>(() => localComposer?.counterOf ?? null);
+  const [side, setSide] = useState<'selling' | 'buying'>(
+    () => localComposer?.side ?? (me === sellerId ? 'selling' : 'buying')
+  );
   const [products, setProducts] = useState<Array<{ id: string; name: string; seller_id: string }>>([]);
-  const [transfers, setTransfers] = useState<Record<string, TransferRow>>({});
+  const [transfers, setTransfers] = useState<Record<string, TransferRow>>(() => cached?.transfers ?? {});
   // Channel name and link for the current step, plus the folded details.
   const [chats, setChats] = useState<Record<string, ChatInfo>>({});
   const [botTokenCheck, setBotTokenCheck] = useState('');
@@ -156,7 +166,7 @@ export default function DealPanel({
 
   // The composer has two steps: the deal, then the proof. Only the current
   // action is active, and the step survives leaving the screen.
-  const [stepNo, setStepNo] = useState<1 | 2>(1);
+  const [stepNo, setStepNo] = useState<1 | 2>(() => (localComposer?.stepNo === 2 ? 2 : 1));
   const [botAdded, setBotAdded] = useState<boolean | null>(null);
   // Whether the MelaSeek bot is already an admin of the channel for the deal
   // the seller is currently accepting. Detected, never asserted by the user.
@@ -169,10 +179,12 @@ export default function DealPanel({
 
   // The chosen product type drives everything: a listed type turns on the
   // verified transfer, free text or "Other" stays a plain escrow deal.
-  const [assetType, setAssetType] = useState<AssetType | null>(null);
+  const [assetType, setAssetType] = useState<AssetType | null>(
+    () => (localComposer?.assetType as AssetType | null) ?? null
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const transferOn = assetType !== null && assetType !== 'other';
-  const [assetRef, setAssetRef] = useState('');
+  const [assetRef, setAssetRef] = useState(() => localComposer?.assetRef ?? '');
   // Ownership is proven in the composer, so a listed type asks only for the
   // link, the connected platform, and the check button.
   const [botToken, setBotToken] = useState('');
@@ -245,13 +257,21 @@ export default function DealPanel({
         .from('transfer_offers')
         .select('*')
         .in('deal_id', rows.map((r) => r.id));
-      const map: Record<string, TransferRow> = {};
-      for (const row of (transferRows as TransferRow[]) ?? []) map[row.deal_id] = row;
-      setTransfers(map);
+      // A failed transfer read keeps the cached transfers instead of blanking
+      // the card.
+      if (transferRows) {
+        const map: Record<string, TransferRow> = {};
+        for (const row of transferRows as TransferRow[]) map[row.deal_id] = row;
+        setTransfers(map);
+        saveDeals(me, conversationId, { deals: rows, transfers: map });
+      } else {
+        saveDeals(me, conversationId, { deals: rows });
+      }
     } else {
       setTransfers({});
+      saveDeals(me, conversationId, { deals: rows, transfers: {} });
     }
-  }, [conversationId, buyerId, sellerId]);
+  }, [conversationId, buyerId, sellerId, me]);
 
   const scheduleLoad = useCallback(() => {
     if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
@@ -394,6 +414,35 @@ export default function DealPanel({
     // bar in the chat offers Continue.
     if (d.verification === 'pending' || d.verification === 'opened') openRef.current();
   }, [conversationId, user]);
+
+  /*
+   * The composer as the person left it: step, side, type, link, price, note.
+   * Written on every edit and read on mount, so switching to Telegram, or the
+   * app being killed, never empties an open offer form.
+   */
+  useEffect(() => {
+    if (!offerOpen) return;
+    const t = window.setTimeout(() => {
+      saveUi(me, conversationId, {
+        composer: {
+          stepNo, side, assetType, assetRef, title, amount, note, days, productId, counterOf,
+        },
+      });
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [
+    offerOpen, me, conversationId, stepNo, side, assetType, assetRef,
+    title, amount, note, days, productId, counterOf,
+  ]);
+
+  // The timeline gets its cards from the cache before the server answers.
+  const onDealsRef = useRef(onDeals);
+  useEffect(() => { onDealsRef.current = onDeals; });
+  useEffect(() => {
+    if (cached?.deals?.length) onDealsRef.current?.(cached.deals);
+    // Mount only: the live load below replaces this list in place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     void loadDraft();
@@ -593,6 +642,8 @@ export default function DealPanel({
     setAssetRef(''); setBotToken(''); setCheckResult(null);
     setDraftId(null); setDraftPass(null); setRestoredStart(null); setRestoredStatus(undefined);
     setStepNo(1); setBotAdded(null); setStepError(null);
+    // My own Cancel also clears the device copy of the form.
+    saveUi(me, conversationId, { composer: null });
   };
 
   // My own Cancel is the only thing that removes a draft (besides sending).
