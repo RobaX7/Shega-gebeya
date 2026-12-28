@@ -135,9 +135,12 @@ async function editMessage(
   chatId: number,
   messageId: number,
   text: string,
+  replyMarkup?: Record<string, unknown>,
 ): Promise<void> {
   await tgCall(token, 'editMessageText', {
     chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
 
@@ -162,6 +165,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const TG_BOT_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
 const TG_BOT_USERNAME = Deno.env.get('TELEGRAM_BOT_USERNAME') ?? 'MelaSeek_verify_bot';
+// The button that takes a person back to MelaSeek after a successful check.
+const MELASEEK_URL = Deno.env.get('MELASEEK_SITE_URL') ?? 'https://melaseek.com/deals';
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
@@ -195,6 +200,46 @@ type Update = {
 const displayName = (u?: TgUser | null) =>
   [u?.first_name, (u as { last_name?: string } | null)?.last_name].filter(Boolean).join(' ') ||
   u?.username || null;
+
+/** The channel link the buyer opens before the check. */
+function joinLink(facts: ChatFacts): string {
+  return facts.username
+    ? `https://t.me/${facts.username}`
+    : `https://t.me/c/${String(facts.chatId).replace(/^-100/, '')}`;
+}
+
+/** Join channel plus "I joined": the two buttons stay on screen on a retry. */
+function joinKeyboard(link: string, code: string) {
+  return {
+    inline_keyboard: [
+      [{ text: 'Join channel', url: link }],
+      [{ text: '✅ I joined', callback_data: `joined:${code}` }],
+    ],
+  };
+}
+
+/** The join prompt. A failed check keeps the same two buttons. */
+function joinText(title: string, notJoined = false) {
+  return notJoined
+    ? [
+      '<b>You haven\'t joined yet.</b>', '',
+      'Join the channel, then check again.', '',
+      `Channel: <b>${html(title)}</b>`,
+      'The seller must transfer the channel to this exact account.',
+    ].join('\n')
+    : [
+      '<b>Join the channel first</b>', '',
+      `Channel: <b>${html(title)}</b>`, '',
+      'Press Join. Then press “I joined”.',
+      'MelaSeek locks this Telegram account by itself.',
+      'The seller must transfer the channel to this exact account.',
+    ].join('\n');
+}
+
+/** "Joined ✓" with one button that takes the person back to MelaSeek. */
+const JOINED_KEYBOARD = {
+  inline_keyboard: [[{ text: 'Go back to MelaSeek', url: MELASEEK_URL }]],
+};
 
 /** Store every owner, admin and bot change. The SQL function also freezes a
  *  paid transfer when the bot lost access. */
@@ -316,7 +361,7 @@ async function autoLockBuyer(chatId: number, user: TgUser | undefined) {
     '<b>Joined ✓</b>', '',
     `Your Telegram account is now locked to <b>${html(facts.title ?? String(chatId))}</b>.`,
     'Go back to MelaSeek. Accept the offer and pay into escrow.',
-  ].join('\n'));
+  ].join('\n'), JOINED_KEYBOARD);
   if (done.seller_telegram_id) {
     await sendMessage(TG_BOT_TOKEN, Number(done.seller_telegram_id), [
       '<b>Buyer accepted and joined</b>', '',
@@ -488,24 +533,13 @@ Deno.serve(async (req) => {
           '<b>Joined ✓</b>', '',
           `Your Telegram account is now locked to <b>${html(joinFacts.title ?? chatTitle)}</b>.`,
           'Go back to MelaSeek. Accept the offer and pay into escrow.',
-        ].join('\n'));
+        ].join('\n'), JOINED_KEYBOARD);
         return new Response('ok');
       }
-      const link = joinFacts.username
-        ? `https://t.me/${joinFacts.username}`
-        : `https://t.me/c/${String(joinFacts.chatId).replace(/^-100/, '')}`;
-      await sendMessage(TG_BOT_TOKEN, chatId, [
-        '<b>Join the channel first</b>', '',
-        `Channel: <b>${html(joinFacts.title ?? chatTitle)}</b>`,
-        '',
-        'Press Join. When you are in, MelaSeek locks this Telegram account by itself.',
-        'The seller must transfer the channel to this exact account.',
-      ].join('\n'), {
-        inline_keyboard: [
-          [{ text: 'Join channel', url: link }],
-          [{ text: '✅ I joined', callback_data: `joined:${code}` }],
-        ],
-      });
+      await sendMessage(
+        TG_BOT_TOKEN, chatId, joinText(joinFacts.title ?? chatTitle),
+        joinKeyboard(joinLink(joinFacts), code),
+      );
       return new Response('ok');
     }
 
@@ -533,8 +567,10 @@ Deno.serve(async (req) => {
     const cq = update.callback_query;
     const from = cq.from;
     const raw = cq.data ?? '';
-    // "I joined" is the same check as Confirm: read the member list live.
-    const data = raw.startsWith('joined:') ? `confirm:${raw.slice('joined:'.length)}` : raw;
+    // "I joined" is the same check as Confirm: read the member list live. A
+    // join check keeps its buttons when the tap comes too early.
+    const isJoinCheck = raw.startsWith('joined:');
+    const data = isJoinCheck ? `confirm:${raw.slice('joined:'.length)}` : raw;
     const msg = cq.message;
     if (!from || !msg) {
       await answerCallback(TG_BOT_TOKEN, cq.id, 'This button is too old. Make a new code.');
@@ -565,6 +601,51 @@ Deno.serve(async (req) => {
       return new Response('ok');
     }
 
+    // The code expired before the person joined. Make a fresh one for the same
+    // offer and show the join prompt again.
+    if (data.startsWith('newjoin:')) {
+      const oldCode = data.slice('newjoin:'.length).toUpperCase();
+      const { data: row } = await admin.from('transfer_verify_codes')
+        .select('user_id,deal_id,role,asset_type,asset_ref')
+        .eq('code', oldCode)
+        .maybeSingle();
+      const old = row as {
+        user_id: string | null; deal_id: string | null; role: string;
+        asset_type: string; asset_ref: string;
+      } | null;
+      if (!old?.user_id || !old.deal_id) {
+        await answerCallback(TG_BOT_TOKEN, cq.id,
+          'This code is closed. Open MelaSeek and press Join and verify again.', true);
+        return new Response('ok');
+      }
+      const { data: made, error: madeError } = await admin.rpc('transfer_create_verify_code', {
+        p_user: old.user_id,
+        p_deal: old.deal_id,
+        p_role: old.role,
+        p_asset_type: old.asset_type,
+        p_asset_ref: old.asset_ref,
+      });
+      if (madeError) console.error(`transfer_create_verify_code(${oldCode}) failed: ${madeError.message}`);
+      const fresh = made as { success?: boolean; code?: string; error?: string } | null;
+      if (madeError || !fresh?.success || !fresh.code) {
+        await answerCallback(TG_BOT_TOKEN, cq.id,
+          fresh?.error ?? 'MelaSeek cannot make a new code now. Try again in a minute.', true);
+        return new Response('ok');
+      }
+      const freshFacts = await readChatAdmins(TG_BOT_TOKEN, old.asset_ref);
+      if (!freshFacts.ok) {
+        await answerCallback(TG_BOT_TOKEN, cq.id,
+          freshFacts.error ?? 'The bot cannot read the channel.', true);
+        return new Response('ok');
+      }
+      await answerCallback(TG_BOT_TOKEN, cq.id, 'New code made');
+      await sendMessage(
+        TG_BOT_TOKEN, msg.chat.id, joinText(freshFacts.title ?? old.asset_ref),
+        joinKeyboard(joinLink(freshFacts), fresh.code),
+      );
+      return new Response('ok');
+    }
+
     if (!data.startsWith('confirm:')) {
       await answerCallback(TG_BOT_TOKEN, cq.id, 'Unknown action.');
       return new Response('ok');
@@ -583,7 +664,20 @@ Deno.serve(async (req) => {
     } | null;
 
     if (!info?.ok) {
-      await answerCallback(TG_BOT_TOKEN, cq.id, info?.error ?? 'This code is not valid.', true);
+      const why = info?.error ?? 'This code is not valid.';
+      if (isJoinCheck && /expired|closed/i.test(why)) {
+        await answerCallback(TG_BOT_TOKEN, cq.id, 'This code expired.');
+        await editMessage(
+          TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+          [
+            '<b>Your code expired</b>', '',
+            'A code works for 10 minutes. Get a new one, then join and check again.',
+          ].join('\n'),
+          { inline_keyboard: [[{ text: '🔄 Get a new code', callback_data: `newjoin:${code}` }]] },
+        );
+        return new Response('ok');
+      }
+      await answerCallback(TG_BOT_TOKEN, cq.id, why, true);
       return new Response('ok');
     }
 
@@ -629,29 +723,66 @@ Deno.serve(async (req) => {
       return new Response('ok');
     }
     if (!result?.ok) {
-      await answerCallback(TG_BOT_TOKEN, cq.id, result?.error ?? 'The check did not pass.', true);
+      const why = result?.error ?? 'The check did not pass.';
+      if (isJoinCheck) {
+        // Not joined, or the code ran out: the person must be able to try again.
+        if (/expired|closed/i.test(why)) {
+          await answerCallback(TG_BOT_TOKEN, cq.id, 'This code expired.');
+          await editMessage(
+            TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+            [
+              '<b>Your code expired</b>', '',
+              'A code works for 10 minutes. Get a new one, then join and check again.',
+            ].join('\n'),
+            { inline_keyboard: [[{ text: '🔄 Get a new code', callback_data: `newjoin:${code}` }]] },
+          );
+          return new Response('ok');
+        }
+        await answerCallback(TG_BOT_TOKEN, cq.id, 'Not joined yet');
+        await editMessage(
+          TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+          joinText(facts.title ?? info.asset_ref ?? 'the channel', true),
+          joinKeyboard(joinLink(facts), code),
+        );
+        return new Response('ok');
+      }
+      await answerCallback(TG_BOT_TOKEN, cq.id, why, true);
       await editMessage(
         TG_BOT_TOKEN, msg.chat.id, msg.message_id,
-        ['<b>MelaSeek verification</b>', '', `❌ ${html(result?.error ?? 'The check did not pass.')}`].join('\n'),
+        ['<b>MelaSeek verification</b>', '', `❌ ${html(why)}`].join('\n'),
       );
       return new Response('ok');
     }
 
-    await answerCallback(TG_BOT_TOKEN, cq.id, 'Confirmed');
-    await editMessage(
-      TG_BOT_TOKEN, msg.chat.id, msg.message_id,
-      [
-        '<b>MelaSeek verification</b>',
-        '',
-        `✅ ${html(facts.title ?? info.asset_ref ?? 'channel')}`,
-        html(result.message ?? 'Verified. Go back to MelaSeek.'),
-        '',
-        `You: ${html(displayName(from) ?? 'Telegram account')}` +
-          (from.username ? ` · @${html(from.username)}` : ''),
-        `Telegram id: <code>${from.id}</code>`,
-        'This code cannot be used again.',
-      ].join('\n'),
-    );
+    await answerCallback(TG_BOT_TOKEN, cq.id, isJoinCheck ? 'Joined' : 'Confirmed');
+    if (isJoinCheck) {
+      // One clear end state, and one button back to MelaSeek.
+      await editMessage(
+        TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+        [
+          '<b>Joined ✓</b>',
+          '',
+          `Your Telegram account is now locked to <b>${html(facts.title ?? info.asset_ref ?? 'the channel')}</b>.`,
+          'Go back to MelaSeek. Accept the offer and pay into escrow.',
+        ].join('\n'),
+        JOINED_KEYBOARD,
+      );
+    } else {
+      await editMessage(
+        TG_BOT_TOKEN, msg.chat.id, msg.message_id,
+        [
+          '<b>MelaSeek verification</b>',
+          '',
+          `✅ ${html(facts.title ?? info.asset_ref ?? 'channel')}`,
+          html(result.message ?? 'Verified. Go back to MelaSeek.'),
+          '',
+          `You: ${html(displayName(from) ?? 'Telegram account')}` +
+            (from.username ? ` · @${html(from.username)}` : ''),
+          `Telegram id: <code>${from.id}</code>`,
+          'This code cannot be used again.',
+        ].join('\n'),
+      );
+    }
 
     // Tell the seller, in Telegram, exactly who must receive the channel.
     if (result.locked && result.seller_telegram_id) {

@@ -13,6 +13,7 @@ import { birr } from '@/lib/utils';
 import { offerView } from '@/lib/offerActions';
 import { publicProducts } from '@/lib/productVisibility';
 import DealCard from '@/components/DealCard';
+import DealDetailsSheet from '@/components/DealDetailsSheet';
 import { dealStep } from '@/lib/dealStep';
 import {
   ASSET_OPTIONS, assetOption, OFFER_FIELDS, runOwnershipPrecheck, loadIdentities,
@@ -150,7 +151,6 @@ export default function DealPanel({
   const [logBusy, setLogBusy] = useState(false);
 
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [detailMore, setDetailMore] = useState(false);
   const [detailAudit, setDetailAudit] = useState<AuditRow[] | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
 
@@ -1883,7 +1883,6 @@ export default function DealPanel({
   // chat provides. When no slot exists yet, it stays here so nothing vanishes.
   const openDetail = (dealId: string) => {
     setDetailId(dealId);
-    setDetailMore(false);
     setDetailAudit(null);
     const t = transfers[dealId];
     if (t && (t.method === 'telegram_channel' || t.method === 'telegram_group')) {
@@ -1906,221 +1905,24 @@ export default function DealPanel({
 
   const closeDetail = () => {
     setDetailId(null);
-    setDetailMore(false);
     setDetailAudit(null);
+  };
+
+  // The short id is for reading. Copy puts the full id on the clipboard so
+  // support can find the exact deal.
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      push('Copied', 'success');
+    } catch {
+      push('Copy failed. Select the text and copy it.', 'error');
+    }
   };
 
   const detailDeal = detailId ? deals.find((d) => d.id === detailId) ?? null : null;
   const detailTransfer = detailId ? (transfers[detailId] ?? null) : null;
   const detailChat = detailId ? (chats[detailId] ?? null) : null;
 
-  const methodLabel = (m: string | null | undefined) => {
-    const map: Record<string, string> = {
-      telegram_channel: 'Telegram channel transfer',
-      telegram_group: 'Telegram group transfer',
-      discord: 'Discord transfer',
-      github: 'GitHub transfer',
-      youtube: 'YouTube transfer',
-      domain: 'Domain transfer',
-      telegram_bot: 'Telegram bot transfer',
-    };
-    return m ? (map[m] ?? m) : 'Standard escrow';
-  };
-
-  const detailSheet = detailDeal ? createPortal(
-    <div
-      className="fixed inset-0 z-[96] flex items-end justify-center bg-black/50 p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Deal details"
-      onClick={closeDetail}
-    >
-      <div
-        className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-[22px] bg-surface p-4 sheet-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {detailChat?.photo_url ? (
-              <img
-                src={detailChat.photo_url}
-                alt=""
-                className="w-12 h-12 rounded-full object-cover ring-1 ring-hairline/[0.08] shrink-0"
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-full bg-accent/12 text-accent flex items-center justify-center text-[17px] font-extrabold shrink-0">
-                {(detailChat?.title || detailTransfer?.asset_chat_title || detailTransfer?.asset_ref || detailDeal.title || '?').slice(0, 1).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-[15px] font-bold text-fg truncate">
-                {detailChat?.title || detailTransfer?.asset_chat_title || detailTransfer?.asset_ref || detailDeal.title || 'Not available'}
-              </p>
-              <p className="text-[11.5px] text-muted truncate">
-                {LABEL[detailDeal.status] ?? detailDeal.status}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={closeDetail}
-            aria-label="Close"
-            className="w-8 h-8 -mt-1 -mr-1 rounded-full text-muted flex items-center justify-center shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="mt-3 space-y-1 text-[12.5px]">
-          <p className="flex items-start justify-between gap-3">
-            <span className="text-muted shrink-0">Deal ID</span>
-            <span className="font-semibold text-fg text-right break-all">{detailDeal.id || 'Not available'}</span>
-          </p>
-          <p className="flex items-start justify-between gap-3">
-            <span className="text-muted shrink-0">Date and time</span>
-            <span className="font-semibold text-fg text-right">
-              {detailDeal.created_at ? new Date(detailDeal.created_at).toLocaleString() : 'Not available'}
-            </span>
-          </p>
-          <p className="flex items-start justify-between gap-3">
-            <span className="text-muted shrink-0">Amount</span>
-            <span className="font-bold text-fg text-right tabular-nums">{birr(Number(detailDeal.amount))}</span>
-          </p>
-          <p className="flex items-start justify-between gap-3">
-            <span className="text-muted shrink-0">Status</span>
-            <span className="font-semibold text-fg text-right">{LABEL[detailDeal.status] ?? detailDeal.status ?? 'Not available'}</span>
-          </p>
-        </div>
-
-        {!detailMore && (
-          <button
-            type="button"
-            onClick={() => setDetailMore(true)}
-            className="mt-3 h-10 w-full rounded-xl bg-surface2 text-fg text-[12.5px] font-bold"
-          >
-            More
-          </button>
-        )}
-
-        {detailMore && (
-          <div className="mt-3 border-t border-hairline/[0.07] pt-3 space-y-2 text-[12.5px]">
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Channel link</span>
-              {detailChat?.link ? (
-                <a href={detailChat.link} target="_blank" rel="noreferrer" className="font-semibold text-accent text-right break-all">
-                  {detailChat.link}
-                </a>
-              ) : detailTransfer?.asset_ref ? (
-                <a
-                  href={`https://t.me/${String(detailTransfer.asset_ref).replace(/^@/, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-accent text-right break-all"
-                >
-                  {`https://t.me/${String(detailTransfer.asset_ref).replace(/^@/, '')}`}
-                </a>
-              ) : (
-                <span className="font-semibold text-fg text-right">Not available</span>
-              )}
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Description</span>
-              <span className="font-semibold text-fg text-right break-words">
-                {detailDeal.note || 'Not available'}
-              </span>
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Buyer</span>
-              <span className="font-semibold text-fg text-right break-words">
-                {detailDeal.buyer_id === me
-                  ? `You${detailTransfer?.buyer_tg_username ? ` @${detailTransfer.buyer_tg_username}` : ''}`
-                  : (peerName || 'Buyer')}
-              </span>
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Seller</span>
-              <span className="font-semibold text-fg text-right break-words">
-                {detailDeal.seller_id === me ? 'You' : (peerName || 'Seller')}
-              </span>
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Payment method</span>
-              <span className="font-semibold text-fg text-right">
-                {methodLabel(detailTransfer?.method)}
-              </span>
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Verification result</span>
-              <span className="font-semibold text-fg text-right break-words">
-                {detailTransfer?.ownership_verified_at
-                  ? `Ownership verified ${new Date(detailTransfer.ownership_verified_at).toLocaleString()}`
-                  : (detailTransfer?.last_check?.reason || 'Not available')}
-              </span>
-            </p>
-            <p className="flex items-start justify-between gap-3">
-              <span className="text-muted shrink-0">Reason</span>
-              <span className="font-semibold text-fg text-right break-words">
-                {(detailAudit || []).map((r) => r.detail?.reason).filter(Boolean)[0]
-                  || detailTransfer?.last_check?.reason
-                  || 'Not available'}
-              </span>
-            </p>
-
-            <div className="pt-1">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Timeline</p>
-              {detailBusy && (
-                <p className="mt-1 text-[11px] text-muted flex items-center gap-1.5">
-                  <Loader2 size={11} className="animate-spin" /> Loading…
-                </p>
-              )}
-              {!detailBusy && (detailAudit && detailAudit.length > 0) && (
-                <div className="mt-1 space-y-1">
-                  {detailAudit.map((row) => (
-                    <div key={row.id} className="rounded-xl bg-surface2/60 p-2">
-                      <p className="text-[10.5px] font-semibold text-fg break-words">
-                        {row.action.replace('status:', 'Now: ').replace(/_/g, ' ')}
-                      </p>
-                      {row.detail?.reason && (
-                        <p className="text-[10px] text-muted break-words">{row.detail.reason}</p>
-                      )}
-                      {row.detail?.note && (
-                        <p className="text-[10px] text-muted break-words">{row.detail.note}</p>
-                      )}
-                      <p className="text-[9.5px] text-faint">{new Date(row.created_at).toLocaleString()}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {!detailBusy && (!detailAudit || detailAudit.length === 0) && (
-                <div className="mt-1 space-y-0.5 text-[10.5px] text-muted">
-                  <p>Offer sent: {detailDeal.created_at ? new Date(detailDeal.created_at).toLocaleString() : 'Not available'}</p>
-                  <p>Ownership verified: {detailTransfer?.ownership_verified_at ? new Date(detailTransfer.ownership_verified_at).toLocaleString() : 'Not available'}</p>
-                  <p>Transfer checked: {detailTransfer?.transfer_verified_at ? new Date(detailTransfer.transfer_verified_at).toLocaleString() : 'Not available'}</p>
-                  <p>Review started: {detailTransfer?.review_started_at ? new Date(detailTransfer.review_started_at).toLocaleString() : 'Not available'}</p>
-                  <p>Bot removed: {detailTransfer?.bot_removed_at ? new Date(detailTransfer.bot_removed_at).toLocaleString() : 'Not available'}</p>
-                </div>
-              )}
-            </div>
-
-            {detailTransfer?.last_check?.reason && (
-              <p className="text-[10.5px] leading-relaxed text-muted break-words">
-                Last check: {detailTransfer.last_check.reason}
-              </p>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={closeDetail}
-          className="mt-3 h-10 w-full rounded-2xl bg-surface2 text-fg text-[13px] font-bold"
-        >
-          Close
-        </button>
-      </div>
-    </div>,
-    document.body,
-  ) : null;
 
   const cardNodes = deals.map((d) => {
     const isActive = d.id === deal.id;
@@ -2146,6 +1948,7 @@ export default function DealPanel({
         secondary={isActive ? secondary : null}
         details={isActive ? details : null}
         compact={FINISHED.includes(d.status)}
+        complete={d.status === 'released'}
         onOpen={FINISHED.includes(d.status) ? () => openDetail(d.id) : undefined}
       />
     );
@@ -2166,7 +1969,19 @@ export default function DealPanel({
       {cardNode}
       {paySheet}
       {statsSheet}
-      {detailSheet}
+      {detailDeal && (
+        <DealDetailsSheet
+          deal={detailDeal}
+          transfer={detailTransfer}
+          chat={detailChat}
+          audit={detailAudit}
+          busy={detailBusy}
+          me={me}
+          peerName={peerName}
+          onCopy={(text) => { void copyText(text); }}
+          onClose={closeDetail}
+        />
+      )}
     </>
   );
 }

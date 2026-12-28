@@ -15,6 +15,8 @@ export interface DealCardProps {
   step: StepModel;
   busy?: boolean;
   compact?: boolean;
+  /** A completed deal: green text and a light green accent. */
+  complete?: boolean;
   onAction?: () => void;
   /** Re-check whether the bot is an admin of this deal's channel. */
   onCheck?: () => void;
@@ -33,7 +35,7 @@ const CTA =
   + 'active:scale-[0.99] transition disabled:opacity-50 bg-solid text-onbrand shadow-float';
 
 export default function DealCard({
-  title, amount, statusLabel, step, busy, compact, onAction, onCheck, onOpen, extra, secondary, details,
+  title, amount, statusLabel, step, busy, compact, complete, onAction, onCheck, onOpen, extra, secondary, details,
 }: DealCardProps) {
   const { push } = useToast();
   const [now, setNow] = useState(() => Date.now());
@@ -57,12 +59,20 @@ export default function DealCard({
         <button
           type="button"
           onClick={onOpen}
-          className="max-w-3xl mx-auto w-full rounded-2xl bg-surface/80 ring-1 ring-hairline/[0.06] px-3 py-2 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+          className={`max-w-3xl mx-auto w-full rounded-2xl ring-1 px-3 py-2 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition ${
+            complete
+              ? 'bg-accent/[0.07] ring-accent/25'
+              : 'bg-surface/80 ring-hairline/[0.06]'
+          }`}
         >
-          <p className="text-[13px] font-bold text-fg truncate">{title}</p>
+          <p className={`text-[13px] font-bold truncate ${complete ? 'text-accent' : 'text-fg'}`}>{title}</p>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-bold text-muted">{statusLabel}</span>
-            <span className="text-[13px] font-extrabold text-fg tabular-nums">{amount}</span>
+            {complete ? (
+              <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-bold text-accent">Deal complete ✓</span>
+            ) : (
+              <span className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-bold text-muted">{statusLabel}</span>
+            )}
+            <span className={`text-[13px] font-extrabold tabular-nums ${complete ? 'text-accent' : 'text-fg'}`}>{amount}</span>
           </div>
         </button>
       </div>
