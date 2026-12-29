@@ -1,0 +1,89 @@
+From 734fc49c7ca48cbbd663bd07d372f0052a40af68 Mon Sep 17 00:00:00 2001
+From: Buffy <buffy@local>
+Date: Sat, 28 Nov 2026 10:14:50 +0000
+Subject: [PATCH] Point the receipt bridge at shegapromotion.com on DirectAdmin
+
+The Ethiopian fetcher now runs in a DirectAdmin document root, so the bridge
+moved from plesk/ to directadmin/ and the default proxy URL follows the new
+domain.
+---
+ .env.example                     |  6 +++---
+ app/config.py                    |  8 +++++---
+ {plesk => directadmin}/fetch.php | 11 ++++++++---
+ 3 files changed, 16 insertions(+), 9 deletions(-)
+ rename {plesk => directadmin}/fetch.php (90%)
+
+diff --git a/.env.example b/.env.example
+index 69dafc8..b572e2c 100644
+--- a/.env.example
++++ b/.env.example
+@@ -3,9 +3,9 @@
+ 
+ # --- Telebirr receipt access ---
+ TELEBIRR_RECEIPT_BASE=https://transactioninfo.ethiotelecom.et/receipt/
+-# Plesk bridge script that can reach Ethio Telecom from inside Ethiopia
+-TELEBIRR_PROXY_URL=https://your-domain.example/fetch.php
+-# Shared secret for the bridge. Must match proxy_secret.php on the Plesk host.
++# Bridge script on the Ethiopian host (DirectAdmin public_html/fetch.php).
++TELEBIRR_PROXY_URL=https://shegapromotion.com/fetch.php
++# Shared secret for the bridge. Must match proxy_secret.php on that host.
+ # Leave empty only while migrating; the bridge rejects unsigned callers.
+ TELEBIRR_PROXY_SECRET=
+ 
+diff --git a/app/config.py b/app/config.py
+index 15eef42..4de71a7 100644
+--- a/app/config.py
++++ b/app/config.py
+@@ -21,12 +21,14 @@ class Settings:
+         self.telebirr_merchant_name = _get("TELEBIRR_MERCHANT_NAME", required=False)
+         self.telebirr_merchant_phone = _get("TELEBIRR_MERCHANT_PHONE", required=False)
+ 
+-        # The Plesk bridge that can reach Ethio Telecom from inside Ethiopia.
++        # The bridge on the Ethiopian host that can reach Ethio Telecom. It is
++        # deployed as DirectAdmin document root /fetch.php:
++        #   /home/<user>/domains/sheapromotion.com/public_html/fetch.php
+         self.telebirr_proxy_url = _get(
+             "TELEBIRR_PROXY_URL",
+-            "https://nexocodes.pro.et/fetch.php",
++            "https://shegapromotion.com/fetch.php",
+         )
+-        # Shared secret with proxy_secret.php on the Plesk host. When set, every
++        # Shared secret with proxy_secret.php on the bridge host. When set, every
+         # bridge response must carry a valid HMAC or it is rejected.
+         self.telebirr_proxy_secret = _get("TELEBIRR_PROXY_SECRET", "", required=False)
+ 
+diff --git a/plesk/fetch.php b/directadmin/fetch.php
+similarity index 90%
+rename from plesk/fetch.php
+rename to directadmin/fetch.php
+index 7319d4a..f337e8b 100644
+--- a/plesk/fetch.php
++++ b/directadmin/fetch.php
+@@ -1,8 +1,12 @@
+ <?php
+ /**
+  * Telebirr receipt bridge for a host that can reach Ethio Telecom from inside
+- * Ethiopia (the Plesk box). The verifier runs elsewhere; this script is the
+- * only thing that talks to transactioninfo.ethiotelecom.et.
++ * Ethiopia. The verifier runs elsewhere; this script is the only thing that
++ * talks to transactioninfo.ethiotelecom.et.
++ *
++ * DirectAdmin deployment: upload this file into the domain's document root,
++ *   /home/<user>/domains/sheapromotion.com/public_html/fetch.php
++ * so it answers at https://shegapromotion.com/fetch.php.
+  *
+  * Contract
+  *   GET  fetch.php?id=<REF>   header: X-Proxy-Secret: <secret>
+@@ -43,7 +47,8 @@ function fail(int $code, string $error, array $extra = []): void
+ /**
+  * Secret resolution order:
+  *   1. TELEBIRR_PROXY_SECRET in the PHP environment
+- *   2. /home/<user>/proxy_secret.php  (one level above httpdocs)
++ *   2. <domain root>/proxy_secret.php  (one level above public_html, i.e.
++ *      /home/<user>/domains/sheapromotion.com/proxy_secret.php)
+  *   3. proxy_secret.php next to this script
+  * A PHP file that only returns a string prints nothing when requested directly.
+  */
+-- 
+2.43.0
+

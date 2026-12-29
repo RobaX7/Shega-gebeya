@@ -755,11 +755,20 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
    * (keyboard, growing composer) or the content grows (a picture, the offer
    * card), but never while the reader is up the history.
    */
+  /*
+   * Hide the list on the way into a thread. It is shown again inside the first
+   * layout pass, after the bottom pin has run, so no pre-pin frame is ever
+   * painted. A direct style write, so the reveal costs no extra render.
+   */
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el) el.style.visibility = 'hidden';
+    firstLayout.current = true;
+  }, [id]);
+
   useEffect(() => {
     if (!id) return;
     stickRef.current = true;
-    firstLayout.current = true;
-    prevCount.current = 0;
     unseenRef.current = 0;
     setUnseen(0);
     const el = listRef.current;
@@ -777,11 +786,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     ro.observe(el);
     if (contentRef.current) ro.observe(contentRef.current);
     pinToLatest(false);
-    const raf = requestAnimationFrame(() => {
-      if (stickRef.current) pinToLatest(false);
-    });
     return () => {
-      cancelAnimationFrame(raf);
       ro.disconnect();
       el.removeEventListener('scroll', onScroll);
       smoothCancel.current?.();
@@ -808,6 +813,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       unseenRef.current = 0;
       setUnseen(0);
       pinToLatest(false);
+      // The bottom pin has settled: show the list for this very frame.
+      const el = listRef.current;
+      if (el) el.style.visibility = 'visible';
       return;
     }
     if (added <= 0 && !forcePin.current) return;
@@ -1409,9 +1417,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       <div className="relative flex-1 min-h-0">
       <div
         ref={listRef}
-        className="h-full overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
-        /* The browser's own scroll anchoring fights our pinning, so it is off. */
-        style={{ overflowAnchor: 'none' }}
+        className="h-full overflow-y-scroll overscroll-contain px-3 py-4 no-scrollbar"
+        /* The browser's own scroll anchoring fights our pinning, so it is off.
+           The gutter is always reserved, so a scrollbar can never appear mid-
+           paint and shift the messages sideways. The list stays hidden until
+           the first layout-effect pin settles (see the effects above). */
+        style={{ overflowAnchor: 'none', scrollbarGutter: 'stable', visibility: 'hidden' } as React.CSSProperties}
         /* Tapping the conversation dismisses the keyboard; scrolling must NOT.
            Only a motionless tap closes it, so a swipe keeps the keyboard up. */
         onPointerDown={(e) => {

@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Search, Users, Receipt, CreditCard, Wallet, Scale,
   Store, ClipboardList, Package, RotateCcw, Tag, Archive, ShoppingCart,
-  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images, BellRing
+  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images, BellRing, Coins
 } from 'lucide-react';
 
 type Item = { to: string; label: string; icon: typeof Package; end?: boolean };
@@ -36,7 +36,8 @@ const folders: Folder[] = [
       { to: '/admin/payment-checks', label: 'Payment checks', icon: ShieldAlert },
       { to: '/admin/wallet', label: 'Wallet requests', icon: Wallet },
       { to: '/admin/disputes', label: 'Disputes', icon: Scale },
-      { to: '/admin/transfers', label: 'Verified transfers', icon: ShieldAlert }
+      { to: '/admin/transfers', label: 'Verified transfers', icon: ShieldAlert },
+      { to: '/admin/usdt', label: 'P2P USDT', icon: Coins }
     ]
   },
   {
@@ -127,6 +128,7 @@ export default function AdminLayout() {
       void import('./AdminPaymentIssues');
       void import('./AdminDisputes');
       void import('./AdminTransfers');
+      void import('./AdminUsdt');
       void import('./AdminSellerApps');
       void import('./AdminSellerProducts');
       void import('./AdminPush');

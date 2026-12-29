@@ -31,6 +31,7 @@ async function readFunctionError(error: { message?: string; context?: unknown })
  * words for the panel. Keep the two lists in step.
  */
 export type AssetType =
+  | 'usdt'
   | 'telegram_channel' | 'telegram_group' | 'telegram_bot'
   | 'youtube' | 'tiktok' | 'instagram' | 'game_account'
   | 'github' | 'domain' | 'discord' | 'other';
@@ -53,6 +54,7 @@ export interface AssetOption {
  * "Other (not verified)" is last: it is a normal escrow deal, not a transfer.
  */
 export const ASSET_OPTIONS: AssetOption[] = [
+  { value: 'usdt', label: 'USDT (P2P)', method: 'manual', risk: 'standard', hint: 'USDT amount and rate in ETB' },
   { value: 'telegram_channel', label: 'Telegram channel', method: 'telegram_channel', risk: 'standard', hint: '@channel or t.me/channel' },
   { value: 'telegram_group', label: 'Telegram group', method: 'telegram_group', risk: 'standard', hint: '@group or t.me/group' },
   { value: 'telegram_bot', label: 'Telegram bot', method: 'telegram_bot', risk: 'standard', hint: '@mybot' },
@@ -100,6 +102,12 @@ export interface OfferFields {
 }
 
 export const OFFER_FIELDS: Record<AssetType, OfferFields> = {
+  usdt: {
+    refLabel: 'USDT',
+    refHelp: 'Peer-to-peer USDT. The buyer sends birr, the seller sends USDT. MelaSeek holds nothing.',
+    identity: null,
+    autoCheck: false,
+  },
   telegram_channel: {
     refLabel: '@channel or t.me/channel',
     refHelp: 'The MelaSeek bot must be an admin of the channel. It confirms you are the creator.',

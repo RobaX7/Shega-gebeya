@@ -1,0 +1,394 @@
+import { useState } from 'react';
+import {
+  Search, Package, Copy, Loader2, AlertTriangle, RotateCcw
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { birr } from '@/lib/utils';
+import { useToast } from '@/context/ToastContext';
+
+type Result =
+  | { kind: 'order'; order: any; items: any[]; profile: any }
+  | { kind: 'product'; product: any; orders: any[] }
+  | { kind: 'user'; profile: any; orders: any[]; purchases: any[] }
+  | null;
+
+export default function AdminLookup() {
+  const { push } = useToast();
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result>(null);
+  const [refundNote, setRefundNote] = useState('');
+
+  const search = async () => {
+    // Strip leading '#' and whitespace
+    const raw = q.trim().replace(/^#/, '');
+    if (!raw) return;
+
+    setBusy(true);
+    setResult(null);
+
+    try {
+      // ---- 1. Email ----
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+        const { data: profile } = await supabase
+          .from('profiles').select('*').eq('email', raw).maybeSingle();
+        if (profile) {
+          const [{ data: orders }, { data: items }] = await Promise.all([
+            supabase.from('orders').select('*').eq('user_id', profile.id)
+              .order('created_at', { ascending: false }),
+            supabase.from('digital_product_items').select('*')
+              .eq('assigned_user_id', profile.id)
+          ]);
+          setResult({ kind: 'user', profile, orders: orders ?? [], purchases: items ?? [] });
+          setBusy(false);
+          return;
+        }
+      }
+
+      // ---- 2. UUID exact match (36 chars) ----
+      if (raw.length === 36) {
+        const [orderRes, productRes] = await Promise.all([
+          supabase.from('orders').select('*').eq('id', raw).maybeSingle(),
+          supabase.from('products').select('*').eq('id', raw).maybeSingle()
+        ]);
+
+        if (orderRes.data) {
+          const order = orderRes.data;
+          const [{ data: items }, { data: profile }] = await Promise.all([
+            supabase.from('order_items').select('*').eq('order_id', order.id),
+            supabase.from('profiles').select('*').eq('id', order.user_id).maybeSingle()
+          ]);
+          setResult({ kind: 'order', order, items: items ?? [], profile });
+          setBusy(false);
+          return;
+        }
+
+        if (productRes.data) {
+          const product = productRes.data;
+          const { data: orderItems } = await supabase
+            .from('order_items')
+            .select('*, order:orders(*)')
+            .eq('product_id', product.id)
+            .order('id', { ascending: false })
+            .limit(50);
+          setResult({ kind: 'product', product, orders: orderItems ?? [] });
+          setBusy(false);
+          return;
+        }
+      }
+
+      // ---- 3. Short ID → fetch recent and prefix-match client side ----
+      if (raw.length >= 4 && /^[0-9a-f]+$/i.test(raw)) {
+        // recent orders
+        const { data: recentOrders } = await supabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(500);
+
+        const matchedOrder = (recentOrders ?? []).find((o: any) => o.id.startsWith(raw));
+        if (matchedOrder) {
+          const [{ data: items }, { data: profile }] = await Promise.all([
+            supabase.from('order_items').select('*').eq('order_id', matchedOrder.id),
+            supabase.from('profiles').select('*').eq('id', matchedOrder.user_id).maybeSingle()
+          ]);
+          setResult({ kind: 'order', order: matchedOrder, items: items ?? [], profile });
+          setBusy(false);
+          return;
+        }
+
+        // recent products
+        const { data: recentProducts } = await supabase
+          .from('products')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(500);
+
+        const matchedProduct = (recentProducts ?? []).find((p: any) => p.id.startsWith(raw));
+        if (matchedProduct) {
+          const { data: orderItems } = await supabase
+            .from('order_items')
+            .select('*, order:orders(*)')
+            .eq('product_id', matchedProduct.id)
+            .order('id', { ascending: false })
+            .limit(50);
+          setResult({ kind: 'product', product: matchedProduct, orders: orderItems ?? [] });
+          setBusy(false);
+          return;
+        }
+      }
+
+      push('Nothing found for that query', 'error');
+    } catch (e) {
+      push(String(e), 'error');
+    }
+
+    setBusy(false);
+  };
+
+  const refund = async (orderId: string) => {
+    if (!confirm('Refund this order? Amount will be credited to the user wallet.')) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('admin_refund_order', {
+      p_order: orderId,
+      p_note: refundNote.trim() || null
+    });
+    setBusy(false);
+    if (error) return push(error.message, 'error');
+    push('Order refunded', 'success');
+    setRefundNote('');
+    search();
+  };
+
+  const copy = (t: string) => {
+    navigator.clipboard.writeText(t);
+    push('Copied', 'success');
+  };
+
+  return (
+    <div>
+      <h2 className="font-bold">Lookup</h2>
+      <p className="text-[11px] text-ink-500 mt-1">
+        Paste any order ID, product ID, or user email. <code className="font-mono">#</code> prefix is fine.
+      </p>
+
+      <div className="mt-3 flex gap-2">
+        <div className="flex-1 flex items-center gap-2 h-11 px-3 rounded-xl bg-white border border-ink-900/10">
+          <Search size={15} className="text-ink-500 shrink-0" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && search()}
+            placeholder="#orderId / productId / email"
+            className="flex-1 bg-transparent outline-none text-sm font-mono"
+          />
+        </div>
+        <button
+          disabled={busy}
+          onClick={search}
+          className="h-11 px-4 rounded-xl bg-brand-600 text-white text-sm font-semibold disabled:opacity-60"
+        >
+          {busy ? <Loader2 size={14} className="animate-spin" /> : 'Search'}
+        </button>
+      </div>
+
+      {!result && !busy && (
+        <div className="mt-16 text-center">
+          <div className="w-20 h-20 rounded-3xl bg-ink-900/5 flex items-center justify-center mx-auto">
+            <Search size={24} className="text-ink-500" />
+          </div>
+          <p className="mt-4 font-semibold text-sm">Search by any ID</p>
+          <p className="text-[11px] text-ink-500 mt-1 max-w-xs mx-auto">
+            Customer sends order ID → paste it here → see full details, refund if needed.
+          </p>
+        </div>
+      )}
+
+      {result?.kind === 'order' && (
+        <OrderView
+          order={result.order}
+          items={result.items}
+          profile={result.profile}
+          onRefund={refund}
+          refundNote={refundNote}
+          setRefundNote={setRefundNote}
+          busy={busy}
+          copy={copy}
+        />
+      )}
+      {result?.kind === 'product' && (
+        <ProductView product={result.product} orders={result.orders} copy={copy} />
+      )}
+      {result?.kind === 'user' && (
+        <UserView profile={result.profile} orders={result.orders} purchases={result.purchases} copy={copy} />
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-4 bg-white rounded-2xl p-4 shadow-card">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-ink-500">{title}</p>
+      <div className="mt-2 space-y-1.5">{children}</div>
+    </div>
+  );
+}
+
+function KV({ label, value, onCopy }: { label: string; value: string; onCopy?: () => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[11px] text-ink-500 w-24 shrink-0">{label}</span>
+      <span className="flex-1 text-xs font-medium break-all">{value}</span>
+      {onCopy && (
+        <button onClick={onCopy} className="p-1.5 rounded-lg bg-ink-900/5 shrink-0">
+          <Copy size={11} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function OrderView({
+  order, items, profile, onRefund, refundNote, setRefundNote, busy, copy
+}: any) {
+  const refundable = ['paid', 'processing', 'completed'].includes(order.status);
+
+  return (
+    <>
+      <Section title="Order">
+        <KV label="Order ID" value={order.id} onCopy={() => copy(order.id)} />
+        <KV label="Status" value={order.status.replace('_', ' ')} />
+        <KV label="Total" value={birr(order.total)} />
+        <KV label="Created" value={new Date(order.created_at).toLocaleString()} />
+        {order.paid_at && <KV label="Paid" value={new Date(order.paid_at).toLocaleString()} />}
+        {order.payment_txn_id && <KV label="Txn ID" value={order.payment_txn_id} onCopy={() => copy(order.payment_txn_id)} />}
+        {order.payment_note && <KV label="Note" value={order.payment_note} />}
+      </Section>
+
+      {(order.contact_email || order.contact_phone || order.contact_telegram || order.contact_account_id) && (
+        <Section title="Delivery info">
+          {order.contact_email && <KV label="Email" value={order.contact_email} onCopy={() => copy(order.contact_email)} />}
+          {order.contact_phone && <KV label="Phone" value={order.contact_phone} onCopy={() => copy(order.contact_phone)} />}
+          {order.contact_telegram && <KV label="Telegram" value={'@' + order.contact_telegram} onCopy={() => copy('@' + order.contact_telegram)} />}
+          {order.contact_account_id && <KV label="Account" value={order.contact_account_id} onCopy={() => copy(order.contact_account_id)} />}
+        </Section>
+      )}
+
+      {profile && (
+        <Section title="Customer">
+          <KV label="Name" value={profile.full_name || '—'} />
+          <KV label="Email" value={profile.email} onCopy={() => copy(profile.email)} />
+          <KV label="User ID" value={profile.id} onCopy={() => copy(profile.id)} />
+          <KV label="Balance" value={birr(profile.balance)} />
+        </Section>
+      )}
+
+      <Section title={`Items (${items.length})`}>
+        {items.map((it: any) => (
+          <div key={it.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold truncate">{it.product_name}</p>
+              <p className="text-[11px] text-ink-500">{birr(Number(it.unit_price))} × {it.quantity}</p>
+            </div>
+            <p className="font-bold text-sm shrink-0">{birr(Number(it.unit_price) * it.quantity)}</p>
+          </div>
+        ))}
+      </Section>
+
+      {refundable && (
+        <div className="mt-4 bg-white rounded-2xl p-4 shadow-card border border-red-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={15} className="text-red-600" />
+            <p className="text-sm font-bold text-red-700">Refund order</p>
+          </div>
+          <p className="text-[11px] text-ink-500 mt-1">
+            Credits {birr(order.total)} to the customer wallet and releases assigned license keys.
+          </p>
+          <textarea
+            value={refundNote}
+            onChange={(e) => setRefundNote(e.target.value)}
+            rows={2}
+            placeholder="Reason (optional)"
+            className="inp mt-2"
+          />
+          <button
+            disabled={busy}
+            onClick={() => onRefund(order.id)}
+            className="mt-2 w-full h-11 rounded-xl bg-red-600 text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+          >
+            <RotateCcw size={14} /> Refund {birr(order.total)}
+          </button>
+        </div>
+      )}
+
+      {order.status === 'refunded' && (
+        <div className="mt-4 bg-blue-50 rounded-2xl p-4 border border-blue-200">
+          <p className="text-sm font-bold text-blue-900">Refunded</p>
+          <p className="text-[11px] text-blue-800 mt-0.5">
+            Amount was credited to the customer wallet.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ProductView({ product, orders, copy }: any) {
+  const totalSold = orders.reduce((s: number, o: any) => s + o.quantity, 0);
+  const revenue = orders
+    .filter((o: any) => ['paid', 'processing', 'completed'].includes(o.order?.status))
+    .reduce((s: number, o: any) => s + Number(o.unit_price) * o.quantity, 0);
+
+  return (
+    <>
+      <Section title="Product">
+        <KV label="Product ID" value={product.id} onCopy={() => copy(product.id)} />
+        <KV label="Name" value={product.name} />
+        <KV label="Price" value={birr(product.price)} />
+        <KV label="Stock" value={String(product.stock)} />
+        <KV label="SKU" value={product.sku || '—'} />
+        <KV label="Status" value={product.is_active ? 'active' : 'disabled'} />
+      </Section>
+
+      <Section title="Sales summary">
+        <KV label="Total sold" value={String(totalSold)} />
+        <KV label="Revenue" value={birr(revenue)} />
+        <KV label="Orders" value={String(orders.length)} />
+      </Section>
+
+      <Section title={`Buyers (${orders.length})`}>
+        {orders.map((o: any) => (
+          <div key={o.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-mono text-ink-500">#{o.order?.id?.slice(0, 8)}</p>
+              <p className="text-[11px] text-ink-600">
+                {o.order?.status?.replace('_', ' ')} · {new Date(o.order?.created_at).toLocaleDateString()}
+              </p>
+            </div>
+            <p className="font-bold text-sm shrink-0">{birr(Number(o.unit_price) * o.quantity)}</p>
+          </div>
+        ))}
+      </Section>
+    </>
+  );
+}
+
+function UserView({ profile, orders, purchases, copy }: any) {
+  const spent = orders
+    .filter((o: any) => ['paid', 'processing', 'completed'].includes(o.status))
+    .reduce((s: number, o: any) => s + Number(o.total), 0);
+
+  return (
+    <>
+      <Section title="User">
+        <KV label="User ID" value={profile.id} onCopy={() => copy(profile.id)} />
+        <KV label="Name" value={profile.full_name || '—'} />
+        <KV label="Email" value={profile.email} onCopy={() => copy(profile.email)} />
+        <KV label="Phone" value={profile.phone || '—'} />
+        <KV label="Role" value={profile.role} />
+        <KV label="Balance" value={birr(profile.balance)} />
+      </Section>
+
+      <Section title="Summary">
+        <KV label="Orders" value={String(orders.length)} />
+        <KV label="Total spent" value={birr(spent)} />
+        <KV label="Purchased items" value={String(purchases.length)} />
+      </Section>
+
+      <Section title={`Recent orders (${orders.length})`}>
+        {orders.slice(0, 10).map((o: any) => (
+          <div key={o.id} className="bg-ink-900/5 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-mono">#{o.id.slice(0, 8)}</p>
+              <p className="text-[11px] text-ink-600">
+                {o.status.replace('_', ' ')} · {new Date(o.created_at).toLocaleDateString()}
+              </p>
+            </div>
+            <p className="font-bold text-sm shrink-0">{birr(o.total)}</p>
+          </div>
+        ))}
+      </Section>
+    </>
+  );
+}

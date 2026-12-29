@@ -4,15 +4,17 @@ import { useNavigate } from 'react-router-dom';
 import {
   Loader2, Lock, ShieldCheck, AlertTriangle, Send, Check, X, Package, ArrowRight,
   Wallet, CircleAlert, RefreshCw, ChevronDown, Link2, Plus, History, ExternalLink,
-  BarChart3, Users,
+  BarChart3, Users, Coins,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { birr } from '@/lib/utils';
 import { offerView } from '@/lib/offerActions';
+import { chatOffers, createOffer, type P2pChatOffer } from '@/lib/usdt';
 import { publicProducts } from '@/lib/productVisibility';
 import DealCard from '@/components/DealCard';
+import UsdtChatCard from '@/components/UsdtChatCard';
 import DealDetailsSheet from '@/components/DealDetailsSheet';
 import { dealStep } from '@/lib/dealStep';
 import { cachedDeals, cachedUi, saveDeals, saveUi, type LocalComposer } from '@/lib/chatCache';
@@ -160,6 +162,13 @@ export default function DealPanel({
   const [log, setLog] = useState<AuditRow[] | null>(null);
   const [logBusy, setLogBusy] = useState(false);
 
+  // USDT offers made in this chat. They are peer to peer: no escrow.
+  const [usdtOffers, setUsdtOffers] = useState<P2pChatOffer[]>([]);
+  const [uAmount, setUAmount] = useState('');
+  const [uRate, setURate] = useState('160');
+  const [uNote, setUNote] = useState('');
+  const [uBusy, setUBusy] = useState(false);
+
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailAudit, setDetailAudit] = useState<AuditRow[] | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
@@ -183,7 +192,8 @@ export default function DealPanel({
     () => (localComposer?.assetType as AssetType | null) ?? null
   );
   const [pickerOpen, setPickerOpen] = useState(false);
-  const transferOn = assetType !== null && assetType !== 'other';
+  const transferOn = assetType !== null && assetType !== 'other' && assetType !== 'usdt';
+  const usdtOn = assetType === 'usdt';
   const [assetRef, setAssetRef] = useState(() => localComposer?.assetRef ?? '');
   // Ownership is proven in the composer, so a listed type asks only for the
   // link, the connected platform, and the check button.
@@ -298,6 +308,12 @@ export default function DealPanel({
       .then(({ data }) =>
         setProducts(publicProducts(data as Array<{ id: string; name: string; seller_id: string; approval_status?: string | null }>))
       );
+    /*
+     * Every change that decides what this card shows, live: the offer row itself
+     * (sent, accepted, declined, paid, released) and the verified transfer that
+     * moves with it. The events come from the RLS-filtered publication, so both
+     * people see the same card at the same moment.
+     */
     const channel = supabase
       .channel(`deals-${conversationId}`)
       .on(
@@ -305,8 +321,24 @@ export default function DealPanel({
         { event: '*', schema: 'public', table: 'deals', filter: `conversation_id=eq.${conversationId}` },
         scheduleLoad
       )
-      .subscribe();
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'transfer_offers' },
+        scheduleLoad
+      )
+      .subscribe((status) => {
+        // After a reconnect the missed events are replayed by one reload.
+        if (status === 'SUBSCRIBED') scheduleLoad();
+      });
+    // A return from the background also re-reads, so a missed event self-heals.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') scheduleLoad();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
       supabase.removeChannel(channel);
       if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
     };
@@ -769,10 +801,115 @@ export default function DealPanel({
   const field =
     'w-full h-11 px-3.5 rounded-2xl bg-surface2 text-fg ring-1 ring-hairline/[0.05] border border-transparent focus:border-accent/40 focus:bg-surface outline-none text-[14px] transition';
 
+  // ---------- USDT offers in this chat ----------
+  const loadUsdt = useCallback(async () => {
+    try {
+      setUsdtOffers(await chatOffers(conversationId));
+    } catch {
+      setUsdtOffers([]);
+    }
+  }, [conversationId]);
+
+  useEffect(() => { void loadUsdt(); }, [loadUsdt]);
+
+  // An open USDT offer moves when the other side acts. Look again often.
+  useEffect(() => {
+    const active = usdtOffers.some(
+      (o) => !['verified', 'cancelled', 'expired'].includes(o.status),
+    );
+    if (!active) return;
+    const id = window.setInterval(() => { void loadUsdt(); }, 15000);
+    return () => window.clearInterval(id);
+  }, [usdtOffers, loadUsdt]);
+
   // ---------- offer composer (two steps) ----------
   // Step 1 collects the deal. Step 2 proves the channel. Only the current
   // action is active, and every field stays in the server-side draft.
   if (offerOpen) {
+    const uAmt = Number(uAmount);
+    const uRt = Number(uRate);
+    const uTotal = Number.isFinite(uAmt) && Number.isFinite(uRt) ? uAmt * uRt : 0;
+
+    const sendUsdtOffer = async () => {
+      setStepError(null);
+      if (!Number.isFinite(uAmt) || uAmt <= 0) {
+        setStepError({ text: 'Enter the USDT amount.', retry: () => {} });
+        return;
+      }
+      if (!Number.isFinite(uRt) || uRt <= 0) {
+        setStepError({ text: 'Enter the rate in ETB per USDT.', retry: () => {} });
+        return;
+      }
+      setUBusy(true);
+      const res = await createOffer({
+        conversationId, usdtAmount: uAmt, rateEtb: uRt, note: uNote,
+      });
+      setUBusy(false);
+      if (res.error) {
+        setStepError({ text: res.error, retry: () => { void sendUsdtOffer(); } });
+        return;
+      }
+      setUAmount(''); setUNote(''); setAssetType(null);
+      onOfferClose();
+      push('USDT offer sent', 'success');
+      await loadUsdt();
+    };
+
+    const renderUsdtComposer = () => (
+      <div>
+        <p className="mb-2 px-1 text-[11px] leading-relaxed text-muted">
+          {side === 'buying'
+            ? <>Only the seller sends a USDT offer. Ask {peerName || 'the other person'} to send it here.</>
+            : <>You sell USDT to <span className="font-semibold text-fg">{peerName || 'this person'}</span>.
+                They send birr from their wallet, you send USDT to their address. MelaSeek holds nothing.</>}
+        </p>
+        <div className="mb-2 relative">
+          <input
+            value={uAmount}
+            onChange={(e) => { setUAmount(e.target.value.replace(/[^0-9.]/g, '')); setStepError(null); }}
+            inputMode="decimal"
+            placeholder="USDT amount"
+            aria-label="USDT amount"
+            className={`${field} pr-14 tabular-nums`}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">USDT</span>
+        </div>
+        <div className="mb-2 relative">
+          <input
+            value={uRate}
+            onChange={(e) => { setURate(e.target.value.replace(/[^0-9.]/g, '')); setStepError(null); }}
+            inputMode="decimal"
+            placeholder="Rate"
+            aria-label="Rate in ETB per USDT"
+            className={`${field} pr-12 tabular-nums`}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">ETB</span>
+        </div>
+        <input
+          value={uNote}
+          onChange={(e) => setUNote(e.target.value.slice(0, 300))}
+          placeholder="Note (optional)"
+          aria-label="Note"
+          className={`${field} mb-2`}
+        />
+        <p className="mb-2 px-1 text-[11px] text-muted">
+          They pay <span className="font-bold text-fg">{birr(uTotal)}</span> for {uAmt || 0} USDT.
+        </p>
+        {side === 'selling' && (
+          <button
+            type="button"
+            onClick={() => void sendUsdtOffer()}
+            disabled={uBusy}
+            className="w-full h-11 rounded-2xl bg-solid text-onbrand text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-50 shadow-float"
+          >
+            {uBusy ? <Loader2 size={16} className="animate-spin" /> : <Coins size={15} />}
+            Send USDT offer
+          </button>
+        )}
+        {stepErrorLine}
+      </div>
+    );
+
     const typeLabel = assetType ? assetOption(assetType).label : '';
     const telegramType = assetType === 'telegram_channel' || assetType === 'telegram_group';
     const amountValue = Number(amount);
@@ -834,7 +971,7 @@ export default function DealPanel({
         <div className="max-w-3xl mx-auto rounded-[20px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] p-3.5 sheet-in">
           <div className="flex items-center justify-between mb-3">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted">
-              {stepNo === 1 ? 'Step 1 of 2' : 'Step 2 of 2'}
+              {stepNo === 1 ? (usdtOn ? 'USDT offer' : 'Step 1 of 2') : 'Step 2 of 2'}
             </p>
             <button
               onClick={onOfferClose}
@@ -921,6 +1058,7 @@ export default function DealPanel({
                 )}
               </div>
 
+              {usdtOn ? renderUsdtComposer() : (<>
               <input
                 value={assetRef}
                 onChange={(e) => { setAssetRef(e.target.value.slice(0, 300)); setStepError(null); }}
@@ -967,6 +1105,7 @@ export default function DealPanel({
                 {side === 'buying' && transferOn ? 'Send offer' : 'Next'}
                 {side === 'buying' && transferOn ? <Send size={15} /> : <ArrowRight size={15} />}
               </button>
+              </>)}
               {stepErrorLine}
               {draftId && (
                 <button
@@ -1090,6 +1229,25 @@ export default function DealPanel({
     );
   }
 
+  // USDT offers made in this chat. One card per offer. "Open" shows the
+  // settlement, the seller address screen and the chain check.
+  const USDT_LABEL: Record<string, string> = {
+    pending: 'Waiting for them',
+    accepted: 'Accepted',
+    details_submitted: 'Address sent',
+    verifying: 'Checking the chain',
+    verified: 'Complete',
+    failed: 'Needs attention',
+    cancelled: 'Cancelled',
+    expired: 'Expired',
+  };
+
+  // USDT offers sit with the other offer cards, and the card itself is the
+  // whole deal. Same shape as a Telegram channel offer card.
+  const usdtCards = usdtOffers.map((o) => (
+    <UsdtChatCard key={o.id} offer={o} me={me} peerName={peerName} onChanged={loadUsdt} />
+  ));
+
   // A saved draft that is not open right now gets one small bar. Nothing here
   // deletes it: Continue reopens the composer, Discard is the person's Cancel.
   const draftBar = draftId ? (
@@ -1118,7 +1276,7 @@ export default function DealPanel({
   ) : null;
 
   // Every deal is a permanent card in the chat. Keep them all, oldest first.
-  if (deals.length === 0) return draftBar;
+  if (deals.length === 0) return <>{usdtCards}{draftBar}</>;
   const deal = deals.find((d) => ACTIVE.includes(d.status)) ?? deals[deals.length - 1];
   const closed = !ACTIVE.includes(deal.status);
 
@@ -2024,6 +2182,7 @@ export default function DealPanel({
 
   const cardNode = (
     <>
+      {usdtCards}
       {draftBar}
       {cardNodes}
     </>

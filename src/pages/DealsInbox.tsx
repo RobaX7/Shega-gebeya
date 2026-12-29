@@ -350,7 +350,11 @@ export default function DealsInbox() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, scheduleReload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members' }, scheduleReload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_prefs' }, scheduleReload)
-      .subscribe();
+      .subscribe((status) => {
+        // One reload after a reconnect picks up everything that arrived while
+        // the socket was down.
+        if (status === 'SUBSCRIBED') scheduleReload();
+      });
 
     return () => {
       document.removeEventListener('visibilitychange', onVisible);

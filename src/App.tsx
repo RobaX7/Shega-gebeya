@@ -43,6 +43,7 @@ const AdminPaymentMethods = lazy(() => import('@/pages/admin/AdminPaymentMethods
 const AdminWallet = lazy(() => import('@/pages/admin/AdminWallet'));
 const AdminDisputes = lazy(() => import('@/pages/admin/AdminDisputes'));
 const AdminTransfers = lazy(() => import('@/pages/admin/AdminTransfers'));
+const AdminUsdt = lazy(() => import('@/pages/admin/AdminUsdt'));
 import Favorites from '@/pages/Favorites';
 import HotDeals from '@/pages/HotDeals';
 import Notifications from '@/pages/Notifications';
@@ -185,6 +186,8 @@ export default function App() {
             <Route path="/checkout" element={<Gate user={!!user}><Checkout /></Gate>} />
             <Route path="/pay/:id" element={<Gate user={!!user}><PayOrder /></Gate>} />
             <Route path="/wallet" element={<Gate user={!!user}><Wallet /></Gate>} />
+
+            {/* P2P USDT SETTLEMENT — opened from the offer card in the chat */}
             <Route path="/my-products" element={<Gate user={!!user}><MyProducts /></Gate>} />
             <Route path="/orders" element={<Gate user={!!user}><Orders /></Gate>} />
             <Route path="/orders/:id" element={<Gate user={!!user}><OrderDetails /></Gate>} />
@@ -220,6 +223,7 @@ export default function App() {
               <Route path="wallet" element={<AdminWallet />} />
               <Route path="disputes" element={<AdminDisputes />} />
               <Route path="transfers" element={<AdminTransfers />} />
+              <Route path="usdt" element={<AdminUsdt />} />
             </Route>
             <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
               </Routes>
