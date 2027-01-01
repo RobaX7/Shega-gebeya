@@ -48,7 +48,8 @@ export function galleryRefs(product: GalleryProduct | null | undefined): string[
     out.push(value);
   };
 
-  for (const image of product.images ?? []) add(image);
+  const list = Array.isArray(product.images) ? product.images : [];
+  for (const image of list) add(image);
   add(product.thumbnail);
   // Only when both lists are empty: older rows keep the master in image_url.
   if (out.length === 0) add(product.image_url);

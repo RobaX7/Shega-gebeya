@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Flame } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ProductCardDesktop from '@/components/ProductCardDesktop';
+import DesktopPage from '@/components/DesktopPage';
 import { supabase } from '@/lib/supabase';
 import { publicProducts } from '@/lib/productVisibility';
 import type { Product } from '@/lib/types';
@@ -39,6 +41,28 @@ export default function HotDeals() {
   }, []);
 
   return (
+    <>
+    <DesktopPage title={<HotDealsTitle size="lg" />} subtitle={`${items.length || 0} products`}>
+      {loading ? (
+        <div className="grid grid-cols-4 gap-5 wide:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="overflow-hidden rounded-[20px] border border-edge bg-surface">
+              <div className="aspect-square w-full bg-surface2" />
+              <div className="space-y-2 p-4"><div className="h-4 w-4/5 rounded bg-surface2" /><div className="h-3 w-1/2 rounded bg-surface2" /></div>
+            </div>
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="d-card">
+          <EmptyState icon={<Flame size={24} />} title="No hot deals right now" body="Deals land here every week. Check back in a moment." />
+        </div>
+      ) : (
+        <div className="grid grid-cols-4 gap-5 wide:grid-cols-5">
+          {items.map((p) => <ProductCardDesktop key={p.id} product={p} />)}
+        </div>
+      )}
+    </DesktopPage>
+    <div className="desk:hidden">
     <Screen>
       <PageTitle
         eyebrow="Picked for you"
@@ -65,5 +89,7 @@ export default function HotDeals() {
         )}
       </div>
     </Screen>
+    </div>
+    </>
   );
 }

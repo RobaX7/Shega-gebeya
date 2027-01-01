@@ -37,8 +37,9 @@ export default function Search() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const catId = params.get('cat');
+  const urlQ = params.get('q') ?? '';
 
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(urlQ);
   const [subCats, setSubCats] = useState<Category[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,6 +60,9 @@ export default function Search() {
   });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // A search typed in the home bar opens here with the term already filled in.
+  useEffect(() => { setQ(urlQ); }, [urlQ]);
 
   // SEQUENTIAL FETCH TO AVOID RATE LIMITS
   const enrichThumbnails = async (prods: Product[]) => {
@@ -225,8 +229,8 @@ export default function Search() {
   return (
     <Screen>
       {/* Sticky search chrome */}
-      <div className="pt-safe glass-strong sticky top-0 z-30 shadow-[0_1px_0_rgb(var(--line)/0.06)]">
-        <div className="flex items-center gap-2 px-5 py-2 lg:px-0">
+      <div className="sm:glass-strong sticky top-0 z-30 pt-safe shadow-[0_1px_0_rgb(var(--line)/0.06)] desk:top-[72px] desk:bg-transparent desk:shadow-none desk:backdrop-blur-none">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-2 px-5 py-2 lg:px-6 desk:pt-6">
           <button
             onClick={() => (catId ? exitCategory() : nav(-1))}
             aria-label="Back"
@@ -280,7 +284,7 @@ export default function Search() {
 
       <OfflineBanner />
 
-      <div className="px-5 pt-3 lg:px-0 lg:pt-5">
+      <div className="mx-auto max-w-[1200px] px-5 pt-3 lg:px-6 lg:pt-5">
         {catId && !q && (
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">

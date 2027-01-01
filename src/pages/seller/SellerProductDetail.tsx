@@ -191,8 +191,14 @@ export default function SellerProductDetail() {
   const isArchived = (product as any).approval_status === 'archived' || !product.is_active;
 
   return (
-    <div className="min-h-screen bg-canvas nav-space">
-      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
+    <div className="min-h-screen bg-canvas nav-space desk:pb-16">
+      <div className="d-page hidden items-end justify-between gap-4 px-6 pb-4 pt-8 desk:flex">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-muted">Your product</p>
+          <h1 className="d-title mt-1 truncate">{product.name}</h1>
+        </div>
+      </div>
+      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm desk:hidden">
         <button onClick={() => nav('/seller/dashboard')} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition"><ArrowLeft size={20} /></button>
         <div className="min-w-0">
           <h1 className="text-[16px] font-bold text-fg truncate">{product.name}</h1>
@@ -200,8 +206,8 @@ export default function SellerProductDetail() {
         </div>
       </div>
 
-      <div className="px-5 pt-5 max-w-lg mx-auto pb-8">
-        <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07] flex items-center gap-3">
+      <div className="px-5 pt-5 max-w-lg mx-auto pb-8 desk:max-w-[900px] desk:px-6 desk:pt-0 desk:pb-8">
+        <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07] flex items-center gap-3 desk:p-5 desk:rounded-[20px] desk:border-edge">
           <div className="img-bed w-16 h-16 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
             {cover ? <img src={cover} alt="" className="w-full h-full object-cover object-center" /> : <Package size={22} className="text-faint" />}
           </div>
@@ -228,8 +234,8 @@ export default function SellerProductDetail() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 mt-4">
-          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07]">
+        <div className="grid grid-cols-2 gap-3 mt-4 desk:grid-cols-4 desk:gap-4 desk:mt-5">
+          <div className="bg-surface rounded-tile p-4 shadow-sm border border-hairline/[0.07] desk:rounded-[20px] desk:border-edge">
             <div className="w-8 h-8 rounded-lg bg-accent/12 text-accent flex items-center justify-center mb-3"><TrendingUp size={16} /></div>
             <p className="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Gross sales</p>
             <p className="text-[20px] font-extrabold text-fg">{birr(gross)}</p>
@@ -266,7 +272,7 @@ export default function SellerProductDetail() {
             <p className="text-[13px] text-muted">No sales for this product yet.</p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 desk:grid desk:grid-cols-2 desk:gap-3 desk:space-y-0">
             {stats.recent.map((s) => (
               <div key={s.id} className="flex items-center justify-between bg-surface rounded-xl p-3 border border-hairline/[0.07]">
                 <div>

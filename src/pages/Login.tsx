@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck, Globe } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, User, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { BRAND } from '@/config/brand';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
 import { usePageMeta } from '@/hooks/usePageMeta';
@@ -11,6 +12,11 @@ type Mode = 'signin' | 'signup';
 const INPUT =
   'h-[52px] w-full rounded-[14px] border border-hairline/[0.08] bg-surface2/60 px-4 text-[15px] text-fg outline-none ' +
   'transition placeholder:text-faint focus:border-accent/60 focus:ring-[3px] focus:ring-accent/[0.16]';
+
+/** Desktop field: 44px high, quiet field on the dark glass card. */
+const INPUT_D =
+  'h-11 w-full rounded-[11px] border border-white/15 bg-white/10 px-3.5 text-[14.5px] text-white outline-none ' +
+  'transition placeholder:text-white/40 focus:border-[#3DDC6E] focus:bg-white/15 focus:ring-[3px] focus:ring-[#3DDC6E]/[0.2]';
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin');
@@ -87,8 +93,8 @@ export default function Login() {
 
   return (
     <>
-      {/* ================= MOBILE VIEW (unchanged) ================= */}
-      <div className="lg:hidden">
+      {/* ================= MOBILE + TABLET VIEW (unchanged) ================= */}
+      <div className="desk:hidden">
     <div className="relative flex min-h-screen flex-col bg-canvas">
       {/* Soft brand wash behind the mark — fades out long before the form. */}
       <div
@@ -245,172 +251,172 @@ export default function Login() {
     </div>
       </div>
 
-      {/* ================= DESKTOP VIEW ================= */}
-      <div className="hidden lg:flex fixed inset-0 z-40 overflow-y-auto bg-canvas">
-        <div className="m-auto grid w-full max-w-[1220px] grid-cols-[1.05fr_1fr] gap-6 p-6">
-          {/* Brand photo panel: the MelaSeek buyer artwork with a live text overlay */}
-          <aside className="relative isolate flex min-h-[640px] flex-col justify-between overflow-hidden rounded-[36px] bg-[#04140e] p-11 text-white">
-            <img
-              src="/hero-banner.jpg"
-              alt=""
-              draggable={false}
-              className="pointer-events-none absolute inset-0 -z-10 h-full w-full select-none object-cover object-[30%_center]"
-            />
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-[#04140e] via-[#04140e]/45 to-[#04140e]/15"
-            />
+      {/* ================= DESKTOP VIEW (>=1024px) ================= */}
+      <div className="fixed inset-0 z-40 hidden h-[100dvh] w-screen overflow-hidden bg-[#07140F] desk:block">
+        {/* Full-screen photo, object-fit cover, anchored left so the face stays in view. */}
+        <img
+          src="/login-bg-v3.jpg"
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-left"
+        />
+        {/* Overlay 1: soft dark-green glow in the top-left corner, behind the logo. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(58% 62% at 0% 0%, rgba(16,74,48,0.62) 0%, rgba(16,74,48,0.26) 38%, rgba(16,74,48,0) 72%)'
+          }}
+        />
+        {/* Overlay 2: bottom gradient from rgba(5,20,14,0.85) to transparent at 50% height. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(5,20,14,0.85) 0%, rgba(5,20,14,0) 50%)'
+          }}
+        />
 
-            <div className="relative z-10 flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center overflow-hidden rounded-[14px] bg-white p-1 shadow-soft">
-                <img src="/melaseek-mark.svg" alt="" className="h-full w-full object-contain" />
-              </span>
-              <span className="text-[20px] font-semibold tracking-tight drop-shadow-[0_1px_8px_rgba(4,20,14,0.6)]">
-                MelaSeek
-              </span>
+        {/* Logo (top left) and headline (bottom left) */}
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-10 xl:p-14">
+          <div className="flex items-center gap-3.5">
+            <img src={BRAND.mark} alt="" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]" />
+            <span className="whitespace-nowrap text-[26px] font-semibold leading-none tracking-tight text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.5)]">
+              {BRAND.wordmark.lead}<span className="text-[#2EBD6B]">{BRAND.wordmark.tail}</span>
+            </span>
+          </div>
+
+          <div className="max-w-[560px]">
+            <h1 className="text-[38px] font-bold leading-[1.08] tracking-[-0.03em] text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.45)] xl:text-[50px]">
+              Buy and sell digital. Safely.
+            </h1>
+            <p className="mt-3 max-w-[460px] text-[16px] leading-relaxed text-white/85 [text-shadow:0_1px_10px_rgba(0,0,0,0.45)]">
+              Shop products or make a deal, with your money protected by escrow.
+            </p>
+          </div>
+        </div>
+
+        {/* Floating dark frosted glass form card, 420px, right side over the dark area.
+            Compact so sign up fits at 1280x600; on shorter screens the card scrolls. */}
+        <div className="absolute right-8 top-1/2 z-20 w-[420px] -translate-y-1/2 xl:right-14">
+          <div className="max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain rounded-[24px] border border-white/[0.14] bg-[#0A1D15]/60 p-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
+            <h2 className="text-[24px] font-bold leading-tight tracking-[-0.03em] text-white">
+              {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+            </h2>
+            <p className="mt-0.5 text-[14px] text-white/65">
+              {mode === 'signin'
+                ? 'Sign in to your wallet, orders and saved items.'
+                : 'It takes less than a minute.'}
+            </p>
+
+            <div className="mt-3.5 grid grid-cols-2 gap-1 rounded-full bg-white/10 p-1">
+              {(['signin', 'signup'] as Mode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => { setMode(m); setError(null); }}
+                  aria-pressed={mode === m}
+                  className={cn(
+                    'flex h-9 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold transition-colors duration-200',
+                    mode === m ? 'bg-white/20 text-white shadow-[0_1px_3px_rgba(0,0,0,0.2)]' : 'text-white/60 hover:text-white'
+                  )}
+                >
+                  {m === 'signin' ? <User size={15} /> : <UserPlus size={15} />}
+                  {m === 'signin' ? 'Sign in' : 'Sign up'}
+                </button>
+              ))}
             </div>
 
-            <div className="relative z-10 max-w-[420px]">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#04140e]/40 px-3 py-1.5 text-[11.5px] font-medium text-white/85 backdrop-blur">
-                <Globe size={16} strokeWidth={1.8} aria-hidden />
-                Global digital marketplace
-              </span>
-
-              <h1 className="mt-4 text-[44px] font-extrabold leading-[1.04] tracking-tight drop-shadow-[0_2px_16px_rgba(4,20,14,0.55)]">
-                Buy. Download.
-                <br />
-                <span className="bg-gradient-to-r from-[#f5b400] via-[#ffd766] to-[#b3e5c6] bg-clip-text text-transparent">
-                  Done.
-                </span>
-              </h1>
-              <p className="mt-3 max-w-[38ch] text-[15px] leading-relaxed text-white/80">
-                AI tools, game top-ups, subscriptions and seller services — all in one place.
-              </p>
-            </div>
-
-            <p className="relative z-10 text-[12px] text-white/55">© MelaSeek. All rights reserved.</p>
-          </aside>
-
-          {/* Form panel */}
-          <div className="flex flex-col justify-center rounded-[36px] border border-edge bg-surface p-9 shadow-soft xl:p-11">
-            <div className="mx-auto w-full max-w-[400px]">
-              <h2 className="text-[30px] font-semibold leading-tight tracking-tight text-fg">
-                {mode === 'signin' ? 'Welcome back' : 'Create your account'}
-              </h2>
-              <p className="mt-1.5 text-[14px] text-muted">
-                {mode === 'signin'
-                  ? 'Sign in to your wallet, orders and saved items.'
-                  : 'It takes less than a minute.'}
-              </p>
-
-              <div className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-surface2 p-1">
-                {(['signin', 'signup'] as Mode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => { setMode(m); setError(null); }}
-                    aria-pressed={mode === m}
-                    className={cn(
-                      'press flex h-10 items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold transition-colors duration-200',
-                      mode === m ? 'bg-raised text-fg shadow-soft' : 'text-fg/75 hover:text-fg'
-                    )}
-                  >
-                    {m === 'signin' ? <User size={15} /> : <UserPlus size={15} />}
-                    {m === 'signin' ? 'Sign in' : 'Sign up'}
-                  </button>
-                ))}
-              </div>
-
-              <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+            <form className="mt-3.5 space-y-2.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+              {/* Sign up: name and email are short, so they share one row. */}
+              <div className={cn(mode === 'signup' && 'grid grid-cols-2 gap-2.5')}>
                 {mode === 'signup' && (
-                  <Field icon={<User size={15} />} label="Full name">
+                  <Field icon={<User size={15} />} label="Full name" light>
                     <input
                       type="text"
                       autoComplete="name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="Your name"
-                      className={INPUT}
+                      className={INPUT_D}
                     />
                   </Field>
                 )}
 
-                <Field icon={<Mail size={15} />} label="Email">
+                <Field icon={<Mail size={15} />} label="Email" light>
                   <input
                     type="email"
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className={INPUT}
+                    className={INPUT_D}
                   />
                 </Field>
+              </div>
 
-                <Field icon={<Lock size={15} />} label="Password">
-                  <div className="relative">
-                    <input
-                      type={showPass ? 'text' : 'password'}
-                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && submit()}
-                      placeholder="At least 6 characters"
-                      className={cn(INPUT, 'pr-12')}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPass(!showPass)}
-                      aria-label={showPass ? 'Hide password' : 'Show password'}
-                      className="press absolute right-2.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-faint"
-                    >
-                      {showPass ? <Eye size={17} /> : <EyeOff size={17} />}
-                    </button>
-                  </div>
-                </Field>
+              <Field icon={<Lock size={15} />} label="Password" light>
+                <div className="relative">
+                  <input
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    placeholder="At least 6 characters"
+                    className={cn(INPUT_D, 'pr-12')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    aria-label={showPass ? 'Hide password' : 'Show password'}
+                    className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#8A8A8E]"
+                  >
+                    {showPass ? <Eye size={17} /> : <EyeOff size={17} />}
+                  </button>
+                </div>
+              </Field>
 
-                {error && (
-                  <p className="rounded-tile bg-danger/10 px-3 py-2.5 text-[12.5px] font-medium text-danger">{error}</p>
+              {error && (
+                <p className="rounded-[10px] bg-red-500/20 px-3 py-2 text-[12.5px] font-medium leading-snug text-red-200 ring-1 ring-red-400/30">{error}</p>
+              )}
+
+              <button type="submit" disabled={loading} className="d-btn d-btn-primary mt-2 w-full">
+                {loading ? 'Processing…' : (
+                  <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>
                 )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="press flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-solid text-[15px] font-semibold text-onbrand shadow-soft transition hover:opacity-95 disabled:opacity-60"
-                >
-                  {loading ? 'Processing…' : (
-                    <>{mode === 'signin' ? 'Sign in' : 'Create account'} <ArrowRight size={17} /></>
-                  )}
-                </button>
-              </form>
-
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-hairline/10" />
-                <span className="text-[12px] text-faint">or continue with</span>
-                <span className="h-px flex-1 bg-hairline/10" />
-              </div>
-
-              <button
-                type="button"
-                onClick={loginWithGoogle}
-                disabled={loading}
-                className="press flex h-12 w-full items-center justify-center gap-3 rounded-full border border-hairline/[0.12] bg-surface text-[14px] font-semibold text-fg transition hover:bg-surface2 disabled:opacity-50"
-              >
-                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden>
-                  <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />
-                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z" />
-                  <path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z" />
-                  <path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z" />
-                </svg>
-                Google
               </button>
+            </form>
 
-              <div className="mt-6 flex items-center justify-center gap-1.5 text-center text-[12px] text-faint">
-                <ShieldCheck size={14} className="shrink-0 text-accent" />
-                <span>
-                  By continuing you agree to our{' '}
-                  <button type="button" onClick={() => nav('/terms')} className="font-semibold text-accent">terms</button>.
-                </span>
-              </div>
+            <div className="my-3 flex items-center gap-3">
+              <span className="h-px flex-1 bg-white/15" />
+              <span className="text-[12px] text-white/55">or continue with</span>
+              <span className="h-px flex-1 bg-white/15" />
+            </div>
+
+            <button
+              type="button"
+              onClick={loginWithGoogle}
+              disabled={loading}
+              className="flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-white/15 bg-white/10 text-[14px] font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+            >
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden>
+                <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.4 1.7l3.3-3.3C17.7 1.52 15.03.5 12 .5 7.35.5 3.35 3.15 1.45 7.05l3.85 3C6.2 7.2 8.9 5.04 12 5.04z" />
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-2 3.72-4.94 3.72-8.69z" />
+                <path fill="#34A853" d="M5.3 14.05c-.25-.74-.39-1.52-.39-2.34 0-.82.14-1.6.39-2.34l-3.85-3C.54 8.15 0 10.01 0 12c0 1.99.54 3.85 1.45 5.63l3.85-3.58z" />
+                <path fill="#FBBC05" d="M12 23.5c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.1 0-5.8-2.16-6.7-5.01l-3.85 3C3.35 20.85 7.35 23.5 12 23.5z" />
+              </svg>
+              Google
+            </button>
+
+            <div className="mt-3 flex items-center justify-center gap-1.5 text-center text-[12px] text-white/60">
+              <ShieldCheck size={14} className="shrink-0 text-[#3DDC6E]" />
+              <span>
+                By continuing you agree to our{' '}
+                <button type="button" onClick={() => nav('/terms')} className="font-semibold text-[#3DDC6E]">terms</button>.
+              </span>
             </div>
           </div>
         </div>
@@ -419,10 +425,10 @@ export default function Login() {
   );
 }
 
-function Field({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+function Field({ icon, label, children, light }: { icon: React.ReactNode; label: string; children: React.ReactNode; light?: boolean }) {
   return (
     <label className="block">
-      <span className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold text-muted">
+      <span className={cn('mb-1 flex items-center gap-1.5 px-1 text-[11.5px] font-semibold', light ? 'text-white/65' : 'text-muted')}>
         {icon}{label}
       </span>
       {children}

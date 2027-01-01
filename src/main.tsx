@@ -11,6 +11,7 @@ import './index.css';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
+import ErrorBoundary from './components/ErrorBoundary';
 import { initTheme } from './lib/theme';
 import { initViewportSync } from './lib/viewport';
 import { installScrollMemory } from './lib/keep';
@@ -104,9 +105,11 @@ function renderApp() {
       <BrowserRouter>
         <ScrollToTop />
         <ToastProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <ErrorBoundary>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </ErrorBoundary>
         </ToastProvider>
       </BrowserRouter>
     </React.StrictMode>

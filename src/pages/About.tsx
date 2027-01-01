@@ -11,8 +11,97 @@ export default function About() {
     robots: 'index, follow',
   });
 
+  const diff = [
+    { icon: CreditCard, title: 'Pay Your Way', body: 'Buy international products and subscriptions with the payment method you already use. No need for an international payment card.' },
+    { icon: Globe, title: 'Global Products, One Marketplace', body: 'Discover international digital products, subscriptions, and more in one convenient place.' },
+    { icon: Lock, title: 'Secure & Reliable', body: 'We prioritize transparent transactions, reliable service, and a smooth purchasing experience.' },
+    { icon: Zap, title: 'Simple & Convenient', body: 'Browse, order, pay, and track your purchases — all from one platform.' }
+  ];
+
   return (
-    <div className="min-h-screen bg-canvas nav-space">
+    <>
+    {/* ================= DESKTOP VIEW (>=1024px) ================= */}
+    <div className="hidden desk:block">
+      <div className="d-page px-6 pb-20 pt-10">
+        <div className="grid grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] items-start gap-10">
+          {/* Left: brand, tagline, story, mission */}
+          <div className="min-w-0">
+            <div className="flex items-center gap-4">
+              <img src="/melaseek-mark.svg" alt="MelaSeek" className="h-16 w-16 rounded-[18px] bg-surface object-contain shadow-soft" />
+              <div>
+                <h1 className="d-title">About MelaSeek</h1>
+                <p className="mt-1 inline-flex items-center rounded-full bg-accent/10 px-3 py-1 text-[12px] font-semibold text-accent">Version 1.0.0</p>
+              </div>
+            </div>
+
+            <div className="mt-7 rounded-[20px] border border-accent/20 bg-accent/10 p-6">
+              <h2 className="text-[24px] font-bold tracking-tight text-accent">The World Is Yours.</h2>
+              <p className="mt-1 text-[16px] font-semibold text-fg">Shop worldwide.</p>
+            </div>
+
+            <div className="mt-6 space-y-4 text-[15px] leading-relaxed text-muted">
+              <p>MelaSeek is an online marketplace built to make global shopping simple, fast and open to everyone.</p>
+              <p>We believe that access to global products and digital services should not depend on where you live or which payment card you hold. That is why we bring international products and subscriptions into one checkout that works for you.</p>
+              <p>From premium digital subscriptions to everyday products, we bring global opportunities closer to you, without the complications of paying in foreign currencies.</p>
+            </div>
+
+            <div className="mt-6 grid grid-cols-2 gap-4">
+              <div className="d-card p-5">
+                <h3 className="text-[15px] font-semibold text-fg">Our Mission</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-muted">To remove payment barriers and make global products accessible to everyone, everywhere.</p>
+              </div>
+              <div className="d-card p-5">
+                <h3 className="text-[15px] font-semibold text-fg">Our Vision</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-muted">To become the world&apos;s trusted gateway to the global digital marketplace.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: what makes us different, developer card */}
+          <div className="min-w-0 space-y-4">
+            <div className="d-card p-6">
+              <h3 className="text-[17px] font-semibold text-fg">What Makes Us Different?</h3>
+              <div className="mt-4 space-y-4">
+                {diff.map((d) => (
+                  <div key={d.title} className="flex gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent"><d.icon size={18} /></span>
+                    <div>
+                      <h4 className="text-[14.5px] font-semibold text-fg">{d.title}</h4>
+                      <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{d.body}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="d-card p-6">
+              <div className="flex items-center gap-4">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent/10 text-accent"><Code2 size={22} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-medium text-muted">Designed &amp; Developed by</p>
+                  <h3 className="text-[18px] font-semibold text-fg">Robel</h3>
+                </div>
+                <a
+                  href="https://t.me/Robax7"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-info-solid px-5 text-[14px] font-semibold text-onbrand transition-opacity hover:opacity-90"
+                >
+                  <Send size={16} /> @Robax7
+                </a>
+              </div>
+            </div>
+
+            <p className="flex items-center gap-1.5 px-1 text-[12px] font-medium text-faint">
+              Made with <Heart size={14} className="fill-danger text-danger" /> for the world
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* ================= MOBILE + TABLET VIEW (unchanged) ================= */}
+    <div className="desk:hidden min-h-screen bg-canvas nav-space">
       
       {/* Header */}
       <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
@@ -132,5 +221,6 @@ export default function About() {
 
       </div>
     </div>
+    </>
   );
 }

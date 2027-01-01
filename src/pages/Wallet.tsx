@@ -1,4 +1,3 @@
-import Header from '@/components/Header';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Wallet as WalletIcon, ArrowDownToLine, ArrowUpFromLine, Clock, CheckCircle2, XCircle, Send } from 'lucide-react';
@@ -99,8 +98,7 @@ export default function Wallet() {
 
   return (
     <div className="min-h-screen bg-canvas text-fg">
-      <Header desktopOnly />
-      <header className="sticky lg:static top-0 bg-canvas/85 backdrop-blur-xl z-20 safe-top border-b border-hairline/[0.07]">
+      <header className="sticky lg:static top-0 bg-canvas/85 backdrop-blur-xl z-20 safe-top border-b border-hairline/[0.07] desk:hidden">
         <div className="px-5 py-3 flex items-center gap-3 lg:max-w-none lg:mx-0 lg:px-0">
           <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface shadow-sm flex items-center justify-center active:scale-95 transition">
             <ArrowLeft size={16} className="text-fg" />
@@ -109,7 +107,11 @@ export default function Wallet() {
         </div>
       </header>
 
-      <div className="nav-space px-5 pt-4 lg:max-w-none lg:mx-0 lg:px-0 lg:pt-8 min-[1000px]:grid min-[1000px]:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[420px_minmax(0,1fr)] lg:gap-8 lg:items-start">
+      <div className="d-page hidden px-6 pb-2 pt-8 desk:block">
+        <h1 className="d-title">Wallet</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Balance, transfers and wallet history.</p>
+      </div>
+      <div className="nav-space px-5 pt-4 lg:mx-auto lg:max-w-[1200px] lg:px-0 lg:pt-8 desk:grid desk:grid-cols-[380px_minmax(0,1fr)] desk:gap-8 desk:items-start desk:px-6 desk:pb-20 desk:pt-4">
         <div className="lg:sticky lg:top-28">
           {/* Main Balance Card */}
           <div className="rounded-[32px] p-6 bg-solid text-onbrand shadow-apple-lg relative overflow-hidden">

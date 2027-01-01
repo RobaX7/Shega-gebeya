@@ -6,15 +6,36 @@ import { discountPct, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { requireLogin } from '@/lib/requireLogin';
-import { Price } from '@/components/ui/Price';
 import ProductImage from '@/components/ui/ProductImage';
 import { categoryIcon } from '@/lib/categoryIcons';
 import { favoriteIds, rememberFavorite } from '@/lib/favorites';
+import { displayTitle } from '@/lib/displayTitle';
+
+/** Desktop price: 20px bold whole number, decimals at the same size, old price grey struck. */
+function DesktopPrice({ amount, compareAt }: { amount: number; compareAt?: number | null }) {
+  const value = Number(amount) || 0;
+  const [whole, cents] = value.toFixed(2).split('.');
+  const grouped = Number(whole).toLocaleString('en-US');
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <span className="tnum whitespace-nowrap text-[20px] font-bold leading-none tracking-tight text-fg">
+        <span className="mr-1 text-[13px] font-semibold text-muted">ETB</span>
+        {grouped}
+        <span className="text-[20px] font-semibold">.{cents}</span>
+      </span>
+      {compareAt && compareAt > value ? (
+        <span className="tnum whitespace-nowrap text-[13px] font-normal text-muted line-through">
+          ETB {Number(compareAt).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 /**
- * Desktop product tile. Same calm card as the mobile ProductCard: flush square
- * artwork, title, seller line, price pinned to the bottom, whole card opens the
- * product page. Favourite logic is unchanged.
+ * Desktop product tile: white card, 20px radius, square artwork, title exactly
+ * two lines, seller, 20px price. Discount badge top left, heart top right.
+ * Favourite logic is unchanged from the mobile card.
  */
 function ProductCardDesktop({
   product,
@@ -33,11 +54,10 @@ function ProductCardDesktop({
   const CategoryIcon = categoryIcon(product.name || '');
 
   const isSmm = !!product.smm_service_id;
-  const cleanName = (product.name || '').replace(/\s+/g, ' ').trim();
+  const cleanName = displayTitle(product.name);
   const off = discountPct(Number(product.price), product.compare_at_price ? Number(product.compare_at_price) : null);
   const seller = product.brand || (isSmm ? 'Service provider' : 'MelaSeek');
 
-  // One shared read for every card on the screen, not one request per card.
   useEffect(() => {
     if (initialFav !== undefined) return;
     if (!user) return;
@@ -70,9 +90,9 @@ function ProductCardDesktop({
     <Link
       to={`/product/${product.id}`}
       aria-label={cleanName}
-      className="press product-card group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-edge bg-surface transition-transform duration-300 hover:-translate-y-1 [contain:layout_paint] cv-auto"
+      className="d-lift group relative flex h-full flex-col overflow-hidden rounded-[20px] border border-edge bg-surface [contain:layout_paint] cv-auto"
     >
-      <div className="relative">
+      <div className="relative aspect-square overflow-hidden">
         <ProductImage
           src={product.thumbnail || product.images?.[0] || null}
           fallbackSrc={product.images?.[0] || null}
@@ -80,7 +100,7 @@ function ProductCardDesktop({
           icon={CategoryIcon}
           rounded="rounded-none"
           eager={eager}
-          imageClassName="transition-transform duration-500 group-hover:scale-[1.04]"
+          imageClassName="transition-transform duration-500 group-hover:scale-[1.03]"
         />
 
         {product.stock <= 0 && (
@@ -88,11 +108,11 @@ function ProductCardDesktop({
         )}
 
         {product.stock <= 0 ? (
-          <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[11px] font-semibold text-fg backdrop-blur-sm">
+          <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-2.5 py-1 text-[12px] font-semibold text-fg backdrop-blur-sm">
             Sold out
           </span>
         ) : off > 0 ? (
-          <span className="absolute left-3 top-3 rounded-full bg-deal px-2.5 py-1 text-[11px] font-semibold text-ondeal">
+          <span className="absolute left-3 top-3 rounded-full bg-accent px-2.5 py-1 text-[12px] font-semibold text-onbrand">
             −{off}%
           </span>
         ) : null}
@@ -100,7 +120,7 @@ function ProductCardDesktop({
         <button
           onClick={toggleFav}
           aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-          className="press absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/85 shadow-soft backdrop-blur-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-chip/90 shadow-[0_1px_3px_rgba(0,0,0,0.12)] backdrop-blur-[12px] transition-transform duration-200 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
           <Heart
             size={16}
@@ -113,13 +133,13 @@ function ProductCardDesktop({
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col p-3.5">
-        <h3 className="line-clamp-2 min-h-[2.6em] break-words text-[14px] font-medium leading-[1.3] tracking-tight text-fg">
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="line-clamp-2 min-h-[2.7em] break-words text-[15px] font-semibold leading-[1.35] tracking-tight text-fg">
           {cleanName}
         </h3>
-        <p className="mt-1 truncate text-[11.5px] text-muted">{seller}</p>
-        <div className="mt-auto pt-2.5">
-          <Price amount={Number(product.price)} compareAt={product.compare_at_price} size="sm" />
+        <p className="mt-1 truncate text-[13px] text-muted">{seller}</p>
+        <div className="mt-auto pt-3">
+          <DesktopPrice amount={Number(product.price)} compareAt={product.compare_at_price} />
         </div>
       </div>
     </Link>

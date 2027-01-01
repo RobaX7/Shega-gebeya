@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonRow } from '@/components/ui/Skeleton';
 import { Price } from '@/components/ui/Price';
 import ProductImage from '@/components/ui/ProductImage';
+import DesktopPage from '@/components/DesktopPage';
 
 type Filter = 'all' | 'pending' | 'paid' | 'delivered';
 
@@ -71,7 +72,108 @@ export default function Orders() {
     return true;
   });
 
+  const filterItems: { key: Filter; label: string; n?: number }[] = [
+    { key: 'all', label: 'All', n: orders.length },
+    { key: 'pending', label: 'Pending' },
+    { key: 'paid', label: 'Paid' },
+    { key: 'delivered', label: 'Delivered' }
+  ];
+
   return (
+    <>
+    {/* ================= DESKTOP VIEW (>=1024px) ================= */}
+    <DesktopPage
+      title="Your orders"
+      subtitle="Track and manage every purchase."
+      actions={
+        <div className="flex items-center gap-1 rounded-full bg-surface2 p-1" role="tablist" aria-label="Order filters">
+          {filterItems.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={activeFilter === f.key}
+              onClick={() => setActiveFilter(f.key)}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[14px] font-medium transition-colors',
+                activeFilter === f.key ? 'bg-surface font-semibold text-fg shadow-soft' : 'text-muted hover:text-fg'
+              )}
+            >
+              {f.label}
+              {typeof f.n === 'number' && f.key === 'all' && (
+                <span className="tnum text-[12px] text-faint">{f.n}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {loading ? (
+        <div className="grid grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="d-card p-4">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 shrink-0 rounded-[16px] bg-surface2" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-20 rounded bg-surface2" />
+                  <div className="h-5 w-28 rounded bg-surface2" />
+                  <div className="h-3 w-24 rounded bg-surface2" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        <div className="d-card">
+          <EmptyState
+            icon={<Receipt size={24} />}
+            title="No orders here yet"
+            body="When you buy something it shows up in this list with its delivery status."
+            action={
+              <Link to="/categories" className="d-btn d-btn-primary h-11 px-6 text-[14px]">
+                Browse products
+              </Link>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 wide:grid-cols-3">
+          {filteredOrders.map((o) => {
+            const firstItem = o.order_items?.[0];
+            const gallery: string[] = Array.isArray(firstItem?.products?.images) ? firstItem.products.images : [];
+            const productImage = firstItem?.products?.thumbnail || gallery[0] || null;
+            const fallbackImage = gallery[0] && gallery[0] !== productImage ? gallery[0] : null;
+            const name = firstItem?.product_name || firstItem?.products?.name || null;
+            return (
+              <Link key={o.id} to={`/orders/${o.id}`} className="d-card d-lift group flex items-center gap-4 p-4">
+                <ProductImage
+                  src={productImage}
+                  fallbackSrc={fallbackImage}
+                  icon={Receipt}
+                  rounded="rounded-[16px]"
+                  className="h-[72px] w-[72px] shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="tnum text-[12px] font-medium text-faint">{orderCode(o.id)}</p>
+                  {name && <p className="mt-0.5 truncate text-[15px] font-semibold text-fg">{name}</p>}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <Price amount={Number(o.total)} size="sm" />
+                    <StatusChip status={o.status} />
+                  </div>
+                  <p className="mt-1 text-[12.5px] text-muted">
+                    {new Date(o.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </p>
+                </div>
+                <ChevronRight size={18} className="shrink-0 text-faint transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </DesktopPage>
+
+    {/* ================= MOBILE + TABLET VIEW (unchanged) ================= */}
+    <div className="desk:hidden">
     <Screen>
       <PageTitle
         eyebrow="Account"
@@ -158,5 +260,7 @@ export default function Orders() {
         )}
       </div>
     </Screen>
+    </div>
+    </>
   );
 }

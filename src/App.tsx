@@ -56,6 +56,7 @@ import BottomNav from '@/components/BottomNav';
 import DesktopDock from '@/components/DesktopDock';
 import Header from '@/components/Header';
 import FullScreenLoader from '@/components/FullScreenLoader';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import TermsOfService from '@/pages/TermsOfService';
 import DealsInbox from '@/pages/DealsInbox';
@@ -146,8 +147,12 @@ export default function App() {
   if (loading) return <FullScreenLoader />;
 
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const isDealsRoute = location.pathname === '/deals' || location.pathname.startsWith('/deals/');
   const showNav = !HIDE_NAV_ON.some((p) => location.pathname.startsWith(p));
   const showHeader = HEADER_ROUTES.has(location.pathname);
+  // Desktop (>=1024px) gets the one global top bar on every normal screen;
+  // mobile and tablet keep the exact header rules they had before.
+  const desktopHeader = !isAdminRoute && !HIDE_NAV_ON.some((p) => location.pathname.startsWith(p));
 
   return (
     <VersionGate>
@@ -158,12 +163,13 @@ export default function App() {
       <div className="relative h-full w-full bg-canvas text-fg">
         {/* One scroll container for the whole app. The header is sticky inside
             it and the bottom bar is fixed, so only the content scrolls. */}
-        <div id="app-scroll">
-          <div className={isAdminRoute ? '' : 'lg:px-8'}>
-            <Header showSearch={location.pathname === '/'} hide={!showHeader} />
+        <div id="app-scroll" className={isDealsRoute ? 'desk:overflow-hidden' : undefined}>
+          <div className={isAdminRoute || isDealsRoute ? '' : 'lg:px-8'}>
+            <Header showSearch={location.pathname === '/'} hide={!showHeader} desktopNav={desktopHeader} />
             {/* Admin pages load their own chunk. Keep the light panel background
                 instead of dropping a full-screen logo on every tap. */}
             <Suspense fallback={isAdminRoute ? <div className="min-h-screen bg-canvas" /> : <FullScreenLoader />}>
+              <ErrorBoundary key={location.pathname}>
               <Routes>
             {!user && <Route path="/login" element={<Login />} />}
             <Route path="/" element={<Home />} />
@@ -227,6 +233,7 @@ export default function App() {
             </Route>
             <Route path="*" element={user ? <PostLogin /> : <Navigate to="/" replace />} />
               </Routes>
+              </ErrorBoundary>
             </Suspense>
           </div>
         </div>

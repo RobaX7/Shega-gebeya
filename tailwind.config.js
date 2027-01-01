@@ -5,7 +5,11 @@ export default {
     extend: {
       screens: {
         // Desktop layout = wide screen OR a mouse/trackpad device (so browser zoom 125-200% keeps it)
-        lg: { raw: '(min-width: 1024px), (hover: hover) and (pointer: fine) and (min-width: 800px)' }
+        lg: { raw: '(min-width: 1024px), (hover: hover) and (pointer: fine) and (min-width: 800px)' },
+        // Strict desktop layout: 1024px and wider only. Tablets stay as they are.
+        desk: '1024px',
+        // Wide desktop: 4-column library grid.
+        wide: '1200px'
       },
       colors: {
         // ---- Design tokens (see src/index.css for the light/dark values) ----

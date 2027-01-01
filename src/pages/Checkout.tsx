@@ -10,6 +10,7 @@ import { useToast } from '@/context/ToastContext';
 import { birr, cn } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 import { TopBar } from '@/components/ui/Screen';
+import Header from '@/components/Header';
 import { Price } from '@/components/ui/Price';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -228,10 +229,15 @@ export default function Checkout() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas pb-[calc(108px+env(safe-area-inset-bottom))]">
-      <TopBar title="Checkout" onBack={() => nav(-1)} />
+    <div className="min-h-screen bg-canvas pb-[calc(108px+env(safe-area-inset-bottom))] desk:pb-16">
+      <Header desktopOnly />
+      <div className="desk:hidden"><TopBar title="Checkout" onBack={() => nav(-1)} /></div>
 
-      <div className="px-5 lg:mx-auto lg:max-w-2xl">
+      <div className="px-5 lg:mx-auto lg:max-w-2xl desk:max-w-[760px] desk:px-0 desk:pt-8">
+        <div className="hidden desk:mb-6 desk:block">
+          <h1 className="d-title">Checkout</h1>
+          <p className="mt-1.5 text-[15px] text-muted">Confirm your order, delivery details and payment.</p>
+        </div>
         {/* Steps */}
         <div className="flex items-center gap-2 pt-1">
           {['Details', 'Payment', 'Delivery'].map((step, i) => (
@@ -416,10 +422,10 @@ export default function Checkout() {
         </div>
       </div>
 
-      {/* Floating pay bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40">
-        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
-        <div className="glass-strong px-5 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)]">
+      {/* Floating pay bar (inline on desktop) */}
+      <div className="fixed inset-x-0 bottom-0 z-40 desk:static desk:mt-6">
+        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent desk:hidden" />
+        <div className="glass-strong px-5 pb-safe pt-2.5 shadow-[0_-1px_0_rgb(var(--line)/0.06)] desk:mx-auto desk:max-w-[760px] desk:bg-transparent desk:p-0 desk:shadow-none desk:backdrop-blur-none">
           <button
             disabled={busy || !product}
             onClick={placeOrder}

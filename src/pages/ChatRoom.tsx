@@ -212,6 +212,29 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   // exactly that, a tap anywhere must keep the caret at the end: the person is
   // meant to continue the sentence, not to type into the middle of it.
   const draftText = useRef<string | null>(null);
+
+  /* Saved draft (desktop): what you typed is kept per chat in localStorage, so
+     leaving and coming back never loses a half-written message. On return a
+     slim bar above the composer offers Continue or Discard. */
+  const draftKey = `sg_chat_draft_${id}`;
+  const [storedDraft, setStoredDraft] = useState('');
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(draftKey) || '';
+      setStoredDraft(v.trim() ? v : '');
+    } catch { setStoredDraft(''); }
+  }, [draftKey]);
+  useEffect(() => {
+    if (loading) return;
+    if (!text.trim()) return;
+    const t = window.setTimeout(() => {
+      try {
+        if (localStorage.getItem(draftKey) !== text) localStorage.setItem(draftKey, text);
+      } catch { /* ignore */ }
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [text, draftKey, loading]);
+
   useEffect(() => {
     const draft = (location.state as { draft?: string } | null)?.draft;
     if (!draft || draftApplied.current) return;
@@ -242,6 +265,16 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const [attachOpen, setAttachOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [offerOpen, setOfferOpen] = useState(() => !!cachedUi<CachedUi>(uid, convKey)?.offerOpen);
+  // Desktop: the attachment menu is anchored just above the + button.
+  const [attachPos, setAttachPos] = useState<{ left: number; bottom: number } | null>(null);
+  useEffect(() => {
+    if (!attachOpen) { setAttachPos(null); return; }
+    if (!window.matchMedia('(min-width: 1024px)').matches) { setAttachPos(null); return; }
+    const el = document.getElementById('chat-plus-btn');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setAttachPos({ left: Math.max(12, Math.min(r.left, window.innerWidth - 280 - 12)), bottom: window.innerHeight - r.top + 8 });
+  }, [attachOpen]);
   const [membersOpen, setMembersOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
@@ -1152,7 +1185,10 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     // A pending bubble has no server id yet, so it can never be quoted.
     const replyId = replyTo && !replyTo.pending && !replyTo.id.startsWith('temp-') ? replyTo.id : null;
 
-    if (raw === undefined) setText('');
+    if (raw === undefined) {
+      setText('');
+      try { localStorage.removeItem(`sg_chat_draft_${id}`); } catch { /* ignore */ }
+    }
     setReplyTo(null);
     setEmojiOpen(false);
     setAttachOpen(false);
@@ -1340,11 +1376,11 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   }, []);
 
   return (
-    <div className={embedded ? 'app-screen flex h-full flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
-      {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
-          left-aligned. The avatar + name open the chat details page. */}
-      <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
-        <div className="flex items-center gap-1 px-1.5 py-2">
+    <div className={embedded ? 'flex h-full min-h-0 flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
+      {/* HEADER — Telegram-style: back (on phones), 40px avatar, name + subline. */}
+      <header className="safe-top relative shrink-0 border-b border-edge bg-canvas/80 backdrop-blur-2xl desk:bg-surface/60">
+        <div className="flex items-center gap-1 px-1.5 py-2 desk:h-16 desk:px-6">
+          {!embedded && (
           <button
             onClick={() => (onClose ? onClose() : nav('/deals'))}
             aria-label="Back"
@@ -1352,6 +1388,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
           >
             <ChevronLeft size={25} strokeWidth={2.2} />
           </button>
+          )}
 
           <button
             onClick={() => nav(`/chat/${id}/details`)}
@@ -1417,7 +1454,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       <div className="relative flex-1 min-h-0">
       <div
         ref={listRef}
-        className="h-full overflow-y-scroll overscroll-contain px-3 py-4 no-scrollbar"
+        className="h-full overflow-y-scroll overscroll-contain px-3 py-4 no-scrollbar desk:px-6 desk:py-6"
         /* The browser's own scroll anchoring fights our pinning, so it is off.
            The gutter is always reserved, so a scrollbar can never appear mid-
            paint and shift the messages sideways. The list stays hidden until
@@ -1468,7 +1505,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
             </p>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-3xl desk:max-w-[720px]">
             {messages.map((msg, i) => {
               const slotNodes = (dealSlotsByIndex[i] || []).map((d: any) => (
                 <div key={`deal-slot-${d.id}`} ref={registerSlot(d.id)} className="mx-auto max-w-3xl" />
@@ -1513,7 +1550,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                       </div>
                     )}
 
-                    <div className="relative min-w-0 max-w-[75%]">
+                    <div className="relative min-w-0 max-w-[75%] desk:max-w-[68%]">
                       {/* Revealed by the bubble sliding over it, exactly as
                           WhatsApp/Telegram show the reply arrow mid-swipe. */}
                       <span
@@ -1532,7 +1569,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                         onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); setTrayFor(msg); }}
                         className={`relative w-fit max-w-full touch-pan-y select-none rounded-[18px] px-3.5 py-2 text-[15.5px] leading-[1.5] ${
-                          isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
+                          isMe ? 'bg-solid text-onbrand desk:shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'bg-surface2 text-fg desk:bg-surface desk:shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                         } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
                           msg.pending ? 'opacity-70' : ''
                         } ${flashId === msg.id ? 'msg-flash' : ''}`}
@@ -1676,7 +1713,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
 
         {/* The offer card lives in the thread itself, so it scrolls with the
             messages instead of pinning above the composer. */}
-        {!loading && <div className="mx-auto w-full max-w-3xl">{activeDealPanel}</div>}
+        {!loading && <div className="mx-auto w-full max-w-3xl desk:max-w-[600px]">{activeDealPanel}</div>}
         </div>
       </div>
 
@@ -1694,6 +1731,30 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         </button>
       )}
       </div>
+
+      {/* Saved draft: slim bar just above the composer (desktop). */}
+      {storedDraft && !text.trim() && (
+        <div className="hidden shrink-0 items-center gap-3 border-t border-edge bg-surface px-6 py-2 desk:flex">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-muted">Draft saved: {storedDraft}</span>
+          <button
+            type="button"
+            onClick={() => { setText(storedDraft); setStoredDraft(''); }}
+            className="h-8 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-onbrand"
+          >
+            Continue
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+              setStoredDraft('');
+            }}
+            className="h-8 shrink-0 rounded-full bg-surface2 px-4 text-[13px] font-semibold text-fg"
+          >
+            Discard
+          </button>
+        </div>
+      )}
 
       {/* COMPOSER — memoised, so adding a message never re-renders (or
           re-focuses) the input. */}
@@ -1756,8 +1817,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setAttachOpen(false)} />
           <div
-            className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
+            className={attachPos
+              ? 'absolute w-[280px] rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in'
+              : 'absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in'}
+            style={attachPos
+              ? { left: attachPos.left, bottom: attachPos.bottom }
+              : { bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
             {!isRoom && conv?.buyer_id && conv?.seller_id && (
               <MenuRow
@@ -2104,7 +2169,7 @@ const Composer = memo(function Composer({
   }, [text, inputRef]);
   return (
     <div
-      className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
+      className="relative shrink-0 border-t border-edge bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl desk:bg-surface desk:px-6 desk:pt-3"
       /* Safe-area padding only while the keyboard is closed: the input bar sits
          directly on the keyboard when it is open. */
       style={{ paddingBottom: keyboardOpen ? 8 : 'calc(8px + env(safe-area-inset-bottom))' }}
@@ -2137,8 +2202,9 @@ const Composer = memo(function Composer({
           <Lock size={12} /> Only admins can post in this channel
         </p>
       ) : (
-        <div className="mx-auto flex max-w-3xl items-end gap-1.5">
+        <div className="mx-auto flex max-w-3xl items-end gap-1.5 desk:w-full desk:max-w-none desk:items-center desk:rounded-full desk:border desk:border-edge desk:bg-canvas desk:px-2 desk:py-1.5">
           <button
+            id="chat-plus-btn"
             type="button"
             onClick={onAttach}
             onPointerDown={keepKeyboard}
@@ -2170,7 +2236,7 @@ const Composer = memo(function Composer({
               placeholder="Message"
               enterKeyHint="enter"
               autoComplete="off"
-              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[20px] bg-surface py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-accent/25 transition placeholder:text-faint focus:ring-2 focus:ring-accent/50"
+              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[22px] bg-surface py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-hairline/10 transition placeholder:text-faint focus:ring-2 focus:ring-accent/40 desk:min-h-[40px] desk:rounded-full desk:bg-transparent desk:py-[9px] desk:ring-0 desk:focus:ring-0"
             />
             <button
               type="button"

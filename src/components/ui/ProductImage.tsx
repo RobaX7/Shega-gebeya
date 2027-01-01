@@ -119,7 +119,6 @@ export default function ProductImage({
             height={400}
             decoding="async"
             loading={eager ? 'eager' : 'lazy'}
-            fetchPriority={eager ? 'high' : 'auto'}
             draggable={false}
             onLoad={() => setLoaded(true)}
             onError={onError}

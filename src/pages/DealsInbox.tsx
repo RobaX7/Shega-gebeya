@@ -4,8 +4,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, MessageSquare, PenSquare, Users, Megaphone, X,
   Pin, PinOff, BellOff, Bell, CheckCheck, Archive, ArchiveRestore,
-  Trash2, LogOut, ChevronLeft, Loader2,
+  Trash2, LogOut, ChevronLeft, Loader2, Tag,
 } from 'lucide-react';
+import { markDealsPromoSeen } from '@/lib/dealsPromo';
 import NewChatSheet from '@/components/chat/NewChatSheet';
 import ChatRoom from '@/pages/ChatRoom';
 import Avatar from '@/components/ui/Avatar';
@@ -115,14 +116,22 @@ export default function DealsInbox() {
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   }, []);
+  const [offerIntent, setOfferIntent] = useState<boolean>(() => {
+    try { return new URLSearchParams(window.location.search).get('new') === 'deal'; } catch { return false; }
+  });
+
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
       if (selectedId) url.searchParams.set('chat', selectedId);
       else url.searchParams.delete('chat');
+      url.searchParams.delete('new');
       window.history.replaceState({}, '', url);
     } catch { /* ignore */ }
   }, [selectedId]);
+
+  // Opening Deals uses up the one-time "New" badge.
+  useEffect(() => { markDealsPromoSeen(); }, []);
 
   // The list paints from the device cache on the first frame; the server
   // refreshes it in the background without a skeleton.
@@ -134,7 +143,7 @@ export default function DealsInbox() {
   const [scope, setScope] = useState<Scope>('all');
   const [archivedView, setArchivedView] = useState(false);
   const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState<boolean>(offerIntent);
   const [actionChat, setActionChat] = useState<Conversation | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -513,15 +522,15 @@ export default function DealsInbox() {
 
   return (
     <div
-      className="min-h-screen bg-canvas nav-space text-fg"
+      className="min-h-screen bg-canvas nav-space text-fg desk:min-h-0 desk:h-[calc(100vh-72px)] desk:overflow-hidden desk:pb-0"
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div className="page-glow" aria-hidden />
+      <div className="page-glow desk:hidden" aria-hidden />
 
-      <div className="lg:flex lg:items-start lg:gap-0">
-        <div className="lg:sticky lg:top-0 lg:h-screen lg:w-[380px] lg:shrink-0 lg:border-r lg:border-hairline/[0.08] lg:flex lg:flex-col lg:overflow-hidden">
-          <div className="relative mx-auto max-w-2xl px-5 pt-4 lg:mx-0 lg:max-w-none lg:px-3 lg:pt-3 lg:shrink-0">
+      <div className="lg:flex lg:items-start lg:gap-0 desk:h-full">
+        <div className="lg:sticky lg:top-0 lg:h-screen lg:w-[380px] lg:shrink-0 lg:border-r lg:border-hairline/[0.08] lg:flex lg:flex-col lg:overflow-hidden desk:h-full desk:w-[340px] desk:border-edge desk:bg-surface/50">
+          <div className="relative mx-auto max-w-2xl px-5 pt-4 lg:mx-0 lg:max-w-none lg:px-3 lg:pt-3 lg:shrink-0 desk:px-4 desk:pt-5">
         {archivedView ? (
           <div className="flex items-center gap-2">
             <button
@@ -615,7 +624,7 @@ export default function DealsInbox() {
         )}
           </div>
 
-          <div className="relative mx-auto mt-3 max-w-2xl px-5 lg:mx-0 lg:max-w-none lg:mt-0 lg:px-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+          <div className="relative mx-auto mt-3 max-w-2xl px-5 lg:mx-0 lg:max-w-none lg:mt-0 lg:px-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto desk:px-2 desk:pb-4">
         {loading && conversations.length === 0 ? (
           <div className="space-y-1">
             {Array.from({ length: 7 }).map((_, i) => (
@@ -639,12 +648,20 @@ export default function DealsInbox() {
             <p className="text-[17px] font-semibold tracking-tight text-fg">{emptyCopy.title}</p>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{emptyCopy.sub}</p>
             {!archivedView && scope === 'all' && (
-              <button
-                onClick={() => setSheetOpen(true)}
-                className="press mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
-              >
-                <PenSquare size={16} /> Start a chat
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  onClick={() => { setOfferIntent(false); setSheetOpen(true); }}
+                  className="press inline-flex h-11 items-center gap-2 rounded-full bg-solid px-6 text-[14px] font-semibold text-onbrand"
+                >
+                  <PenSquare size={16} /> Start a chat
+                </button>
+                <button
+                  onClick={() => { setOfferIntent(true); setSheetOpen(true); }}
+                  className="press inline-flex h-11 items-center gap-2 rounded-full bg-accent/10 px-6 text-[14px] font-semibold text-accent ring-1 ring-accent/25"
+                >
+                  <Tag size={16} /> Make an offer
+                </button>
+              </div>
             )}
           </div>
         ) : (
@@ -668,7 +685,7 @@ export default function DealsInbox() {
                       onTouchMove={cancelPress}
                       onTouchEnd={cancelPress}
                       onTouchCancel={cancelPress}
-                      className={`flex w-full min-w-0 items-center gap-3.5 py-2.5 text-left active:bg-surface2/50 ${isDesktop && selectedId === chat.conversation_id ? 'bg-surface2/60' : ''}`}
+                      className={`flex w-full min-w-0 items-center gap-3.5 rounded-[14px] px-2 py-2.5 text-left transition-colors active:bg-surface2/50 ${isDesktop ? (selectedId === chat.conversation_id ? 'bg-accent/10' : 'hover:bg-surface2/60') : ''}`}
                     >
                       <div className="relative shrink-0">
                         {isRoom(chat) && !avatarUrls[chat.conversation_id] ? (
@@ -735,7 +752,7 @@ export default function DealsInbox() {
         )}
           </div>
         </div>
-        <div className="hidden lg:flex lg:flex-1 lg:h-screen lg:sticky lg:top-0 lg:flex-col lg:overflow-hidden">
+        <div className="hidden lg:flex lg:flex-1 lg:h-screen lg:sticky lg:top-0 lg:flex-col lg:overflow-hidden desk:h-full desk:min-w-0 desk:bg-canvas">
           {selectedId ? (
             <ChatRoom key={selectedId} embedded embeddedId={selectedId} onClose={() => setSelectedId(null)} />
           ) : (
@@ -754,8 +771,19 @@ export default function DealsInbox() {
 
       <NewChatSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        onCreated={(conversationId) => nav(`/chat/${conversationId}`)}
+        offer={offerIntent}
+        onClose={() => { setSheetOpen(false); setOfferIntent(false); }}
+        onCreated={(conversationId, _kind, offer) => {
+          if (offer) {
+            setSheetOpen(false);
+            setOfferIntent(false);
+            nav(`/chat/${conversationId}?offer=1`);
+          } else if (isDesktop) {
+            setSelectedId(conversationId);
+          } else {
+            nav(`/chat/${conversationId}`);
+          }
+        }}
       />
 
       {/* LONG-PRESS ACTIONS */}

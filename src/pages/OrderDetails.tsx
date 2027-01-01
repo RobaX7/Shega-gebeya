@@ -1,4 +1,3 @@
-import Header from '@/components/Header';
 import { TopBar } from '@/components/ui/Screen';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -164,16 +163,26 @@ export default function OrderDetails() {
   const paymentLabel = methodName ?? (order?.payment_txn_id || order?.payment_reference ? 'Transfer' : 'MelaSeek Wallet');
 
   return (
-    <div className="min-h-screen bg-canvas pb-[calc(100px+env(safe-area-inset-bottom))]">
-      <Header desktopOnly />
+    <div className="min-h-screen bg-canvas pb-[calc(100px+env(safe-area-inset-bottom))] desk:pb-20">
+      <div className="desk:hidden">
+        <TopBar
+          title="Order details"
+          onBack={() => nav(-1)}
+          right={order ? <StatusBadge status={order.status} isDigital={isDigitalOrder} /> : null}
+        />
+      </div>
 
-      <TopBar
-        title="Order details"
-        onBack={() => nav(-1)}
-        right={order ? <StatusBadge status={order.status} isDigital={isDigitalOrder} /> : null}
-      />
+      <div className="mx-auto hidden max-w-[900px] items-end justify-between gap-4 px-6 pb-4 pt-8 desk:flex">
+        <div className="min-w-0">
+          <h1 className="d-title">Order details</h1>
+          <p className="mt-1.5 text-[15px] text-muted">
+            {order ? `${orderCode(order.id)} · placed ${stamp(order.created_at)}` : 'Loading order…'}
+          </p>
+        </div>
+        {order ? <StatusBadge status={order.status} isDigital={isDigitalOrder} /> : null}
+      </div>
 
-      <div className="px-5 pt-4 max-w-lg mx-auto space-y-3">
+      <div className="px-5 pt-4 max-w-lg mx-auto space-y-3 desk:max-w-[900px] desk:px-6 desk:pt-0">
         {!order ? (
           <div className="flex justify-center py-10"><Loader2 className="animate-spin text-accent" size={32} /></div>
         ) : (

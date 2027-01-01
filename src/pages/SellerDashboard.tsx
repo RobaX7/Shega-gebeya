@@ -206,8 +206,12 @@ export default function SellerDashboard() {
   const maxChartVal = Math.max(...chartData.map(d => d.amount), 100);
 
   return (
-    <div className="min-h-screen bg-canvas nav-space relative">
-      <div className="bg-surface px-4 py-4 flex items-center justify-between sticky top-0 z-30 shadow-sm">
+    <div className="min-h-screen bg-canvas nav-space relative desk:pb-10">
+      <div className="d-page hidden px-6 pb-4 pt-8 desk:block">
+        <h1 className="d-title">Seller Dashboard</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Welcome back, {profile?.full_name?.split(' ')[0] || 'Seller'}. Track sales, products and payouts.</p>
+      </div>
+      <div className="bg-surface px-4 py-4 flex items-center justify-between sticky top-0 z-30 shadow-sm desk:hidden">
         <div className="flex items-center gap-3">
           <button onClick={() => nav('/profile')} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition"><ArrowLeft size={20} /></button>
           <div><h1 className="text-[18px] font-bold text-fg">Seller Dashboard</h1><p className="text-[11px] text-muted font-medium">Welcome back, {profile?.full_name?.split(' ')[0] || 'Seller'}</p></div>
@@ -215,7 +219,7 @@ export default function SellerDashboard() {
         <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center text-accent"><Store size={20} /></div>
       </div>
 
-      <div className="px-5 pt-6 max-w-lg mx-auto">
+      <div className="px-5 pt-6 max-w-lg mx-auto desk:max-w-[1140px] desk:px-6 desk:pt-0">
         <div className="bg-solid rounded-[20px] p-6 shadow-lift relative overflow-hidden mb-6">
           <div className="absolute top-0 right-0 p-4 opacity-10"><TrendingUp size={100} /></div>
           <p className="text-[13px] font-semibold text-onbrand/80 mb-1">Available Balance</p>
@@ -270,7 +274,7 @@ export default function SellerDashboard() {
           {products.length === 0 ? (
             <div className="bg-surface rounded-tile p-8 text-center border border-hairline/[0.07] shadow-sm"><Package size={32} className="mx-auto text-faint mb-3" /><p className="text-[14px] font-semibold text-fg">No products yet</p></div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 desk:grid desk:grid-cols-2 desk:gap-4 desk:space-y-0">
               {products.map((p) => {
                 const isApproved = (p as any).approval_status === 'approved';
                 const isArchived = (p as any).approval_status === 'archived' || !p.is_active;

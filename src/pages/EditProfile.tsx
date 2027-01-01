@@ -236,10 +236,14 @@ export default function EditProfile() {
 
   return (
     <Screen>
-      <TopBar title="Edit profile" />
-      <div className="mx-auto w-full max-w-lg px-5 pb-10 pt-2">
+      <div className="desk:hidden"><TopBar title="Edit profile" /></div>
+      <div className="d-page hidden px-6 pb-4 pt-8 desk:block">
+        <h1 className="d-title">Settings</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Profile, photo and account preferences.</p>
+      </div>
+      <div className="mx-auto w-full max-w-lg px-5 pb-10 pt-2 desk:grid desk:max-w-[920px] desk:grid-cols-[220px_minmax(0,1fr)] desk:items-start desk:gap-8 desk:px-6 desk:pt-2 desk:pb-20">
         {/* ---------------- photo ---------------- */}
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center desk:rounded-[20px] desk:border desk:border-edge desk:bg-surface desk:p-6">
           <button
             type="button"
             onClick={() => setPhotoMenu(true)}
@@ -294,7 +298,7 @@ export default function EditProfile() {
         </div>
 
         {/* ---------------- fields ---------------- */}
-        <div className="mt-6 space-y-5">
+        <div className="mt-6 min-w-0 space-y-5 desk:mt-0 desk:rounded-[20px] desk:border desk:border-edge desk:bg-surface desk:p-6">
           <label className="block">
             <span className="mb-1.5 flex items-center justify-between text-[12.5px] font-semibold text-fg">
               Display name

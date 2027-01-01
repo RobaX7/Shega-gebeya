@@ -173,15 +173,19 @@ export default function UploadProduct() {
   ];
 
   return (
-    <div className="min-h-screen bg-canvas text-fg nav-space">
-      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm">
+    <div className="min-h-screen bg-canvas text-fg nav-space desk:pb-16">
+      <div className="d-page hidden px-6 pb-4 pt-8 desk:block">
+        <h1 className="d-title">Upload product</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Add a cover, a price and your file. It goes live after review.</p>
+      </div>
+      <div className="bg-surface px-4 py-4 flex items-center gap-3 sticky top-0 z-30 shadow-sm desk:hidden">
         <button onClick={() => nav(-1)} disabled={loading} className="w-10 h-10 rounded-full bg-surface2 flex items-center justify-center text-muted active:scale-95 transition disabled:opacity-50">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-[18px] font-bold text-fg">Upload Product</h1>
       </div>
 
-      <div className="px-5 pt-6 max-w-md mx-auto">
+      <div className="px-5 pt-6 max-w-md mx-auto desk:max-w-[760px] desk:px-6 desk:pt-0">
         
         {limitReached ? (
           <div className="bg-danger/[var(--status-tint)] border ring-1 ring-danger/[var(--status-ring)] p-6 rounded-[20px] text-center">

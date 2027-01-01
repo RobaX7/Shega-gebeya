@@ -7,6 +7,7 @@ import { useToast } from '@/context/ToastContext';
 import { TopBar, Screen, PageTitle } from '@/components/ui/Screen';
 import EmptyState from '@/components/ui/EmptyState';
 import { SkeletonRow } from '@/components/ui/Skeleton';
+import DesktopPage from '@/components/DesktopPage';
 
 interface Notification {
   id: string;
@@ -67,6 +68,64 @@ export default function Notifications() {
   };
 
   return (
+    <>
+    {/* ================= DESKTOP VIEW (>=1024px) ================= */}
+    <DesktopPage
+      title="Notifications"
+      subtitle="Order updates and announcements."
+      actions={
+        rows.length > 0 ? (
+          <button onClick={clearAll} className="d-btn d-btn-ghost h-10 px-5 text-[14px]">Clear all</button>
+        ) : undefined
+      }
+      contentClassName="max-w-[860px]"
+    >
+      {loading ? (
+        <div className="space-y-2">
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="d-card">
+          <EmptyState icon={<Bell size={24} />} title="You are all caught up" body="Order updates and announcements will appear here." />
+        </div>
+      ) : (
+        <div className="d-card overflow-hidden p-0">
+          {rows.map((n, i) => (
+            <div key={n.id} className={`flex items-start gap-4 px-5 py-4 ${i !== rows.length - 1 ? 'border-b border-edge' : ''}`}>
+              {n.image_url ? (
+                <img src={n.image_url} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-[14px] object-cover" />
+              ) : (
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-accent/10 text-accent">
+                  <Bell size={19} />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 text-[15px] font-semibold leading-snug text-fg">{n.title}</p>
+                  {!n.read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-solid" />}
+                </div>
+                {n.body && <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-muted">{n.body}</p>}
+                <p className="mt-1.5 text-[12px] text-faint">
+                  {new Date(n.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                </p>
+              </div>
+              <button
+                onClick={() => dismiss(n.id)}
+                aria-label="Dismiss"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface2 text-muted transition-colors hover:bg-surface3 hover:text-fg"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </DesktopPage>
+
+    {/* ================= MOBILE + TABLET VIEW (unchanged) ================= */}
+    <div className="desk:hidden">
     <Screen>
       <TopBar
         title="Notifications"
@@ -138,5 +197,7 @@ export default function Notifications() {
         )}
       </div>
     </Screen>
+    </div>
+    </>
   );
 }

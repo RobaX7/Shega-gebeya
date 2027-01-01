@@ -967,8 +967,14 @@ export default function DealPanel({
     ) : null;
 
     return (
-      <div className="px-3 pt-2">
-        <div className="max-w-3xl mx-auto rounded-[20px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] p-3.5 sheet-in">
+      <div
+        className="px-3 pt-2 desk:fixed desk:inset-0 desk:z-[90] desk:flex desk:items-center desk:justify-center desk:bg-scrim/60 desk:p-6 desk:backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Custom offer"
+        onClick={(e) => { if (e.target === e.currentTarget) onOfferClose(); }}
+      >
+        <div className="max-w-3xl mx-auto w-full rounded-[20px] bg-surface backdrop-blur ring-1 ring-hairline/[0.07] p-3.5 sheet-in desk:w-[480px] desk:max-w-[calc(100vw-48px)] desk:max-h-[88dvh] desk:overflow-y-auto desk:rounded-[24px] desk:p-5 desk:shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55)]">
           <div className="flex items-center justify-between mb-3">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted">
               {stepNo === 1 ? (usdtOn ? 'USDT offer' : 'Step 1 of 2') : 'Step 2 of 2'}
