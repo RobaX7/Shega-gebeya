@@ -13,3 +13,6 @@ android-keys/
 
 # icon build venv
 .venv-icons/
+
+# Large local project backup archive (over GitHub size limit)
+backups/full-project-backup-*.tar.gz
