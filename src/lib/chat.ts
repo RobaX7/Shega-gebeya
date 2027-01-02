@@ -1,6 +1,10 @@
 /** Only the official Shega account and Robel carry the verified badge. */
 export const VERIFIED_USERNAMES = ['shega', 'robel'];
 
+/** MelaSeek Support (username "shega") — the account every chat can fall back to. */
+export const SUPPORT_USER_ID = '9d4132af-cd65-47e6-882b-3dde2d9e6c96';
+export const SUPPORT_NAME = 'MelaSeek Support';
+
 export const isVerifiedUser = (username?: string | null) =>
   !!username && VERIFIED_USERNAMES.includes(username.trim().toLowerCase());
 

@@ -20,11 +20,12 @@ interface Found {
 
 interface Props {
   open: boolean;
+  offer?: boolean;
   onClose: () => void;
-  onCreated: (conversationId: string) => void;
+  onCreated: (conversationId: string, kind?: 'direct' | 'group' | 'channel', offer?: boolean) => void;
 }
 
-export default function NewChatSheet({ open, onClose, onCreated }: Props) {
+export default function NewChatSheet({ open, offer = false, onClose, onCreated }: Props) {
   const { user } = useAuth();
   const { push } = useToast();
   const [mode, setMode] = useState<Mode>('menu');
@@ -41,7 +42,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setMode('menu');
+    setMode(offer ? 'direct' : 'menu');
     setQ('');
     setResults([]);
     setSelected([]);
@@ -49,7 +50,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
     setAvatarKey(null);
     setAvatarPreview(null);
     setBusy(false);
-  }, [open]);
+  }, [open, offer]);
 
   useEffect(() => {
     if (!open || (mode !== 'direct' && mode !== 'group' && mode !== 'channel')) return;
@@ -78,7 +79,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
     const res = data as { conversation_id?: string; error?: string } | null;
     if (error) return push(error.message, 'error');
     if (res?.error) return push(res.error, 'error');
-    if (res?.conversation_id) { onCreated(res.conversation_id); onClose(); }
+    if (res?.conversation_id) { onCreated(res.conversation_id, 'direct', offer); onClose(); }
   };
 
   const pickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -121,7 +122,7 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
     const res = data as { conversation_id?: string; error?: string } | null;
     if (error) return push(error.message, 'error');
     if (res?.error) return push(res.error, 'error');
-    if (res?.conversation_id) { onCreated(res.conversation_id); onClose(); }
+    if (res?.conversation_id) { onCreated(res.conversation_id, mode === 'channel' ? 'channel' : 'group', false); onClose(); }
   };
 
   const isRoomMode = mode === 'group' || mode === 'channel';
@@ -144,14 +145,18 @@ export default function NewChatSheet({ open, onClose, onCreated }: Props) {
           )}
           <div className="flex-1 min-w-0">
             <p className="text-[18px] font-extrabold tracking-tight text-fg">
-              {mode === 'menu' ? 'New' : mode === 'direct' ? 'New chat' : mode === 'group' ? 'New group' : 'New channel'}
+              {offer && mode === 'direct'
+                ? 'Make an offer'
+                : mode === 'menu' ? 'New' : mode === 'direct' ? 'New chat' : mode === 'group' ? 'New group' : 'New channel'}
             </p>
             <p className="text-[12px] text-muted font-medium">
-              {mode === 'menu'
-                ? 'Start a chat, group or channel'
-                : mode === 'direct'
-                  ? 'Find someone by username or email'
-                  : 'Name it, add people, set a photo'}
+              {offer && mode === 'direct'
+                ? 'Pick the person, then set your price'
+                : mode === 'menu'
+                  ? 'Start a chat, group or channel'
+                  : mode === 'direct'
+                    ? 'Find someone by username or email'
+                    : 'Name it, add people, set a photo'}
             </p>
           </div>
           <button

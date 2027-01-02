@@ -15,5 +15,5 @@ export function isPublicProduct(p: { approval_status?: string | null } | null | 
 
 /** Same rule for a whole list. */
 export function publicProducts<T extends { approval_status?: string | null }>(list: T[] | null | undefined): T[] {
-  return (list ?? []).filter(isPublicProduct);
+  return (Array.isArray(list) ? list : []).filter(isPublicProduct);
 }

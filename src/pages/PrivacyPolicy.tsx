@@ -14,13 +14,14 @@ export default function PrivacyPolicy() {
   return (
     <div className="min-h-screen bg-surface nav-space">
       <Header desktopOnly />
-      <header className="sticky top-0 bg-surface/95 backdrop-blur z-20 px-4 py-3 flex items-center gap-3 border-b border-hairline/[0.07]">
+      <header className="sticky top-0 bg-surface/95 backdrop-blur z-20 px-4 py-3 flex items-center gap-3 border-b border-hairline/[0.07] desk:hidden">
         <button onClick={() => nav(-1)} className="w-9 h-9 rounded-full bg-surface2 flex items-center justify-center">
           <ArrowLeft size={16} />
         </button>
         <h1 className="font-bold text-[17px]">Privacy Policy</h1>
       </header>
-      <div className="px-5 pt-6 max-w-2xl mx-auto space-y-5 text-[14px] text-muted leading-relaxed">
+      <div className="px-5 pt-6 max-w-2xl mx-auto space-y-5 text-[14px] text-muted leading-relaxed desk:max-w-[760px] desk:pt-10 desk:text-[15px]">
+        <h1 className="d-title hidden desk:block">Privacy Policy</h1>
         <p className="text-xs text-faint">Last updated: {new Date().toLocaleDateString()}</p>
         
         <h2 className="text-lg font-bold text-fg">1. Information We Collect</h2>

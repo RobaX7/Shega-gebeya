@@ -24,6 +24,23 @@ const MAX_ENTRIES = 300;
 const memo = new Map<string, string>();
 const pending = new Map<string, Promise<string>>();
 
+/**
+ * A host that answers without CORS headers cannot be read by `fetch`.
+ * R2's public development domain is one: the request is refused and the
+ * browser writes a red error to the console, even though the <img> still
+ * loads the picture fine. Such hosts are never fetched; the browser's own
+ * HTTP cache keeps the file instead.
+ */
+const noFetchHosts = new Set<string>();
+const skipFetch = (url: string) => {
+  try {
+    const host = new URL(url).host;
+    return /\.r2\.dev$/i.test(host) || noFetchHosts.has(host);
+  } catch {
+    return false;
+  }
+};
+
 function openCache(): Promise<Cache | null> {
   try {
     if (typeof caches === 'undefined') return Promise.resolve(null);
@@ -53,6 +70,8 @@ async function prune(cache: Cache) {
 export function cachedImageUrl(url: string): Promise<string> {
   if (!url) return Promise.resolve(url);
   if (!/^https?:/i.test(url) && !url.startsWith('capacitor://')) return Promise.resolve(url);
+
+  if (skipFetch(url)) return Promise.resolve(url);
 
   const hit = memo.get(url);
   if (hit) return Promise.resolve(hit);
@@ -91,6 +110,8 @@ export function cachedImageUrl(url: string): Promise<string> {
       memo.set(url, objectUrl);
       return objectUrl;
     } catch {
+      // Most likely CORS. Never try this host again in this session.
+      try { noFetchHosts.add(new URL(url).host); } catch { /* ignore */ }
       return url;
     }
   })();

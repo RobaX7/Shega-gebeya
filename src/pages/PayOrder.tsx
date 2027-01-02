@@ -11,6 +11,7 @@ import { birr, orderCode } from '@/lib/utils';
 import { hapticTap } from '@/lib/haptics';
 import type { Order, OrderItem } from '@/lib/types';
 import { prettyReason } from '@/lib/paymentReason';
+import Header from '@/components/Header';
 
 const TELEBIRR_ENABLED = true;
 const METHOD_KEY = 'shega_pay_method';
@@ -290,8 +291,9 @@ export default function PayOrder() {
   const totalItems = items.reduce((n, item) => n + (item.quantity || 1), 0);
 
   return (
-    <div className="min-h-screen bg-canvas pb-[calc(128px+env(safe-area-inset-bottom))]">
-      <div className="safe-top sticky top-0 z-20 bg-canvas/90 backdrop-blur-xl">
+    <div className="min-h-screen bg-canvas pb-[calc(128px+env(safe-area-inset-bottom))] desk:pb-16">
+      <Header desktopOnly />
+      <div className="safe-top sticky top-0 z-20 bg-canvas/90 backdrop-blur-xl desk:hidden">
         <div className="mx-auto flex max-w-lg items-center gap-3 px-5 py-3">
           <button
             onClick={() => nav(-1)}
@@ -304,7 +306,11 @@ export default function PayOrder() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-lg px-5">
+      <div className="mx-auto w-full max-w-lg px-5 desk:max-w-[680px] desk:px-0 desk:pt-8">
+        <div className="hidden desk:mb-5 desk:block">
+          <h1 className="d-title">Pay order</h1>
+          <p className="mt-1.5 text-[15px] text-muted">Send the amount, then confirm the reference.</p>
+        </div>
         <section className="card mt-3 p-5">
           <div className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
@@ -481,9 +487,9 @@ export default function PayOrder() {
         )}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30">
-        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent" />
-        <div className="glass-strong px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2">
+      <div className="fixed inset-x-0 bottom-0 z-30 desk:static desk:mx-auto desk:mt-6 desk:max-w-[680px] desk:px-0">
+        <div className="pointer-events-none h-6 bg-gradient-to-t from-canvas to-transparent desk:hidden" />
+        <div className="glass-strong px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2 desk:bg-transparent desk:p-0 desk:shadow-none desk:backdrop-blur-none">
           <button
             type="button"
             disabled={step === 'pick' ? !canContinue : (verifying || reference.trim().length < 6)}

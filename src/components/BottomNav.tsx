@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { hapticTap } from '@/lib/haptics';
+import { useDealsPromo, markDealsPromoSeen } from '@/lib/dealsPromo';
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home },
@@ -25,6 +26,7 @@ export default function BottomNav() {
   const location = useLocation();
   const nav = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
+  const promoSeen = useDealsPromo();
 
   const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [capsule, setCapsule] = useState<{ x: number; w: number } | null>(null);
@@ -70,18 +72,29 @@ export default function BottomNav() {
 
     fetchUnread();
 
+    // Realtime alone is not enough: a conversation row can be marked read or
+    // unread without a new message, and the socket can drop. Poll as a backup.
+    const poll = window.setInterval(fetchUnread, 20_000);
+
     const channel = supabase.channel('nav-unread-badge')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, fetchUnread)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, fetchUnread)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchUnread(); };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      supabase.removeChannel(channel);
+    };
   }, [user]);
 
   const dealsActive = location.pathname.startsWith('/deals') || location.pathname.startsWith('/chat');
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 will-change-transform lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 will-change-transform lg:hidden desk:hidden">
       <div className="pb-safe pointer-events-none px-5 pb-3">
         <div className="mx-auto flex max-w-md items-center gap-2.5">
           <nav className="nav-glass pointer-events-auto relative flex flex-1 items-center justify-between rounded-full px-1.5 py-1.5 shadow-[0_18px_40px_-22px_rgb(var(--line)/0.5),inset_0_0_0_1px_rgb(var(--line)/0.07)]">
@@ -124,16 +137,20 @@ export default function BottomNav() {
           {!dealsActive && (
             <button
               type="button"
-              onClick={() => { hapticTap(); nav('/deals'); }}
+              onClick={() => { hapticTap(); markDealsPromoSeen(); nav('/deals'); }}
               aria-label={unreadCount > 0 ? `Deals, ${unreadCount} unread` : 'Deals and messages'}
               className="press pointer-events-auto relative grid h-[60px] w-[60px] shrink-0 place-items-center rounded-full bg-solid text-onbrand shadow-float"
             >
               <MessageCircle size={22} strokeWidth={2.2} />
-              {unreadCount > 0 && (
+              {unreadCount > 0 ? (
                 <span className="tnum absolute -right-0.5 -top-0.5 grid h-5 min-w-[20px] place-items-center rounded-full bg-danger-solid px-1 text-[10px] font-bold text-onink ring-2 ring-canvas">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
-              )}
+              ) : !promoSeen ? (
+                <span className="absolute -right-1 -top-1 rounded-full bg-[#FFD60A] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#1D1D1F] shadow-[0_2px_6px_rgba(0,0,0,0.2)] ring-2 ring-canvas">
+                  New
+                </span>
+              ) : null}
             </button>
           )}
         </div>

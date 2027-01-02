@@ -202,8 +202,8 @@ export default function UserProfile() {
 
   return (
     <Screen>
-      <TopBar title="Profile" />
-      <div className="mx-auto w-full max-w-lg px-5 pb-10">
+      <div className="desk:hidden"><TopBar title="Profile" /></div>
+      <div className="mx-auto w-full max-w-lg px-5 pb-10 desk:max-w-[760px] desk:px-6 desk:pt-8 desk:pb-16">
         {/* Identity is centred on the screen's axis: photo, name, handle, ID
             and bio all share the same centre line. The name gets an invisible
             spacer the same size as the badge so the *text* stays on that axis
@@ -267,7 +267,7 @@ export default function UserProfile() {
             className="press flex h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-surface2 text-[14px] font-semibold text-fg disabled:opacity-50"
           >
             {busy === 'offer' ? <Loader2 size={16} className="animate-spin" /> : <Tag size={16} />}
-            Send offer
+            Make an offer
           </button>
         </div>
 

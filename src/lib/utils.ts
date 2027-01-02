@@ -48,6 +48,14 @@ export const orderCode = (id?: string | null) => {
   return `SG-${out.slice(0, 4)}-${out.slice(4)}`;
 };
 
+/** Short form of a deal id for people and support: "#A1B2C3D4". */
+export const dealCode = (id?: string | null) =>
+  id ? `#${id.replace(/-/g, '').slice(0, 8).toUpperCase()}` : '';
+
+/** What a person pastes for a deal short id: no "#", no dashes, lower case. */
+export const normalizeDealCode = (value: string) =>
+  value.trim().replace(/^#/, '').replace(/-/g, '').toLowerCase();
+
 /** Normalise what a customer pastes into support ("sg 7k4m 9q2x") for matching. */
 export const normalizeOrderCode = (value: string) =>
   value.toUpperCase().replace(/[\s-]/g, '');

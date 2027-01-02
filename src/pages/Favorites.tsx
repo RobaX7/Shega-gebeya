@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ProductCardDesktop from '@/components/ProductCardDesktop';
+import DesktopPage from '@/components/DesktopPage';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import type { Product } from '@/lib/types';
@@ -29,6 +31,45 @@ export default function Favorites() {
   useEffect(() => { load(); }, [user]);
 
   return (
+    <>
+    {/* ================= DESKTOP VIEW (>=1024px) ================= */}
+    <DesktopPage title="Your favourites" subtitle={`${items.length || 0} saved`}>
+      {loading ? (
+        <div className="grid grid-cols-4 gap-5 wide:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="overflow-hidden rounded-[20px] border border-edge bg-surface">
+              <div className="aspect-square w-full bg-surface2" />
+              <div className="space-y-2 p-4">
+                <div className="h-4 w-4/5 rounded bg-surface2" />
+                <div className="h-3 w-1/2 rounded bg-surface2" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="d-card">
+          <EmptyState
+            icon={<Heart size={24} />}
+            title="Nothing saved yet"
+            body="Tap the heart on any product and it waits for you here."
+            action={
+              <Link to="/categories" className="d-btn d-btn-primary h-11 px-6 text-[14px]">
+                Browse products
+              </Link>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-4 gap-5 wide:grid-cols-5">
+          {items.map((p) => (
+            <ProductCardDesktop key={p.id} product={p} initialFav onFavChange={load} />
+          ))}
+        </div>
+      )}
+    </DesktopPage>
+
+    {/* ================= MOBILE + TABLET VIEW (unchanged) ================= */}
+    <div className="desk:hidden">
     <Screen>
       <PageTitle eyebrow="Saved" title="Your favourites" muted={`${items.length || 0} saved`} className="lg:pt-6" />
 
@@ -57,5 +98,7 @@ export default function Favorites() {
         )}
       </div>
     </Screen>
+    </div>
+    </>
   );
 }

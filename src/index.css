@@ -96,23 +96,21 @@
   }
 
   [data-theme='dark'] {
-    /* Very dark green-tinted blacks, not pure black: the light theme's
-       hierarchy, one step warmer and greener. */
-    --canvas: 15 26 22;         /* #0F1A16 */
-    --surface: 22 36 31;        /* #16241F cards */
-    --surface-2: 30 47 40;      /* #1E2F28 elevated cards / inset rows */
-    --surface-3: 40 60 51;
-    --raised: 40 60 51;         /* active segment: lighter than its track */
-    --fg: 255 255 255;
-    --muted: 166 174 170;       /* white 65% */
-    --faint: 132 140 135;       /* white 47%: 4.7:1 on cards */
-    --line: 255 255 255;        /* used at /0.07 for borders */
+    /* Dark theme palette: deep green-grey, never pure black. */
+    --canvas: 15 20 18;         /* #0F1412 page */
+    --surface: 24 32 29;        /* #18201D cards */
+    --surface-2: 33 43 39;      /* #212B27 raised / inset rows */
+    --surface-3: 43 56 51;
+    --raised: 33 43 39;         /* #212B27 active segment: lighter than its track */
+    --fg: 237 242 239;          /* #EDF2EF text */
+    --muted: 155 170 163;       /* #9BAAA3 secondary text */
+    --faint: 126 140 133;
+    --line: 255 255 255;        /* used at /0.08 for borders */
     --border: 255 255 255 / 0.08; /* 1px hairline edge */
-    /* Brand green is lightened for text and accents in dark; solid fills use
-       the deeper green so white labels stay legible. */
-    --brand: 47 191 113;        /* #2FBF71 */
-    --brand-accent: 2 250 81;   /* bright green for the "Seek" wordmark on dark */
-    --brand-solid: 31 157 87;   /* #1F9D57 */
+    /* Brand green: #2EBD6B for text, icons and accents. */
+    --brand: 46 189 107;        /* #2EBD6B */
+    --brand-accent: 46 189 107;
+    --brand-solid: 34 148 86;   /* solid fill: white labels stay legible */
     --on-brand: 255 255 255;
     --success: 72 200 134;
     --warning: 232 178 84;
@@ -124,8 +122,8 @@
     --info-solid: 36 92 160;
     --verified: 128 174 255;
     --verified-solid: 29 155 240;
-    --ink-card: 30 47 40;
-    --scrim: 5 12 9;
+    --ink-card: 33 43 39;
+    --scrim: 6 10 8;
     --nav-pill: 255 255 255;
     --nav-pill-a: 0.1;
     --glow: 47 191 113;
@@ -525,4 +523,118 @@ html.lenis, html.lenis body { height: 100%; }
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: 18px;
   }
+}
+
+/* ============================================================
+   DESKTOP (>=1024px) — Apple-inspired calm surface.
+   Scoped to the 1024px media query so phones and tablets keep
+   the exact tokens and spacing they had before.
+   ============================================================ */
+@media (min-width: 1024px) {
+  /* Light desktop palette: #F5F5F7 canvas, white cards, #1D1D1F ink,
+     #6E6E73 secondary, one green #14803C. */
+  :root:not([data-theme='dark']) {
+    --canvas: 245 245 247;
+    --surface: 255 255 255;
+    --surface-2: 238 238 240;
+    --surface-3: 228 228 231;
+    --raised: 255 255 255;
+    --fg: 29 29 31;
+    --muted: 110 110 115;
+    --faint: 122 122 128;
+    --line: 29 29 31;
+    --border: 29 29 31 / 0.07;
+    --brand: 20 128 60;
+    --brand-accent: 20 128 60;
+    --brand-solid: 20 128 60;
+    --brand-2: 16 104 49;
+    --brand-ink: 15 92 44;
+    --ok-solid: 20 128 60;
+  }
+  [data-theme='dark'] {
+    --canvas: 12 12 14;
+    --surface: 28 28 30;
+    --surface-2: 44 44 46;
+    --surface-3: 58 58 60;
+    --raised: 58 58 60;
+    --fg: 245 245 247;
+    --muted: 166 166 171;
+    --faint: 138 138 143;
+    --line: 255 255 255;
+    --border: 255 255 255 / 0.09;
+    --brand: 48 209 88;
+    --brand-accent: 48 209 88;
+    --brand-solid: 20 128 60;
+  }
+
+  /* Desktop type scale */
+  body { font-size: 15px; }
+  .d-page { width: 100%; max-width: 1200px; margin-left: auto; margin-right: auto; }
+  .d-title { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; color: rgb(var(--fg)); }
+  .d-h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: rgb(var(--fg)); }
+  .d-body { font-size: 15px; line-height: 1.5; }
+  .d-small { font-size: 13px; line-height: 1.45; }
+
+  /* White card: 20px radius, very soft shadow, hairline edge */
+  .d-card {
+    background: rgb(var(--surface));
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 30px -18px rgba(0, 0, 0, 0.18);
+    border: 1px solid rgb(var(--line) / 0.05);
+  }
+  [data-theme='dark'] .d-card { border-color: rgb(255 255 255 / 0.08); box-shadow: 0 10px 30px -18px rgba(3, 8, 6, 0.55); }
+
+  /* Pill button, 44px high */
+  .d-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 9999px;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: transform 200ms ease, background-color 200ms ease, opacity 200ms ease, box-shadow 200ms ease;
+  }
+  .d-btn-primary { background: rgb(var(--brand-solid)); color: rgb(var(--on-brand)); }
+  .d-btn-primary:hover { background: rgb(var(--brand-2)); }
+  .d-btn-ghost { background: rgb(var(--surface-2)); color: rgb(var(--fg)); }
+  .d-btn-ghost:hover { background: rgb(var(--surface-3)); }
+  .d-btn-outline { border: 1px solid rgb(var(--line) / 0.12); background: rgb(var(--surface)); color: rgb(var(--fg)); }
+  .d-btn-outline:hover { background: rgb(var(--surface-2)); }
+
+  /* Hover lift: 2px, 200ms */
+  .d-lift { transition: transform 200ms ease, box-shadow 200ms ease; }
+  .d-lift:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 22px 44px -24px rgba(0, 0, 0, 0.3); }
+
+  /* Visible keyboard focus on desktop */
+  .d-focus:focus-visible,
+  .d-btn:focus-visible,
+  a.d-focus:focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+  }
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+  }
+
+  /* Desktop product grid: 5 columns, 16px gap */
+  .d-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .d-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9999px; font-size: 13px; font-weight: 600; }
+
+  /* Frosted top bar */
+  .d-bar {
+    background: rgb(var(--surface) / 0.72);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+  }
+  @supports not ((backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px))) {
+    .d-bar { background: rgb(var(--surface)); }
+  }
+
+  /* 8px spacing rhythm for desktop page sections */
+  .d-stack > * + * { margin-top: 32px; }
 }

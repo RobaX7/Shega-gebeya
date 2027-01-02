@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   LayoutDashboard, Search, Users, Receipt, CreditCard, Wallet, Scale,
   Store, ClipboardList, Package, RotateCcw, Tag, Archive, ShoppingCart,
-  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images, BellRing
+  Zap, Plug, Megaphone, Settings, ChevronDown, ArrowLeft, Percent, ShieldAlert, Images, BellRing, Coins
 } from 'lucide-react';
 
 type Item = { to: string; label: string; icon: typeof Package; end?: boolean };
@@ -35,7 +35,9 @@ const folders: Folder[] = [
       { to: '/admin/payments', label: 'Payment methods', icon: CreditCard },
       { to: '/admin/payment-checks', label: 'Payment checks', icon: ShieldAlert },
       { to: '/admin/wallet', label: 'Wallet requests', icon: Wallet },
-      { to: '/admin/disputes', label: 'Disputes', icon: Scale }
+      { to: '/admin/disputes', label: 'Disputes', icon: Scale },
+      { to: '/admin/transfers', label: 'Verified transfers', icon: ShieldAlert },
+      { to: '/admin/usdt', label: 'P2P USDT', icon: Coins }
     ]
   },
   {
@@ -108,6 +110,38 @@ export default function AdminLayout() {
   useEffect(() => {
     setOpenKey(folderForPath(location.pathname));
   }, [location.pathname]);
+
+  // Every admin page is a separate lazy chunk. Loading them once, while the
+  // admin reads the menu, stops the full-screen logo flash on each tap.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const timer = window.setTimeout(() => {
+      void import('./AdminDashboard');
+      void import('./AdminOrders');
+      void import('./AdminUsers');
+      void import('./AdminProducts');
+      void import('./AdminProductEdit');
+      void import('./AdminCategories');
+      void import('./AdminDiscounts');
+      void import('./AdminWallet');
+      void import('./AdminPaymentMethods');
+      void import('./AdminPaymentIssues');
+      void import('./AdminDisputes');
+      void import('./AdminTransfers');
+      void import('./AdminUsdt');
+      void import('./AdminSellerApps');
+      void import('./AdminSellerProducts');
+      void import('./AdminPush');
+      void import('./AdminBroadcast');
+      void import('./AdminAppConfig');
+      void import('./AdminSmmImport');
+      void import('./AdminToolverioImport');
+      void import('./AdminLookup');
+      void import('./AdminHeroes');
+      void import('./AdminArchive');
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
 
   if (!isAdmin) return <Navigate to="/" replace />;
 

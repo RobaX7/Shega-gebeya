@@ -34,12 +34,14 @@ export default function EditProfile() {
   const initial = useMemo(() => ({
     name: profile?.full_name || '',
     username: profile?.username || '',
-    bio: profile?.bio || ''
-  }), [profile?.full_name, profile?.username, profile?.bio]);
+    bio: profile?.bio || '',
+    phone: (profile as any)?.phone || ''
+  }), [profile?.full_name, profile?.username, profile?.bio, (profile as any)?.phone]);
 
   const [name, setName] = useState(initial.name);
   const [username, setUsername] = useState(initial.username);
   const [bio, setBio] = useState(initial.bio);
+  const [phone, setPhone] = useState(initial.phone);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,8 +71,13 @@ export default function EditProfile() {
   const usernameChanged = username.toLowerCase() !== initial.username.toLowerCase();
   const nameChanged = name.trim() !== initial.name.trim();
   const bioChanged = bio.trim() !== initial.bio.trim();
-  const dirty = nameChanged || usernameChanged || bioChanged;
-  const canSave = dirty && !saving && !nameError && (!usernameChanged || (usernameInvalid === null && availability === 'available'));
+  const phoneDigits = phone.replace(/[^0-9]/g, '');
+  const phoneError = phoneDigits.length > 0 && (phoneDigits.length < 7 || phoneDigits.length > 15)
+    ? 'Use 7 to 15 digits'
+    : null;
+  const phoneChanged = phone.replace(/\s+/g, '') !== initial.phone.replace(/\s+/g, '');
+  const dirty = nameChanged || usernameChanged || bioChanged || phoneChanged;
+  const canSave = dirty && !saving && !nameError && !phoneError && (!usernameChanged || (usernameInvalid === null && availability === 'available'));
 
   // Debounced availability check, with inline states.
   useEffect(() => {
@@ -203,6 +210,15 @@ export default function EditProfile() {
     const failure = rpcError?.message || res?.error;
     if (failure) { setError(failure); push(failure, 'error'); return; }
 
+    // Phone is a plain profile column (the self-update guard allows it).
+    if (phoneChanged && user) {
+      const { error: phoneError } = await supabase
+        .from('profiles')
+        .update({ phone: phone.trim() ? phone.trim() : null })
+        .eq('id', user.id);
+      if (phoneError) { setError(phoneError.message); push(phoneError.message, 'error'); return; }
+    }
+
     await refreshProfile();
     hapticSuccess();
     push('Profile updated', 'success');
@@ -220,10 +236,14 @@ export default function EditProfile() {
 
   return (
     <Screen>
-      <TopBar title="Edit profile" />
-      <div className="mx-auto w-full max-w-lg px-5 pb-10 pt-2">
+      <div className="desk:hidden"><TopBar title="Edit profile" /></div>
+      <div className="d-page hidden px-6 pb-4 pt-8 desk:block">
+        <h1 className="d-title">Settings</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Profile, photo and account preferences.</p>
+      </div>
+      <div className="mx-auto w-full max-w-lg px-5 pb-10 pt-2 desk:grid desk:max-w-[920px] desk:grid-cols-[220px_minmax(0,1fr)] desk:items-start desk:gap-8 desk:px-6 desk:pt-2 desk:pb-20">
         {/* ---------------- photo ---------------- */}
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center desk:rounded-[20px] desk:border desk:border-edge desk:bg-surface desk:p-6">
           <button
             type="button"
             onClick={() => setPhotoMenu(true)}
@@ -278,7 +298,7 @@ export default function EditProfile() {
         </div>
 
         {/* ---------------- fields ---------------- */}
-        <div className="mt-6 space-y-5">
+        <div className="mt-6 min-w-0 space-y-5 desk:mt-0 desk:rounded-[20px] desk:border desk:border-edge desk:bg-surface desk:p-6">
           <label className="block">
             <span className="mb-1.5 flex items-center justify-between text-[12.5px] font-semibold text-fg">
               Display name
@@ -293,6 +313,20 @@ export default function EditProfile() {
               className={cn('inp', nameError && 'border-danger/60')}
             />
             {nameError && <span className="mt-1 block text-[11.5px] text-danger">{nameError}</span>}
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block text-[12.5px] font-semibold text-fg">Phone number</span>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/[^0-9+\s-]/g, ''))}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="+251 9xx xxx xxx"
+              className={cn('inp', phoneError && 'border-danger/60')}
+            />
+            {phoneError && <span className="mt-1 block text-[11.5px] text-danger">{phoneError}</span>}
           </label>
 
           <div>

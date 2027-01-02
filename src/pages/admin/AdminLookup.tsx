@@ -4,10 +4,11 @@ import {
   Search, Package, Copy, Loader2, AlertTriangle, RotateCcw
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { birr, orderCode, normalizeOrderCode } from '@/lib/utils';
+import { birr, orderCode, normalizeOrderCode, dealCode, normalizeDealCode } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
 type Result =
+  | { kind: 'deal'; deal: any }
   | { kind: 'order'; order: any; items: any[]; profile: any; products: any[] }
   | { kind: 'product'; product: any; orders: any[] }
   | { kind: 'user'; profile: any; orders: any[]; purchases: any[] }
@@ -108,6 +109,21 @@ export default function AdminLookup() {
 
       // ---- 4. Short ID → fetch recent and prefix-match client side ----
       if (raw.length >= 4 && /^[0-9a-f]+$/i.test(raw)) {
+        // deals first: the card shows #A1B2C3D4, and support pastes just that
+        const { data: recentDeals } = await supabase
+          .from('deals')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(500);
+
+        const matchedDeal = (recentDeals ?? []).find((d: any) =>
+          normalizeDealCode(d.id).startsWith(raw.toLowerCase()));
+        if (matchedDeal) {
+          setResult({ kind: 'deal', deal: matchedDeal });
+          setBusy(false);
+          return;
+        }
+
         // recent orders
         const { data: recentOrders } = await supabase
           .from('orders')
@@ -184,7 +200,7 @@ export default function AdminLookup() {
     <div>
       <h2 className="font-bold">Lookup</h2>
       <p className="text-[11px] text-ink-500 mt-1">
-        Paste an order code (<code className="font-mono">SG-XXXX-XXXX</code>), product ID, or user email.
+        Paste a deal ID (<code className="font-mono">#A1B2C3D4</code>), an order code (<code className="font-mono">SG-XXXX-XXXX</code>), a product ID, or a user email.
       </p>
 
       <div className="mt-3 flex gap-2">
@@ -194,7 +210,7 @@ export default function AdminLookup() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && search()}
-            placeholder="SG-XXXX-XXXX / productId / email"
+            placeholder="#A1B2C3D4 / SG-XXXX-XXXX / productId / email"
             className="flex-1 bg-transparent outline-none text-sm font-mono"
           />
         </div>
@@ -219,6 +235,7 @@ export default function AdminLookup() {
         </div>
       )}
 
+      {result?.kind === 'deal' && <DealView deal={result.deal} copy={copy} />}
       {result?.kind === 'order' && (
         <OrderView
           order={result.order}
@@ -353,6 +370,33 @@ function OrderView({
             Amount was credited to the customer wallet.
           </p>
         </div>
+      )}
+    </>
+  );
+}
+
+function DealView({ deal, copy }: any) {
+  const shortId = dealCode(deal.id);
+  return (
+    <>
+      <Section title="Deal">
+        <KV label="Deal ID" value={shortId} onCopy={() => copy(shortId)} />
+        <KV label="Full ID" value={deal.id} onCopy={() => copy(deal.id)} />
+        <KV label="Title" value={deal.title || '—'} />
+        <KV label="Status" value={String(deal.status || '—').replace(/_/g, ' ')} />
+        <KV label="Amount" value={birr(Number(deal.amount ?? 0))} />
+        <KV label="Created" value={deal.created_at ? new Date(deal.created_at).toLocaleString() : '—'} />
+      </Section>
+
+      <Section title="Buyer and seller">
+        <KV label="Buyer ID" value={deal.buyer_id || '—'} onCopy={() => copy(deal.buyer_id)} />
+        <KV label="Seller ID" value={deal.seller_id || '—'} onCopy={() => copy(deal.seller_id)} />
+      </Section>
+
+      {deal.note && (
+        <Section title="Note">
+          <KV label="Note" value={String(deal.note)} />
+        </Section>
       )}
     </>
   );

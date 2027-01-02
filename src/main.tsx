@@ -11,8 +11,16 @@ import './index.css';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import ScrollToTop from './components/ScrollToTop';
+import ErrorBoundary from './components/ErrorBoundary';
 import { initTheme } from './lib/theme';
 import { initViewportSync } from './lib/viewport';
+import { installScrollMemory } from './lib/keep';
+import { installBootLog } from './lib/bootLog';
+import { readStoredUser } from './lib/authBoot';
+import { preloadDeviceCache, setCacheUid } from './lib/chatCache';
+
+// Tells a real page load apart from a screen mount in the console.
+installBootLog();
 
 // Paint the saved theme before the first render.
 initTheme();
@@ -20,6 +28,9 @@ initTheme();
 // Keep --app-height equal to the visible area (keyboard-aware full-screen
 // layouts, see the chat thread).
 initViewportSync();
+
+// Same screen, same place after a reload or a return from another app.
+installScrollMemory();
 
 declare global {
   interface Window {
@@ -69,19 +80,45 @@ if (Capacitor.isNativePlatform()) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        // A new build is fetched while the app is open, and takes over on the
+        // next cold start. The page is never reloaded under the person.
+        const check = () => {
+          if (document.visibilityState === 'visible') void reg.update();
+        };
+        document.addEventListener('visibilitychange', check);
+      })
+      .catch(() => {});
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <ScrollToTop />
-      <ToastProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
-  </React.StrictMode>
-);
+/**
+ * The device cache is read once, before the first render, so the chat, its
+ * messages and its deals paint on the first frame. The wait is capped at
+ * 600 ms inside preloadDeviceCache(); the page is never reloaded.
+ */
+function renderApp() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <BrowserRouter>
+        <ScrollToTop />
+        <ToastProvider>
+          <ErrorBoundary>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </ErrorBoundary>
+        </ToastProvider>
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
+
+const bootUser = readStoredUser();
+if (bootUser) setCacheUid(bootUser.id);
+
+preloadDeviceCache()
+  .catch(() => undefined)
+  .finally(renderApp);

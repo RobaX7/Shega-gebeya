@@ -1,8 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
-  ChevronLeft, Send, Loader2, Plus, Smile, MoreVertical, Copy,
+  ChevronLeft, ChevronDown, Send, Loader2, Plus, Smile, MoreVertical, Copy,
   AtSign, RefreshCw, Tag, Users, Lock, X, Search, Sparkles, UserRound, Reply,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -23,6 +25,11 @@ import Skeleton from '@/components/ui/Skeleton';
 import ChatKickoff from '@/components/ui/ChatKickoff';
 import VerifiedBadge from '@/components/ui/VerifiedBadge';
 import Emoji, { EmojiText, EMOJI_SET, QUICK_REACTIONS } from '@/components/ui/Emoji';
+import {
+  cachedConv, cachedMessages, cachedUi, saveConv, saveMessages, saveUi, type CachedUi,
+} from '@/lib/chatCache';
+import { logMount } from '@/lib/bootLog';
+import { isNearBottom, nextUnseen, unseenLabel } from '@/lib/chatScroll';
 
 interface Message {
   id: string;
@@ -82,6 +89,70 @@ const sameRun = (a?: Message, b?: Message) => {
   return Math.abs(new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) < GROUP_GAP;
 };
 
+const byTime = (a: Message, b: Message) =>
+  new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+
+/** The scroll box's own numbers, gathered in one place. */
+const boxOf = (el: HTMLElement) => ({
+  scrollTop: el.scrollTop,
+  scrollHeight: el.scrollHeight,
+  clientHeight: el.clientHeight,
+});
+
+/**
+ * Tell `done` when a smooth scroll has stopped. `scrollend` is used where the
+ * browser has it. Everywhere else the box is polled until scrollTop holds
+ * still for three frames, with a hard stop so a stuck animation cannot hang.
+ */
+function watchScrollEnd(el: HTMLElement, done: () => void): () => void {
+  let frame = 0;
+  let last = el.scrollTop;
+  let steady = 0;
+  const started = performance.now();
+  const finish = (settled: boolean) => {
+    cancelAnimationFrame(frame);
+    el.removeEventListener('scrollend', onEnd);
+    if (settled) done();
+  };
+  const onEnd = () => finish(true);
+  const tick = () => {
+    const top = el.scrollTop;
+    steady = Math.abs(top - last) < 1 ? steady + 1 : 0;
+    last = top;
+    if (steady >= 3 || performance.now() - started > 1200) {
+      finish(true);
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  el.addEventListener('scrollend', onEnd);
+  frame = requestAnimationFrame(tick);
+  return () => finish(false);
+}
+
+/**
+ * Add the server's rows to the thread that is already on screen. The list is
+ * never replaced: a cached thread keeps its messages, its order and its scroll
+ * position while the refresh runs in the background.
+ */
+function mergeMessages(prev: Message[], rows: Message[]): Message[] {
+  const byId = new Map<string, Message>();
+  for (const m of prev) if (!m.pending) byId.set(m.id, m);
+  for (const row of rows) byId.set(row.id, { ...(byId.get(row.id) ?? {}), ...row });
+  // A pending bubble disappears once its own row comes back from the server.
+  const stillPending = prev.filter(
+    (m) =>
+      m.pending &&
+      !rows.some(
+        (r) =>
+          r.sender_id === m.sender_id &&
+          r.content === m.content &&
+          Math.abs(new Date(r.created_at).getTime() - new Date(m.created_at).getTime()) < 60_000
+      )
+  );
+  return [...[...byId.values()].sort(byTime), ...stillPending];
+}
+
 export default function ChatRoom({ embedded = false, embeddedId, onClose }: { embedded?: boolean; embeddedId?: string; onClose?: () => void } = {}) {
   const { id: routeId } = useParams();
   const id = embeddedId ?? routeId;
@@ -89,6 +160,16 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const nav = useNavigate();
   const { user, profile } = useAuth();
   const { push } = useToast();
+
+  /*
+   * The device cache. Everything below reads it synchronously, so the thread
+   * paints on the first frame — after a route change, after a return from
+   * Telegram, and after Android killed the app in the background. The server
+   * answers later and is merged in without rebuilding the list.
+   */
+  const uid = user?.id ?? '';
+  const convKey = id ?? '';
+  const startUi = useRef<CachedUi | null>(cachedUi<CachedUi>(uid, convKey));
 
   // The receipt is a live label ("Seen 4 min ago"), so the thread keeps its own
   // clock rather than freezing at paint time.
@@ -115,9 +196,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     [nav, push]
   );
 
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [text, setText] = useState('');
+  const [messages, setMessages] = useState<Message[]>(() => cachedMessages<Message[]>(uid, convKey) ?? []);
+  const [loading, setLoading] = useState(() => !cachedMessages<Message[]>(uid, convKey));
+  const [text, setText] = useState(() => cachedUi<CachedUi>(uid, convKey)?.text ?? '');
   const [sending, setSending] = useState(false);
 
   /*
@@ -131,6 +212,29 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   // exactly that, a tap anywhere must keep the caret at the end: the person is
   // meant to continue the sentence, not to type into the middle of it.
   const draftText = useRef<string | null>(null);
+
+  /* Saved draft (desktop): what you typed is kept per chat in localStorage, so
+     leaving and coming back never loses a half-written message. On return a
+     slim bar above the composer offers Continue or Discard. */
+  const draftKey = `sg_chat_draft_${id}`;
+  const [storedDraft, setStoredDraft] = useState('');
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(draftKey) || '';
+      setStoredDraft(v.trim() ? v : '');
+    } catch { setStoredDraft(''); }
+  }, [draftKey]);
+  useEffect(() => {
+    if (loading) return;
+    if (!text.trim()) return;
+    const t = window.setTimeout(() => {
+      try {
+        if (localStorage.getItem(draftKey) !== text) localStorage.setItem(draftKey, text);
+      } catch { /* ignore */ }
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [text, draftKey, loading]);
+
   useEffect(() => {
     const draft = (location.state as { draft?: string } | null)?.draft;
     if (!draft || draftApplied.current) return;
@@ -151,7 +255,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* unsupported */ }
   }, [loading]);
 
-  const [conv, setConv] = useState<Conv | null>(null);
+  const [conv, setConv] = useState<Conv | null>(() => cachedConv<Conv>(uid, convKey));
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarFallback, setAvatarFallback] = useState<string | null>(null);
   const [memberAvatars, setMemberAvatars] = useState<Record<string, string>>({});
@@ -160,7 +264,17 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const [menuOpen, setMenuOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(() => !!cachedUi<CachedUi>(uid, convKey)?.offerOpen);
+  // Desktop: the attachment menu is anchored just above the + button.
+  const [attachPos, setAttachPos] = useState<{ left: number; bottom: number } | null>(null);
+  useEffect(() => {
+    if (!attachOpen) { setAttachPos(null); return; }
+    if (!window.matchMedia('(min-width: 1024px)').matches) { setAttachPos(null); return; }
+    const el = document.getElementById('chat-plus-btn');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setAttachPos({ left: Math.max(12, Math.min(r.left, window.innerWidth - 280 - 12)), bottom: window.innerHeight - r.top + 8 });
+  }, [attachOpen]);
   const [membersOpen, setMembersOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
@@ -177,8 +291,27 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   const chipPress = useRef<number | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const firstLoad = useRef(true);
+  // The whole thread, one element: the scroll box watches it for growth so a
+  // picture or a deal card can never push the newest message out of view.
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  /*
+   * Is the reader following the newest message? This is a sticky flag fed by
+   * scroll events and by our own pinning — never a bare `scrollTop` compare at
+   * the moment a message arrives, which measured the list after it had already
+   * grown and so came out "not at the bottom" exactly when it was.
+   */
+  const stickRef = useRef(true);
+  const unseenRef = useRef(0);
+  const [unseen, setUnseen] = useState(0);
+  const prevCount = useRef(0);
+  // The first paint of a thread is placed instantly; later arrivals glide.
+  // Starts true, because the layout effect runs before the mount effect.
+  const firstLayout = useRef(true);
+  // A smooth scroll owns the next frames; the resize guard must not cut it off.
+  // It ends when the box stops moving, not after a fixed time.
+  const smoothActive = useRef(false);
+  const smoothCancel = useRef<(() => void) | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
@@ -186,6 +319,8 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   // the sender's stop signal or by a 4s timeout in case that signal is lost.
   const [typingId, setTypingId] = useState<string | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  // The first SUBSCRIBED follows the mount load. Every later one is a recovery.
+  const firstSubscribe = useRef(true);
   const typingClear = useRef<number | null>(null);
   const typingStop = useRef<number | null>(null);
   const typingSentAt = useRef(0);
@@ -319,6 +454,17 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     };
   }, [rawAvatar]);
 
+  /** Merge one patch into this conversation's remembered screen state. */
+  const uiState = useRef<CachedUi>({ ...(startUi.current ?? {}) });
+  const persistUi = useCallback(
+    (patch: Partial<CachedUi>) => {
+      if (!uid || !convKey) return;
+      uiState.current = { ...uiState.current, ...patch };
+      saveUi(uid, convKey, patch);
+    },
+    [uid, convKey]
+  );
+
   const loadMessages = useCallback(async () => {
     if (!id) return;
     try {
@@ -327,9 +473,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         .select('*')
         .eq('conversation_id', id)
         .order('created_at', { ascending: true });
-      setMessages((data as Message[]) || []);
+      if (data) setMessages((prev) => mergeMessages(prev, data as Message[]));
+      setLoading(false);
     } catch (e) {
+      // No connection: the cached thread stays on screen as it is.
       console.error('[chat] messages failed to load', e);
+      setLoading(false);
     }
   }, [id]);
 
@@ -368,12 +517,16 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     if (!id || !user) return;
     const { data, error } = await supabase.from('conversations').select('*').eq('id', id).maybeSingle();
     if (error || !data) {
+      // A cached conversation keeps working with no connection; only a thread
+      // this device never opened goes back to the inbox.
+      if (cachedConv<Conv>(uid, convKey)) return;
       push(error?.message ? `Could not open chat: ${error.message}` : 'Conversation not found', 'error');
       nav('/deals');
       return;
     }
     const row = data as Conv;
     setConv(row);
+    saveConv(uid, convKey, row);
 
     if ((row.kind || 'direct') !== 'direct') {
       const { data: roster } = await supabase.rpc('get_conversation_members', { p_conversation: id });
@@ -394,13 +547,18 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     }
 
     await supabase.rpc('mark_conversation_read', { p_conversation: id });
-  }, [id, user, nav, push]);
+  }, [id, user, uid, convKey, nav, push]);
 
   useEffect(() => {
     if (!id || !user) return;
     let cancelled = false;
-    firstLoad.current = true;
-    setLoading(true);
+    // Only a thread this device never opened shows a skeleton. A cached thread
+    // paints at once and refreshes underneath.
+    if (!cachedMessages<Message[]>(uid, convKey)) setLoading(true);
+    logMount('ChatRoom', {
+      conversation: id,
+      cachedMessages: cachedMessages<Message[]>(uid, convKey)?.length ?? 0,
+    });
 
     (async () => {
       await loadConversation();
@@ -468,7 +626,19 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         if (typingClear.current) window.clearTimeout(typingClear.current);
         typingClear.current = window.setTimeout(() => setTypingId(null), 4000);
       })
-      .subscribe();
+      .subscribe((status) => {
+        // A dropped socket (sleep, network change, app switch) reconnects, but
+        // the events that fired in between are gone. Catch up at once instead
+        // of waiting for the reader to leave and re-enter the chat.
+        if (status !== 'SUBSCRIBED') return;
+        if (firstSubscribe.current) {
+          firstSubscribe.current = false;
+          return;
+        }
+        void loadConversation();
+        void loadMessages();
+        void loadReactions();
+      });
 
     channelRef.current = channel;
 
@@ -480,19 +650,31 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
       if (typingStop.current) window.clearTimeout(typingStop.current);
       supabase.removeChannel(channel);
     };
-  }, [id, user, loadConversation, loadMessages, loadReactions, applyReaction]);
+  }, [id, user, uid, convKey, loadConversation, loadMessages, loadReactions, applyReaction]);
 
-  // Coming back from the background should never show a stale thread.
+  // Coming back from the background syncs new messages into the thread that is
+  // already on screen. Nothing is cleared and the scroll position is kept.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        loadMessages();
-        loadReactions();
+        void loadMessages();
+        void loadReactions();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [loadMessages, loadReactions]);
+
+  // Everything the person reads or types is written to the device store, so it
+  // is still there after the app is killed.
+  useEffect(() => {
+    if (!uid || !convKey) return;
+    saveMessages(uid, convKey, messages);
+  }, [messages, uid, convKey]);
+
+  useEffect(() => {
+    persistUi({ offerOpen });
+  }, [offerOpen, persistUi]);
 
   useEffect(() => {
     if (!isRoom) return;
@@ -515,35 +697,183 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     };
   }, [messages, isRoom, senderNames]);
 
+  /** Re-read the reader's position from the DOM and keep the badge in step. */
+  const syncStick = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const atBottom = isNearBottom(boxOf(el));
+    stickRef.current = atBottom;
+    if (atBottom && unseenRef.current !== 0) {
+      unseenRef.current = 0;
+      setUnseen(0);
+    }
+  }, []);
+
   /**
    * Scroll the message list itself (never the document) to the newest message.
    * `scrollIntoView` here could pan the page, which is exactly the white gap
-   * this layout exists to prevent.
+   * this layout exists to prevent. An instant pin sets scrollTop directly; a
+   * smooth one follows the box until it stops moving.
    */
-  const pinToLatest = useCallback((smooth = false) => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-  }, []);
+  const pinToLatest = useCallback(
+    (smooth = false) => {
+      smoothCancel.current?.();
+      smoothCancel.current = null;
+      smoothActive.current = false;
+      const el = listRef.current;
+      if (!el) return;
+      const top = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (!smooth) {
+        el.scrollTop = top;
+        stickRef.current = true;
+        return;
+      }
+      smoothActive.current = true;
+      el.scrollTo({ top, behavior: 'smooth' });
+      smoothCancel.current = watchScrollEnd(el, () => {
+        smoothActive.current = false;
+        syncStick();
+      });
+    },
+    [syncStick]
+  );
 
+  /** The new-messages pill: back to the bottom and clear the count. */
+  const jumpToBottom = useCallback(() => {
+    stickRef.current = true;
+    unseenRef.current = 0;
+    setUnseen(0);
+    pinToLatest(true);
+  }, [pinToLatest]);
+
+  /*
+   * The offset and the unsent text live in the device store (IndexedDB), not
+   * sessionStorage — session memory dies when Android kills the backgrounded
+   * app. The offset is still written, but it is never restored: a thread always
+   * opens on the newest message.
+   */
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 280;
-    if (firstLoad.current || forcePin.current || nearBottom) {
-      pinToLatest(!firstLoad.current);
-      firstLoad.current = false;
-      forcePin.current = false;
+    let t: number | null = null;
+    const write = () => persistUi({ scrollTop: Math.round(el.scrollTop) });
+    const onScroll = () => {
+      if (t) window.clearTimeout(t);
+      t = window.setTimeout(write, 250);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') write();
+    };
+    window.addEventListener('pagehide', write);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', write);
+      document.removeEventListener('visibilitychange', onHide);
+      if (t) window.clearTimeout(t);
+      write();
+    };
+  }, [persistUi]);
+
+  useEffect(() => {
+    persistUi({ text });
+  }, [text, persistUi]);
+
+  /*
+   * Entering a thread always lands on the newest message. stickRef says whether
+   * the reader is following the newest message; it is fed by scroll events and
+   * by our own pinning, never by a bare scrollTop compare at the moment a
+   * message arrives. The observers re-anchor the bottom when the box shrinks
+   * (keyboard, growing composer) or the content grows (a picture, the offer
+   * card), but never while the reader is up the history.
+   */
+  /*
+   * Hide the list on the way into a thread. It is shown again inside the first
+   * layout pass, after the bottom pin has run, so no pre-pin frame is ever
+   * painted. A direct style write, so the reveal costs no extra render.
+   */
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el) el.style.visibility = 'hidden';
+    firstLayout.current = true;
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    stickRef.current = true;
+    unseenRef.current = 0;
+    setUnseen(0);
+    const el = listRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      if (smoothActive.current) return;
+      syncStick();
+    };
+    const reanchor = () => {
+      if (smoothActive.current) return;
+      if (firstLayout.current || stickRef.current) pinToLatest(firstLayout.current);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const ro = new ResizeObserver(reanchor);
+    ro.observe(el);
+    if (contentRef.current) ro.observe(contentRef.current);
+    pinToLatest(false);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', onScroll);
+      smoothCancel.current?.();
+      smoothCancel.current = null;
+      smoothActive.current = false;
+    };
+  }, [id, pinToLatest, syncStick]);
+
+  /*
+   * New rows are placed before the browser paints them, so the thread never
+   * shows a half-scrolled frame. The first pass (and a batch, such as a
+   * reconnect catch-up) lands instantly; one or two arrivals glide. A reader
+   * up the history is never moved: the arrivals are counted in the pill.
+   */
+  useLayoutEffect(() => {
+    const added = messages.length - prevCount.current;
+    prevCount.current = messages.length;
+    const first = firstLayout.current;
+    // Always cleared after the first pass, whichever branch it took.
+    firstLayout.current = false;
+    if (first) {
+      // Cached rows are already in the DOM here, before the mount effect ran.
+      stickRef.current = true;
+      unseenRef.current = 0;
+      setUnseen(0);
+      pinToLatest(false);
+      // The bottom pin has settled: show the list for this very frame.
+      const el = listRef.current;
+      if (el) el.style.visibility = 'visible';
+      return;
     }
-  }, [messages, pinToLatest]);
+    if (added <= 0 && !forcePin.current) return;
+    const pinned = stickRef.current || forcePin.current;
+    forcePin.current = false;
+    if (pinned) {
+      stickRef.current = true;
+      pinToLatest(added === 1 || added === 2 ? !loading : false);
+      if (unseenRef.current !== 0) {
+        unseenRef.current = 0;
+        setUnseen(0);
+      }
+      return;
+    }
+    // The reader is up the history: count what arrived and leave them there.
+    const count = nextUnseen(unseenRef.current, added, false);
+    unseenRef.current = count;
+    setUnseen(count);
+  }, [messages.length, loading, pinToLatest]);
 
   // The dots must be visible the moment they appear, without yanking a reader
   // who is scrolled up back down.
   useEffect(() => {
-    if (!typingId) return;
-    const el = listRef.current;
-    if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) pinToLatest(true);
+    if (!typingId || !stickRef.current) return;
+    pinToLatest(true);
   }, [typingId, pinToLatest]);
 
   // The thread is a locked, full-screen layout: the document itself must never
@@ -582,19 +912,17 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   // for someone who was already reading the newest messages. A reader scrolled
   // up must not be dragged to the bottom by tapping the input.
   useEffect(() => {
-    if (!keyboardOpen) return;
-    const el = listRef.current;
-    if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) pinToLatest(false);
+    if (!keyboardOpen || !stickRef.current) return;
+    pinToLatest(false);
   }, [keyboardOpen, pinToLatest]);
 
   // Opening/closing the offer composer scrolls it into view instead of leaving
   // it below the fold.
   useEffect(() => {
-    if (offerOpen) {
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
-    }
-  }, [offerOpen]);
+    if (!offerOpen) return;
+    const raf = requestAnimationFrame(() => pinToLatest(true));
+    return () => cancelAnimationFrame(raf);
+  }, [offerOpen, pinToLatest]);
 
   const closePopovers = () => {
     setMenuOpen(false);
@@ -857,7 +1185,10 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     // A pending bubble has no server id yet, so it can never be quoted.
     const replyId = replyTo && !replyTo.pending && !replyTo.id.startsWith('temp-') ? replyTo.id : null;
 
-    if (raw === undefined) setText('');
+    if (raw === undefined) {
+      setText('');
+      try { localStorage.removeItem(`sg_chat_draft_${id}`); } catch { /* ignore */ }
+    }
     setReplyTo(null);
     setEmojiOpen(false);
     setAttachOpen(false);
@@ -876,6 +1207,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     };
     // A sent message always takes you to the newest message, wherever you were.
     forcePin.current = true;
+    stickRef.current = true;
+    unseenRef.current = 0;
+    setUnseen(0);
     setMessages((prev) => [...prev, temp]);
     setSending(true);
 
@@ -970,6 +1304,37 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
     return (m.full_name || '').toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q);
   });
 
+  // Each deal gets its own slot in the timeline, at its own created_at.
+  const [dealRows, setDealRows] = useState<any[]>([]);
+  const [dealSlots, setDealSlots] = useState<Record<string, HTMLDivElement | null>>({});
+  const handleDeals = useCallback((rows: any[]) => setDealRows(rows || []), []);
+  const dealSlotsByIndex = useMemo(() => {
+    const map: Record<number, any[]> = {};
+    for (const deal of dealRows) {
+      const at = new Date(deal.created_at).getTime();
+      let idx = messages.length;
+      for (let i = 0; i < messages.length; i += 1) {
+        const t = new Date(messages[i].created_at).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (t > at) { idx = i; break; }
+      }
+      (map[idx] ||= []).push(deal);
+    }
+    return map;
+  }, [dealRows, messages]);
+  // One stable ref callback per deal id. A fresh callback on every render makes
+  // React call the old one with null and the new one with the element, which
+  // sets state again and loops until the screen goes white.
+  const slotRefs = useRef<Record<string, (el: HTMLDivElement | null) => void>>({});
+  const registerSlot = useCallback((dealId: string) => {
+    if (!slotRefs.current[dealId]) {
+      slotRefs.current[dealId] = (el) => {
+        setDealSlots((prev) => (prev[dealId] === el ? prev : { ...prev, [dealId]: el }));
+      };
+    }
+    return slotRefs.current[dealId];
+  }, []);
+
   const activeDealPanel =
     conv && user && !isRoom && conv.buyer_id && conv.seller_id ? (
               <DealPanel
@@ -981,6 +1346,8 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         offerOpen={offerOpen}
         onOfferClose={() => setOfferOpen(false)}
         onOpenOffer={() => setOfferOpen(true)}
+        onDeals={handleDeals}
+        slots={dealSlots}
       />
     ) : null;
 
@@ -1009,11 +1376,11 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
   }, []);
 
   return (
-    <div className={embedded ? 'app-screen flex h-full flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
-      {/* HEADER — Telegram-style: back, 40px avatar, name + subline, all
-          left-aligned. The avatar + name open the chat details page. */}
-      <header className="safe-top relative shrink-0 border-b border-hairline/[0.07] bg-canvas/80 backdrop-blur-2xl">
-        <div className="flex items-center gap-1 px-1.5 py-2">
+    <div className={embedded ? 'flex h-full min-h-0 flex-col overflow-hidden bg-canvas text-fg' : 'app-screen fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-fg'}>
+      {/* HEADER — Telegram-style: back (on phones), 40px avatar, name + subline. */}
+      <header className="safe-top relative shrink-0 border-b border-edge bg-canvas/80 backdrop-blur-2xl desk:bg-surface/60">
+        <div className="flex items-center gap-1 px-1.5 py-2 desk:h-16 desk:px-6">
+          {!embedded && (
           <button
             onClick={() => (onClose ? onClose() : nav('/deals'))}
             aria-label="Back"
@@ -1021,6 +1388,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
           >
             <ChevronLeft size={25} strokeWidth={2.2} />
           </button>
+          )}
 
           <button
             onClick={() => nav(`/chat/${id}/details`)}
@@ -1081,10 +1449,17 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         </div>
       </header>
 
-      {/* MESSAGES */}
+      {/* MESSAGES. The relative wrapper holds the jump-to-bottom pill; the
+          scroll box itself only ever moves its own scrollTop. */}
+      <div className="relative flex-1 min-h-0">
       <div
         ref={listRef}
-        className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 no-scrollbar"
+        className="h-full overflow-y-scroll overscroll-contain px-3 py-4 no-scrollbar desk:px-6 desk:py-6"
+        /* The browser's own scroll anchoring fights our pinning, so it is off.
+           The gutter is always reserved, so a scrollbar can never appear mid-
+           paint and shift the messages sideways. The list stays hidden until
+           the first layout-effect pin settles (see the effects above). */
+        style={{ overflowAnchor: 'none', scrollbarGutter: 'stable', visibility: 'hidden' } as React.CSSProperties}
         /* Tapping the conversation dismisses the keyboard; scrolling must NOT.
            Only a motionless tap closes it, so a swipe keeps the keyboard up. */
         onPointerDown={(e) => {
@@ -1101,8 +1476,10 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         }}
         onPointerCancel={() => { listTouch.current = null; }}
       >
+        {/* One wrapper for the whole thread: the observers watch it for growth. */}
+        <div ref={contentRef} className="flex min-h-full flex-col">
         {loading ? (
-          <div className="mx-auto max-w-3xl space-y-2.5 pt-2">
+          <div className="mx-auto w-full max-w-3xl space-y-2.5 pt-2">
             {[62, 44, 74, 38, 56, 48].map((w, i) => (
               <div key={i} className={`flex ${i % 3 === 1 ? 'justify-end' : 'justify-start'}`}>
                 <div style={{ width: `${w}%` }}>
@@ -1112,7 +1489,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
             ))}
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center px-8">
+          <div className="flex flex-1 flex-col items-center justify-center text-center px-8">
             {isRoom ? (
               <div className="w-20 h-20 rounded-[20px] bg-surface/80 backdrop-blur shadow-lift flex items-center justify-center mb-5 ring-1 ring-hairline/10">
                 <Users size={26} className="text-accent" />
@@ -1128,8 +1505,11 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
             </p>
           </div>
         ) : (
-          <div className="max-w-3xl mx-auto">
+          <div className="mx-auto w-full max-w-3xl desk:max-w-[720px]">
             {messages.map((msg, i) => {
+              const slotNodes = (dealSlotsByIndex[i] || []).map((d: any) => (
+                <div key={`deal-slot-${d.id}`} ref={registerSlot(d.id)} className="mx-auto max-w-3xl" />
+              ));
               const isMe = msg.sender_id === user?.id;
               const day = chatDay(msg.created_at);
               const prevDay = i > 0 ? chatDay(messages[i - 1].created_at) : null;
@@ -1148,7 +1528,9 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                     : headerName || 'MelaSeek user';
 
               return (
-                <div key={msg.id} data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
+                <Fragment key={msg.id}>
+                {slotNodes}
+                <div data-mid={msg.id} className={firstInRun ? 'mt-2' : 'mt-0.5'}>
                   {day !== prevDay && (
                     <div className="flex justify-center py-3">
                       <span className="px-3 py-1 rounded-full bg-surface/70 backdrop-blur-md text-[11px] font-bold text-muted ring-1 ring-hairline/[0.06] shadow-sm">
@@ -1168,7 +1550,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                       </div>
                     )}
 
-                    <div className="relative min-w-0 max-w-[75%]">
+                    <div className="relative min-w-0 max-w-[75%] desk:max-w-[68%]">
                       {/* Revealed by the bubble sliding over it, exactly as
                           WhatsApp/Telegram show the reply arrow mid-swipe. */}
                       <span
@@ -1187,7 +1569,7 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                         onPointerCancel={cancelPress}
                         onContextMenu={(e) => { e.preventDefault(); setTrayFor(msg); }}
                         className={`relative w-fit max-w-full touch-pan-y select-none rounded-[18px] px-3.5 py-2 text-[15.5px] leading-[1.5] ${
-                          isMe ? 'bg-solid text-onbrand' : 'bg-surface2 text-fg'
+                          isMe ? 'bg-solid text-onbrand desk:shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'bg-surface2 text-fg desk:bg-surface desk:shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                         } ${lastInRun ? (isMe ? 'rounded-br-[5px]' : 'rounded-bl-[5px]') : ''} ${
                           msg.pending ? 'opacity-70' : ''
                         } ${flashId === msg.id ? 'msg-flash' : ''}`}
@@ -1304,9 +1686,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
                     </div>
                   )}
                 </div>
+                </Fragment>
               );
             })}
-            <div ref={bottomRef} className="h-2" />
+            {(dealSlotsByIndex[messages.length] || []).map((d: any) => (
+              <div key={`deal-slot-${d.id}`} ref={registerSlot(d.id)} className="mx-auto max-w-3xl" />
+            ))}
 
             {/* Three bouncing dots on the receiving side, exactly where their
                 next message will land — the Instagram/TikTok indicator. */}
@@ -1328,8 +1713,48 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
 
         {/* The offer card lives in the thread itself, so it scrolls with the
             messages instead of pinning above the composer. */}
-        {!loading && <div className="mx-auto max-w-3xl">{activeDealPanel}</div>}
+        {!loading && <div className="mx-auto w-full max-w-3xl desk:max-w-[600px]">{activeDealPanel}</div>}
+        </div>
       </div>
+
+      {/* Waits while the reader is up the history. A press returns to the
+          newest message and clears the count. */}
+      {unseen > 0 && (
+        <button
+          type="button"
+          onClick={jumpToBottom}
+          aria-label={unseenLabel(unseen)}
+          className="press absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-surface px-3 py-1.5 text-[12px] font-semibold text-fg shadow-lift ring-1 ring-hairline/10"
+        >
+          <ChevronDown size={15} strokeWidth={2.4} />
+          {unseenLabel(unseen)}
+        </button>
+      )}
+      </div>
+
+      {/* Saved draft: slim bar just above the composer (desktop). */}
+      {storedDraft && !text.trim() && (
+        <div className="hidden shrink-0 items-center gap-3 border-t border-edge bg-surface px-6 py-2 desk:flex">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-muted">Draft saved: {storedDraft}</span>
+          <button
+            type="button"
+            onClick={() => { setText(storedDraft); setStoredDraft(''); }}
+            className="h-8 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-onbrand"
+          >
+            Continue
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+              setStoredDraft('');
+            }}
+            className="h-8 shrink-0 rounded-full bg-surface2 px-4 text-[13px] font-semibold text-fg"
+          >
+            Discard
+          </button>
+        </div>
+      )}
 
       {/* COMPOSER — memoised, so adding a message never re-renders (or
           re-focuses) the input. */}
@@ -1392,8 +1817,12 @@ export default function ChatRoom({ embedded = false, embeddedId, onClose }: { em
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0" onClick={() => setAttachOpen(false)} />
           <div
-            className="absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
+            className={attachPos
+              ? 'absolute w-[280px] rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in'
+              : 'absolute left-2 right-2 sm:right-auto sm:w-64 rounded-[22px] bg-surface shadow-lift ring-1 ring-hairline/[0.07] p-1.5 sheet-in'}
+            style={attachPos
+              ? { left: attachPos.left, bottom: attachPos.bottom }
+              : { bottom: 'calc(env(safe-area-inset-bottom) + 68px)' }}
           >
             {!isRoom && conv?.buyer_id && conv?.seller_id && (
               <MenuRow
@@ -1740,7 +2169,7 @@ const Composer = memo(function Composer({
   }, [text, inputRef]);
   return (
     <div
-      className="relative shrink-0 border-t border-hairline/[0.07] bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl"
+      className="relative shrink-0 border-t border-edge bg-canvas/90 px-2.5 pt-2 backdrop-blur-2xl desk:bg-surface desk:px-6 desk:pt-3"
       /* Safe-area padding only while the keyboard is closed: the input bar sits
          directly on the keyboard when it is open. */
       style={{ paddingBottom: keyboardOpen ? 8 : 'calc(8px + env(safe-area-inset-bottom))' }}
@@ -1773,8 +2202,9 @@ const Composer = memo(function Composer({
           <Lock size={12} /> Only admins can post in this channel
         </p>
       ) : (
-        <div className="mx-auto flex max-w-3xl items-end gap-1.5">
+        <div className="mx-auto flex max-w-3xl items-end gap-1.5 desk:w-full desk:max-w-none desk:items-center desk:rounded-full desk:border desk:border-edge desk:bg-canvas desk:px-2 desk:py-1.5">
           <button
+            id="chat-plus-btn"
             type="button"
             onClick={onAttach}
             onPointerDown={keepKeyboard}
@@ -1806,7 +2236,7 @@ const Composer = memo(function Composer({
               placeholder="Message"
               enterKeyHint="enter"
               autoComplete="off"
-              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[20px] bg-surface py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-accent/25 transition placeholder:text-faint focus:ring-2 focus:ring-accent/50"
+              className="block max-h-[132px] min-h-[44px] w-full resize-none rounded-[22px] bg-surface py-[11px] pl-4 pr-11 text-[15px] leading-[22px] text-fg outline-none ring-1 ring-hairline/10 transition placeholder:text-faint focus:ring-2 focus:ring-accent/40 desk:min-h-[40px] desk:rounded-full desk:bg-transparent desk:py-[9px] desk:ring-0 desk:focus:ring-0"
             />
             <button
               type="button"
